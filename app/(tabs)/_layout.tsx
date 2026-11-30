@@ -12,14 +12,7 @@ export default function TabLayout() {
           backgroundColor: Colors.nightBlue,
           borderTopColor: Colors.burgundy,
         },
-        headerStyle: {
-          backgroundColor: Colors.nightBlue,
-        },
-        headerTintColor: Colors.cream,
-        headerTitleStyle: {
-          fontWeight: '700',
-          color: Colors.gold,
-        },
+        headerShown: false,
       }}
     >
       <Tabs.Screen name="biblioteca" options={{ title: 'Biblioteca' }} />

@@ -1,0 +1,21 @@
+import { expo } from '../../app.json';
+
+type Plugin = string | (string | Record<string, unknown>)[];
+const plugins = expo.plugins as Plugin[];
+const optionsOf = (name: string) =>
+  plugins.find((p): p is (string | Record<string, unknown>)[] => Array.isArray(p) && p[0] === name)?.[1];
+
+describe('app.json', () => {
+  it('does not request microphone access', () => {
+    expect(optionsOf('expo-camera')).toMatchObject({
+      microphonePermission: false,
+      recordAudioAndroid: false,
+    });
+  });
+
+  it('requires Android 10 (API 29) or later', () => {
+    expect(optionsOf('expo-build-properties')).toMatchObject({
+      android: { minSdkVersion: 29 },
+    });
+  });
+});
