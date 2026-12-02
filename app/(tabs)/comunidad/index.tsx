@@ -1,26 +1,14 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { Colors, Typography, Spacing } from '@/theme';
+import { Screen } from '@/components/Screen';
+import { ComingSoon, ScreenHeader } from '@/components/ui';
 
 export default function ComunidadScreen() {
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Comunidad</Text>
-    </View>
+    <Screen header={<ScreenHeader title="Comunidad" icon="users" back={false} />} scroll={false}>
+      <ComingSoon
+        title="Comunidad lectora"
+        icon="users"
+        description="Aquí podrás seguir a otros lectores, compartir lecturas y unirte a clubes de lectura."
+      />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.background,
-  },
-  title: {
-    fontSize: Typography.heading1,
-    fontWeight: Typography.fontWeightBold,
-    color: Colors.text,
-    marginBottom: Spacing.md,
-  },
-});

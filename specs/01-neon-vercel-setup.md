@@ -1,6 +1,6 @@
 # SPEC 01 — Configuración de base de datos (Neon) y backend (Vercel)
 
-**Estado:** Implementado  
+**Estado:** aprobado  
 **Fecha:** 2026-12-02  
 **Depende de:** —  
 **Objetivo:** Configurar la infraestructura de backend de Narrathia: base de datos PostgreSQL en Neon, proyecto serverless en Vercel y cliente Drizzle ORM para conectar ambos desde la app.

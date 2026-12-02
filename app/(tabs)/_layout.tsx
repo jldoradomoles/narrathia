@@ -1,25 +1,12 @@
-import { Tabs } from 'expo-router';
-import React from 'react';
-import { Colors } from '@/theme';
+import { Tabs } from 'expo-router/js-tabs';
+import { TabBar, TABS } from '@/components/TabBar';
 
 export default function TabLayout() {
   return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: Colors.gold,
-        tabBarInactiveTintColor: Colors.textSecondary,
-        tabBarStyle: {
-          backgroundColor: Colors.nightBlue,
-          borderTopColor: Colors.burgundy,
-        },
-        headerShown: false,
-      }}
-    >
-      <Tabs.Screen name="biblioteca" options={{ title: 'Biblioteca' }} />
-      <Tabs.Screen name="diario" options={{ title: 'Diario' }} />
-      <Tabs.Screen name="descubrir" options={{ title: 'Descubrir' }} />
-      <Tabs.Screen name="comunidad" options={{ title: 'Comunidad' }} />
-      <Tabs.Screen name="perfil" options={{ title: 'Perfil' }} />
+    <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
+      {TABS.map((tab) => (
+        <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.label }} />
+      ))}
     </Tabs>
   );
 }

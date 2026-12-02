@@ -1,0 +1,262 @@
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { Colors, Fonts, shadow } from '@/theme';
+import { Icon, type IconName } from './Icon';
+
+export function CircleButton({
+  icon,
+  label,
+  onPress,
+  size = 36,
+  variant = 'light',
+}: {
+  icon: IconName;
+  label: string;
+  onPress?: () => void;
+  size?: number;
+  variant?: 'light' | 'primary' | 'translucent';
+}) {
+  const background =
+    variant === 'primary' ? Colors.primary : variant === 'translucent' ? 'rgba(255,255,255,0.65)' : Colors.card;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.circle,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: background,
+          boxShadow: shadow(variant === 'primary' ? 0.3 : 0.12, variant === 'primary' ? 3 : 2, variant === 'primary' ? 12 : 8),
+          opacity: pressed ? 0.8 : 1,
+        },
+      ]}
+    >
+      <Icon
+        name={icon}
+        size={Math.round(size / 2)}
+        color={variant === 'primary' ? Colors.white : Colors.primary}
+        strokeWidth={2}
+      />
+    </Pressable>
+  );
+}
+
+export function BackButton({ variant }: { variant?: 'light' | 'translucent' }) {
+  return (
+    <CircleButton
+      icon="chevronLeft"
+      label="Volver"
+      variant={variant}
+      onPress={() => (router.canGoBack() ? router.back() : router.navigate('/inicio'))}
+    />
+  );
+}
+
+export function ScreenHeader({
+  title,
+  icon,
+  back = true,
+  right,
+  centered = false,
+}: {
+  title: string;
+  icon?: IconName;
+  back?: boolean;
+  right?: ReactNode;
+  centered?: boolean;
+}) {
+  return (
+    <View style={[styles.header, centered && styles.headerCentered]}>
+      {back ? <BackButton /> : null}
+      {icon ? <Icon name={icon} size={22} color={Colors.primary} strokeWidth={1.7} /> : null}
+      <Text
+        accessibilityRole="header"
+        numberOfLines={1}
+        style={[styles.headerTitle, centered ? styles.headerTitleCentered : styles.headerTitleFlex]}
+      >
+        {title}
+      </Text>
+      {right ?? (centered ? <View style={styles.headerSpacer} /> : null)}
+    </View>
+  );
+}
+
+export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[styles.card, style]}>{children}</View>;
+}
+
+export function Chip({
+  label,
+  active,
+  onPress,
+  tone = 'outline',
+}: {
+  label: string;
+  active?: boolean;
+  onPress?: () => void;
+  tone?: 'outline' | 'soft';
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!active }}
+      onPress={onPress}
+      style={[
+        styles.chip,
+        active
+          ? styles.chipActive
+          : tone === 'soft'
+            ? { backgroundColor: Colors.chip, borderColor: Colors.chipBorderStrong }
+            : { backgroundColor: Colors.card, borderColor: Colors.chipBorder },
+      ]}
+    >
+      <Text
+        style={[
+          styles.chipText,
+          active
+            ? { color: Colors.white, fontFamily: Fonts.sansSemiBold }
+            : { color: tone === 'soft' ? Colors.primary : Colors.textSecondary },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function Tag({ label, small }: { label: string; small?: boolean }) {
+  return (
+    <View style={[styles.tag, small && styles.tagSmall]}>
+      <Text style={[styles.tagText, small && styles.tagTextSmall]}>{label}</Text>
+    </View>
+  );
+}
+
+export function Stars({ value, size = 13, gap = 3 }: { value: number; size?: number; gap?: number }) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${value} de 5 estrellas`}
+      style={{ flexDirection: 'row', gap }}
+    >
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Icon key={i} name="star" size={size} color={Colors.gold} strokeWidth={1.5} filled={i <= Math.round(value)} />
+      ))}
+    </View>
+  );
+}
+
+export function SectionTitle({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={styles.sectionRow}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      {action ? (
+        <Pressable accessibilityRole="button" onPress={onAction} hitSlop={8}>
+          <Text style={styles.sectionAction}>{action}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function Cover({
+  colors,
+  width,
+  height,
+  radius = 8,
+  icon = 'book',
+  iconSize = 22,
+}: {
+  colors: readonly [string, string, ...string[]];
+  width?: number;
+  height: number;
+  radius?: number;
+  icon?: IconName;
+  iconSize?: number;
+}) {
+  return (
+    <LinearGradient
+      colors={colors}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={{ width, height, borderRadius: radius, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Icon name={icon} size={iconSize} color={Colors.white} strokeWidth={1.5} />
+    </LinearGradient>
+  );
+}
+
+export function ComingSoon({ title, icon, description }: { title: string; icon: IconName; description: string }) {
+  return (
+    <View style={styles.soon}>
+      <View style={styles.soonBadge}>
+        <Icon name={icon} size={34} color={Colors.primary} strokeWidth={1.6} />
+      </View>
+      <Text style={styles.soonTitle}>{title}</Text>
+      <Text style={styles.soonLabel}>Muy pronto</Text>
+      <Text style={styles.soonText}>{description}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  circle: { alignItems: 'center', justifyContent: 'center' },
+  header: { height: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headerCentered: { justifyContent: 'space-between' },
+  headerTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 20, color: Colors.primary },
+  headerTitleFlex: { flex: 1 },
+  headerTitleCentered: { flex: 1, textAlign: 'center', fontSize: 19 },
+  headerSpacer: { width: 36 },
+  card: {
+    backgroundColor: Colors.card,
+    borderRadius: 16,
+    padding: 16,
+    boxShadow: shadow(0.07),
+  },
+  chip: { borderRadius: 20, borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 6 },
+  chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary, paddingHorizontal: 16 },
+  chipText: { fontFamily: Fonts.sansMedium, fontSize: 12 },
+  tag: { backgroundColor: Colors.chip, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
+  tagSmall: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
+  tagText: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.primary },
+  tagTextSmall: { fontSize: 10 },
+  sectionRow: {
+    paddingHorizontal: 20,
+    paddingBottom: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sectionTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 17, color: Colors.text },
+  sectionAction: { fontFamily: Fonts.sansMedium, fontSize: 13, color: Colors.primary },
+  soon: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, gap: 10 },
+  soonBadge: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: Colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: shadow(0.12, 2, 14),
+    marginBottom: 6,
+  },
+  soonTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 22, color: Colors.primary, textAlign: 'center' },
+  soonLabel: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 12,
+    color: Colors.primary,
+    backgroundColor: Colors.chip,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    overflow: 'hidden',
+  },
+  soonText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.textMuted, textAlign: 'center', lineHeight: 21 },
+});

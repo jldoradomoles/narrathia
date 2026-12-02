@@ -1,0 +1,192 @@
+import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
+
+export type IconName =
+  | 'home'
+  | 'book'
+  | 'star'
+  | 'users'
+  | 'user'
+  | 'bell'
+  | 'target'
+  | 'trophy'
+  | 'calendar'
+  | 'calendarDots'
+  | 'fileText'
+  | 'chevronLeft'
+  | 'chevronRight'
+  | 'search'
+  | 'bookmark'
+  | 'edit'
+  | 'plus'
+  | 'funnel'
+  | 'sliders'
+  | 'comic'
+  | 'heart';
+
+type Props = {
+  name: IconName;
+  size?: number;
+  color: string;
+  strokeWidth?: number;
+  filled?: boolean;
+};
+
+const STAR = '12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26';
+
+export function Icon({ name, size = 20, color, strokeWidth = 1.8, filled = false }: Props) {
+  const fill = filled ? color : 'none';
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={filled && (name === 'home' || name === 'heart') ? 'none' : color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {renderShape(name, color, fill)}
+    </Svg>
+  );
+}
+
+function renderShape(name: IconName, color: string, fill: string) {
+  switch (name) {
+    case 'home':
+      return <Path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" fill={fill} />;
+    case 'book':
+      return (
+        <>
+          <Path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
+          <Path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
+        </>
+      );
+    case 'star':
+      return <Polygon points={STAR} fill={fill} />;
+    case 'users':
+      return (
+        <>
+          <Path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+          <Circle cx="9" cy="7" r="4" />
+          <Path d="M23 21v-2a4 4 0 00-3-3.87" />
+          <Path d="M16 3.13a4 4 0 010 7.75" />
+        </>
+      );
+    case 'user':
+      return (
+        <>
+          <Path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
+          <Circle cx="12" cy="7" r="4" />
+        </>
+      );
+    case 'bell':
+      return (
+        <>
+          <Path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <Path d="M13.73 21a2 2 0 01-3.46 0" />
+        </>
+      );
+    case 'target':
+      return (
+        <>
+          <Circle cx="12" cy="12" r="10" />
+          <Line x1="12" y1="2" x2="12" y2="5.5" />
+          <Line x1="12" y1="18.5" x2="12" y2="22" />
+          <Line x1="2" y1="12" x2="5.5" y2="12" />
+          <Line x1="18.5" y1="12" x2="22" y2="12" />
+          <Circle cx="12" cy="12" r="2.5" fill={color} stroke="none" />
+        </>
+      );
+    case 'trophy':
+      return (
+        <>
+          <Path d="M6 9H4.5a2.5 2.5 0 010-5H6" />
+          <Path d="M18 9h1.5a2.5 2.5 0 000-5H18" />
+          <Path d="M4 22h16" />
+          <Path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+          <Path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+          <Path d="M18 2H6v7a6 6 0 0012 0V2z" />
+        </>
+      );
+    case 'calendar':
+    case 'calendarDots':
+      return (
+        <>
+          <Rect x="3" y="4" width="18" height="18" rx="2" />
+          <Line x1="16" y1="2" x2="16" y2="6" />
+          <Line x1="8" y1="2" x2="8" y2="6" />
+          <Line x1="3" y1="10" x2="21" y2="10" />
+          {name === 'calendarDots' && (
+            <>
+              <Circle cx="8" cy="15.5" r="1.3" fill={color} stroke="none" />
+              <Circle cx="12" cy="15.5" r="1.3" fill={color} stroke="none" />
+              <Circle cx="16" cy="15.5" r="1.3" fill={color} stroke="none" />
+            </>
+          )}
+        </>
+      );
+    case 'fileText':
+      return (
+        <>
+          <Path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+          <Polyline points="14 2 14 8 20 8" />
+          <Line x1="16" y1="13" x2="8" y2="13" />
+          <Line x1="16" y1="17" x2="8" y2="17" />
+          <Line x1="10" y1="9" x2="8" y2="9" />
+        </>
+      );
+    case 'chevronLeft':
+      return <Polyline points="15 18 9 12 15 6" />;
+    case 'chevronRight':
+      return <Polyline points="9 18 15 12 9 6" />;
+    case 'search':
+      return (
+        <>
+          <Circle cx="11" cy="11" r="8" />
+          <Line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </>
+      );
+    case 'bookmark':
+      return <Path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z" fill={fill} />;
+    case 'edit':
+      return (
+        <>
+          <Path d="M12 20h9" />
+          <Path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </>
+      );
+    case 'plus':
+      return (
+        <>
+          <Line x1="12" y1="5" x2="12" y2="19" />
+          <Line x1="5" y1="12" x2="19" y2="12" />
+        </>
+      );
+    case 'funnel':
+      return <Polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />;
+    case 'sliders':
+      return (
+        <>
+          <Line x1="4" y1="6" x2="20" y2="6" />
+          <Line x1="7" y1="12" x2="17" y2="12" />
+          <Line x1="10" y1="18" x2="14" y2="18" />
+        </>
+      );
+    case 'comic':
+      return (
+        <>
+          <Rect x="3" y="3" width="18" height="18" rx="2" />
+          <Line x1="3" y1="9" x2="21" y2="9" />
+          <Line x1="9" y1="3" x2="9" y2="21" />
+        </>
+      );
+    case 'heart':
+      return (
+        <Path
+          d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"
+          fill={fill}
+        />
+      );
+  }
+}

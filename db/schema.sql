@@ -1,0 +1,452 @@
+-- ============================================================
+-- Narrathia — PostgreSQL Schema (Neon)
+-- ============================================================
+-- Fases:
+--   FASE 1 (MVP)       — users, books, genres, user_books,
+--                        reviews, diary_entries
+--   FASE 2 (Juegos)    — challenges, user_challenges,
+--                        achievements, user_achievements
+--   FASE 3 (Comunidad) — clubs, club_members, club_books,
+--                        posts, comments, user_follows
+-- ============================================================
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- ------------------------------------------------------------
+-- Enums
+-- ------------------------------------------------------------
+
+CREATE TYPE reading_status   AS ENUM ('want', 'reading', 'finished', 'abandoned');
+CREATE TYPE book_type        AS ENUM ('book', 'comic', 'manga', 'graphic_novel');
+CREATE TYPE challenge_status AS ENUM ('active', 'completed', 'failed', 'abandoned');
+CREATE TYPE challenge_type   AS ENUM (
+  'books_count',    -- terminar X libros
+  'pages_count',    -- leer X páginas en total
+  'genre_variety',  -- leer libros de X géneros distintos
+  'author_variety', -- leer libros de X autores distintos
+  'reviews_count',  -- escribir X reseñas
+  'diary_entries',  -- escribir X entradas en el diario
+  'streak_days'     -- escribir entradas en el diario X días seguidos
+);
+CREATE TYPE club_role        AS ENUM ('admin', 'member');
+CREATE TYPE user_role        AS ENUM ('user', 'admin');
+CREATE TYPE narra_tier       AS ENUM ('bronce', 'plata', 'oro');
+
+-- ------------------------------------------------------------
+-- Trigger: actualiza updated_at automáticamente
+-- ------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION set_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ============================================================
+-- FASE 1 — Núcleo
+-- ============================================================
+
+-- Niveles de lector (catálogo del sistema)
+-- min_books = libros con status='finished' necesarios para alcanzar el nivel.
+CREATE TABLE reader_levels (
+  id          SERIAL  PRIMARY KEY,
+  slug        TEXT    NOT NULL UNIQUE,
+  name        TEXT    NOT NULL,
+  min_books   INTEGER NOT NULL,
+  description TEXT,
+  icon        TEXT
+);
+
+INSERT INTO reader_levels (slug, name, min_books, description) VALUES
+  ('iniciada',    'Iniciada',    0,   'Acabas de abrir el primer libro'),
+  ('lectora',     'Lectora',     5,   'Los libros empiezan a ser parte de tu vida'),
+  ('exploradora', 'Exploradora', 15,  'Recorres géneros y descubres nuevos mundos'),
+  ('aventurera',  'Aventurera',  30,  'Cada libro es una nueva aventura'),
+  ('viajera',     'Viajera',     50,  'Viajas entre historias sin parar'),
+  ('narradora',   'Narradora',   75,  'Las historias forman parte de ti'),
+  ('guardiana',   'Guardiana',   100, 'Guardas el saber de cien libros'),
+  ('maestra',     'Maestra',     150, 'Dominas el arte de leer'),
+  ('leyenda',     'Leyenda',     200, 'Tu nombre vive entre las páginas');
+
+-- Usuarios sincronizados desde Clerk vía webhook
+CREATE TABLE users (
+  id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  clerk_id     TEXT        NOT NULL UNIQUE,
+  username     TEXT        NOT NULL UNIQUE,
+  display_name TEXT        NOT NULL,
+  bio          TEXT,
+  avatar_url   TEXT,
+  role         user_role   NOT NULL DEFAULT 'user',
+  -- nivel cacheado; se actualiza automáticamente al terminar libros
+  level_id     INTEGER     REFERENCES reader_levels(id) ON DELETE SET NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TRIGGER trg_users_updated_at
+  BEFORE UPDATE ON users
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Catálogo global de libros y cómics
+CREATE TABLE books (
+  id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  title          TEXT        NOT NULL,
+  author         TEXT        NOT NULL,
+  type           book_type   NOT NULL DEFAULT 'book',
+  isbn           TEXT,
+  synopsis       TEXT,
+  cover_url      TEXT,
+  page_count     INTEGER,
+  published_date DATE,
+  publisher      TEXT,
+  language       TEXT        NOT NULL DEFAULT 'es',
+  -- valoración agregada; se recalcula con trigger en reviews
+  avg_rating     NUMERIC(3,2),
+  rating_count   INTEGER     NOT NULL DEFAULT 0,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Búsqueda de texto completo sobre título
+CREATE INDEX books_title_fts_idx ON books USING gin(to_tsvector('spanish', title));
+CREATE INDEX books_author_idx    ON books (author);
+
+-- Géneros (catálogo normalizado)
+CREATE TABLE genres (
+  id   SERIAL PRIMARY KEY,
+  slug TEXT   NOT NULL UNIQUE,
+  name TEXT   NOT NULL
+);
+
+INSERT INTO genres (slug, name) VALUES
+  -- Ficción
+  ('aventuras',          'Aventuras'),
+  ('ciencia-ficcion',    'Ciencia ficción'),
+  ('distopia',           'Distopía'),
+  ('fantasia',           'Fantasía'),
+  ('novela-historica',   'Novela histórica'),
+  ('novela-negra',       'Novela negra'),
+  ('romantica',          'Romántica'),
+  ('terror',             'Terror'),
+  ('thriller',           'Thriller'),
+  ('misterio',           'Misterio'),
+  ('realismo-magico',    'Realismo mágico'),
+  ('drama',              'Drama'),
+  ('humor',              'Humor'),
+  ('contemporanea',      'Contemporánea'),
+  -- Clásicos y literatura
+  ('clasicos',           'Clásicos'),
+  ('poesia',             'Poesía'),
+  ('teatro',             'Teatro'),
+  ('cuento',             'Cuento'),
+  -- No ficción
+  ('autobiografia',      'Autobiografía'),
+  ('biografia',          'Biografía'),
+  ('ensayo',             'Ensayo'),
+  ('historia',           'Historia'),
+  ('ciencia',            'Ciencia'),
+  ('naturaleza',         'Naturaleza'),
+  ('viajes',             'Viajes'),
+  ('desarrollo-personal','Desarrollo personal'),
+  ('filosofia',          'Filosofía'),
+  ('psicologia',         'Psicología'),
+  ('gastronomia',        'Gastronomía'),
+  -- Infantil y juvenil
+  ('infantil',           'Infantil'),
+  ('juvenil',            'Juvenil'),
+  -- Formato gráfico
+  ('comic',              'Cómic'),
+  ('manga',              'Manga'),
+  ('novela-grafica',     'Novela gráfica'),
+  ('manhwa',             'Manhwa');
+
+-- Relación libro ↔ géneros (N:M)
+CREATE TABLE book_genres (
+  book_id  UUID    NOT NULL REFERENCES books(id)  ON DELETE CASCADE,
+  genre_id INTEGER NOT NULL REFERENCES genres(id) ON DELETE CASCADE,
+  PRIMARY KEY (book_id, genre_id)
+);
+
+-- Biblioteca personal: relación usuario ↔ libro
+CREATE TABLE user_books (
+  id           UUID           PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID           NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  book_id      UUID           NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  status       reading_status NOT NULL DEFAULT 'want',
+  current_page INTEGER,
+  start_date   DATE,
+  end_date     DATE,
+  is_favorite  BOOLEAN        NOT NULL DEFAULT false,
+  created_at   TIMESTAMPTZ    NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ    NOT NULL DEFAULT now(),
+  UNIQUE (user_id, book_id)
+);
+
+CREATE INDEX user_books_user_id_idx ON user_books (user_id);
+CREATE INDEX user_books_status_idx  ON user_books (user_id, status);
+
+CREATE TRIGGER trg_user_books_updated_at
+  BEFORE UPDATE ON user_books
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Actualiza users.level_id cuando el recuento de libros leídos cambia
+CREATE OR REPLACE FUNCTION sync_user_level()
+RETURNS TRIGGER AS $$
+DECLARE
+  target_user_id UUID;
+  books_read     INTEGER;
+  new_level_id   INTEGER;
+BEGIN
+  target_user_id := COALESCE(NEW.user_id, OLD.user_id);
+
+  SELECT COUNT(*) INTO books_read
+  FROM user_books
+  WHERE user_id = target_user_id AND status = 'finished';
+
+  SELECT id INTO new_level_id
+  FROM reader_levels
+  WHERE min_books <= books_read
+  ORDER BY min_books DESC
+  LIMIT 1;
+
+  UPDATE users SET level_id = new_level_id WHERE id = target_user_id;
+
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_sync_user_level
+  AFTER INSERT OR UPDATE OF status OR DELETE ON user_books
+  FOR EACH ROW EXECUTE FUNCTION sync_user_level();
+
+-- Géneros favoritos del usuario
+CREATE TABLE user_favorite_genres (
+  user_id  UUID    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  genre_id INTEGER NOT NULL REFERENCES genres(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, genre_id)
+);
+
+-- Reseña personal: se crea una vez al terminar un libro.
+-- La valoración aquí es la que alimenta avg_rating en books.
+CREATE TABLE reviews (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  book_id    UUID        NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  rating     SMALLINT    NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  body       TEXT,                              -- reseña personal en texto (opcional)
+  start_date DATE,                             -- fecha en que el usuario empezó el libro
+  end_date   DATE,                             -- fecha en que el usuario terminó el libro
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, book_id)                    -- una reseña por usuario por libro
+);
+
+CREATE INDEX reviews_book_idx ON reviews (book_id);
+CREATE INDEX reviews_user_idx ON reviews (user_id, created_at DESC);
+
+CREATE TRIGGER trg_reviews_updated_at
+  BEFORE UPDATE ON reviews
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Recalcula avg_rating y rating_count en books tras cada cambio en reviews
+CREATE OR REPLACE FUNCTION sync_book_rating()
+RETURNS TRIGGER AS $$
+DECLARE
+  target_book_id UUID;
+BEGIN
+  target_book_id := COALESCE(NEW.book_id, OLD.book_id);
+
+  UPDATE books
+  SET
+    avg_rating   = (SELECT ROUND(AVG(rating)::NUMERIC, 2) FROM reviews WHERE book_id = target_book_id),
+    rating_count = (SELECT COUNT(*) FROM reviews WHERE book_id = target_book_id)
+  WHERE id = target_book_id;
+
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_sync_book_rating
+  AFTER INSERT OR UPDATE OF rating OR DELETE ON reviews
+  FOR EACH ROW EXECUTE FUNCTION sync_book_rating();
+
+-- Entradas del diario lector (notas durante la lectura, no al terminar)
+CREATE TABLE diary_entries (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  book_id    UUID        NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  entry_date DATE        NOT NULL DEFAULT CURRENT_DATE,
+  notes      TEXT,
+  quote      TEXT,
+  emotions   TEXT[]      NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX diary_entries_user_date_idx ON diary_entries (user_id, entry_date DESC);
+
+CREATE TRIGGER trg_diary_entries_updated_at
+  BEFORE UPDATE ON diary_entries
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- ============================================================
+-- FASE 2 — Gamificación
+-- ============================================================
+
+-- Retos de lectura (del sistema o creados por usuarios)
+CREATE TABLE challenges (
+  id            UUID           PRIMARY KEY DEFAULT gen_random_uuid(),
+  title         TEXT           NOT NULL,
+  description   TEXT,
+  type          challenge_type NOT NULL,
+  target_value  INTEGER        NOT NULL,
+  duration_days INTEGER,                      -- null = sin límite de tiempo
+  is_system     BOOLEAN        NOT NULL DEFAULT true,
+  created_by    UUID           REFERENCES users(id) ON DELETE SET NULL,
+  -- monedas que otorga al completarse
+  narra_tier    narra_tier     NOT NULL DEFAULT 'bronce',
+  narra_quantity SMALLINT      NOT NULL DEFAULT 1 CHECK (narra_quantity > 0),
+  created_at    TIMESTAMPTZ    NOT NULL DEFAULT now()
+);
+
+-- Participación del usuario en un reto
+CREATE TABLE user_challenges (
+  id           UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID             NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
+  challenge_id UUID             NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,
+  status       challenge_status NOT NULL DEFAULT 'active',
+  progress     INTEGER          NOT NULL DEFAULT 0,
+  started_at   TIMESTAMPTZ      NOT NULL DEFAULT now(),
+  completed_at TIMESTAMPTZ,
+  UNIQUE (user_id, challenge_id)
+);
+
+CREATE INDEX user_challenges_user_idx ON user_challenges (user_id, status);
+
+-- Monedas acumuladas por el usuario (una fila por tier)
+CREATE TABLE user_coins (
+  user_id  UUID       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tier     narra_tier NOT NULL,
+  quantity INTEGER    NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  PRIMARY KEY (user_id, tier)
+);
+
+-- Suma las monedas del reto al completarse
+CREATE OR REPLACE FUNCTION award_coins_on_challenge()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.status = 'completed' AND OLD.status <> 'completed' THEN
+    INSERT INTO user_coins (user_id, tier, quantity)
+    SELECT NEW.user_id, c.narra_tier, c.narra_quantity
+    FROM challenges c
+    WHERE c.id = NEW.challenge_id
+    ON CONFLICT (user_id, tier) DO UPDATE
+      SET quantity = user_coins.quantity + EXCLUDED.quantity;
+  END IF;
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_award_coins
+  AFTER UPDATE OF status ON user_challenges
+  FOR EACH ROW EXECUTE FUNCTION award_coins_on_challenge();
+
+-- ============================================================
+-- FASE 3 — Comunidad
+-- ============================================================
+
+-- Clubs de lectura
+CREATE TABLE clubs (
+  id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  name        TEXT        NOT NULL,
+  description TEXT,
+  cover_url   TEXT,
+  is_public   BOOLEAN     NOT NULL DEFAULT true,
+  creator_id  UUID        NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TRIGGER trg_clubs_updated_at
+  BEFORE UPDATE ON clubs
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Miembros del club
+CREATE TABLE club_members (
+  club_id   UUID        NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+  user_id   UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role      club_role   NOT NULL DEFAULT 'member',
+  joined_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (club_id, user_id)
+);
+
+CREATE INDEX club_members_user_idx ON club_members (user_id);
+
+-- Libros del club (actuales e históricos)
+CREATE TABLE club_books (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  club_id    UUID        NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+  book_id    UUID        NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  added_by   UUID        REFERENCES users(id) ON DELETE SET NULL,
+  start_date DATE,
+  end_date   DATE,
+  is_current BOOLEAN     NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Posts del foro (global o de un club)
+CREATE TABLE posts (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  club_id    UUID        REFERENCES clubs(id) ON DELETE CASCADE,  -- null = foro global
+  book_id    UUID        REFERENCES books(id) ON DELETE SET NULL, -- enlace opcional a un libro
+  title      TEXT        NOT NULL,
+  content    TEXT        NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX posts_club_idx ON posts (club_id, created_at DESC);
+CREATE INDEX posts_user_idx ON posts (user_id,  created_at DESC);
+
+CREATE TRIGGER trg_posts_updated_at
+  BEFORE UPDATE ON posts
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Me gusta en posts
+CREATE TABLE post_likes (
+  post_id    UUID        NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE INDEX post_likes_user_idx ON post_likes (user_id);
+
+-- Comentarios de posts
+CREATE TABLE comments (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  post_id    UUID        NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content    TEXT        NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX comments_post_idx ON comments (post_id, created_at ASC);
+
+CREATE TRIGGER trg_comments_updated_at
+  BEFORE UPDATE ON comments
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Seguidores
+CREATE TABLE user_follows (
+  follower_id  UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  following_id UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (follower_id, following_id),
+  CHECK (follower_id <> following_id)
+);
+
+CREATE INDEX user_follows_following_idx ON user_follows (following_id);
