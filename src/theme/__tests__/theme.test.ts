@@ -1,21 +1,21 @@
-import { Colors, Typography, Spacing } from '../index';
+import { Colors, Fonts, Spacing } from '../index';
 
 describe('Theme', () => {
-  it('Colors contains all brand hex values', () => {
-    expect(Colors.nightBlue).toBe('#0B2D5C');
-    expect(Colors.burgundy).toBe('#8B0E2E');
-    expect(Colors.comicRed).toBe('#E63946');
-    expect(Colors.gold).toBe('#D4A017');
-    expect(Colors.cream).toBe('#F9E8C9');
-    expect(Colors.teal).toBe('#16A6C9');
-    expect(Colors.comicYellow).toBe('#FFC72C');
+  it('uses the design palette', () => {
+    expect(Colors.primary).toBe('#891838');
+    expect(Colors.text).toBe('#2A0F1E');
+    expect(Colors.background).toBe('#FAF2F6');
+    expect(Colors.card).toBe('#FDFAF8');
+    expect(Colors.chip).toBe('#FAE8F0');
+    expect(Colors.gold).toBe('#C89010');
+    expect(Colors.heroGradient).toEqual(['#F8DEED', '#F2CCDD', '#EAC0D4']);
   });
 
-  it('Typography defines body, heading and caption sizes', () => {
-    expect(typeof Typography.body).toBe('number');
-    expect(typeof Typography.heading1).toBe('number');
-    expect(typeof Typography.caption).toBe('number');
-    expect(Typography.body).toBeGreaterThan(0);
+  it('uses Playfair Display for titles and Inter for text', () => {
+    expect(Fonts.serifSemiBold).toBe('PlayfairDisplay_600SemiBold');
+    expect(Fonts.serifBold).toBe('PlayfairDisplay_700Bold');
+    expect(Fonts.sans).toBe('Inter_400Regular');
+    expect(Fonts.sansSemiBold).toBe('Inter_600SemiBold');
   });
 
   it('Spacing values are multiples of 4', () => {

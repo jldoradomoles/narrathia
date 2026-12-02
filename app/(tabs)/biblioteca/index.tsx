@@ -1,26 +1,190 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { Colors, Typography, Spacing } from '@/theme';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
+import { GenreArt, type GenreKey } from '@/components/art/GenreArt';
+import { Icon } from '@/components/Icon';
+import { Screen } from '@/components/Screen';
+import { Chip, Cover, ScreenHeader } from '@/components/ui';
+import { BOOKS, type SampleBook } from '@/data/sample';
+import { Colors, Fonts, shadow } from '@/theme';
+
+const FILTERS = ['Géneros', 'Mis libros', 'En lectura', 'Leídos'] as const;
+type Filter = (typeof FILTERS)[number];
+
+const GENRES: { key: GenreKey; label: string }[] = [
+  { key: 'aventuras', label: 'Aventuras' },
+  { key: 'historica', label: 'Novela histórica' },
+  { key: 'misterio', label: 'Misterio y suspense' },
+  { key: 'cienciaFiccion', label: 'Ciencia ficción' },
+  { key: 'realista', label: 'Novela realista' },
+  { key: 'romantica', label: 'Romántica' },
+];
+
+const matches = (text: string, query: string) =>
+  text.toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'));
+
+function booksFor(filter: Exclude<Filter, 'Géneros'>) {
+  if (filter === 'En lectura') return BOOKS.filter((b) => b.status === 'reading');
+  if (filter === 'Leídos') return BOOKS.filter((b) => b.status === 'finished');
+  return BOOKS.filter((b) => b.status);
+}
 
 export default function BibliotecaScreen() {
+  const [filter, setFilter] = useState<Filter>('Géneros');
+  const [query, setQuery] = useState('');
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Biblioteca</Text>
+    <Screen header={<ScreenHeader title="Mi biblioteca" icon="book" />}>
+      <View style={styles.searchWrap}>
+        <View style={styles.search}>
+          <Icon name="search" size={17} color={Colors.textFaint} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Buscar libro, autor o título..."
+            placeholderTextColor={Colors.placeholder}
+            style={styles.searchInput}
+            returnKeyType="search"
+            accessibilityLabel="Buscar en mi biblioteca"
+          />
+        </View>
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+        {FILTERS.map((f) => (
+          <Chip key={f} label={f} active={f === filter} onPress={() => setFilter(f)} />
+        ))}
+      </ScrollView>
+
+      {filter === 'Géneros' ? (
+        <GenreGrid query={query} />
+      ) : (
+        <BookList books={booksFor(filter).filter((b) => matches(`${b.title} ${b.author}`, query))} />
+      )}
+    </Screen>
+  );
+}
+
+function GenreGrid({ query }: { query: string }) {
+  const genres = GENRES.filter((g) => matches(g.label, query));
+  const showPoetry = matches('Poesía', query);
+  const rows: (typeof GENRES)[] = [];
+  for (let i = 0; i < genres.length; i += 2) rows.push(genres.slice(i, i + 2));
+
+  if (!genres.length && !showPoetry) return <Empty text="Ningún género coincide con tu búsqueda." />;
+
+  return (
+    <View style={styles.grid}>
+      {rows.map((row) => (
+        <View key={row[0].key} style={styles.row}>
+          {row.map((g) => (
+            <View key={g.key} style={[styles.card, styles.flex]}>
+              <GenreArt genre={g.key} height={106} />
+              <View style={styles.genreFooter}>
+                <Icon name="book" size={13} color={Colors.primary} />
+                <Text style={styles.genreLabel}>{g.label}</Text>
+              </View>
+            </View>
+          ))}
+          {row.length === 1 ? <View style={styles.flex} /> : null}
+        </View>
+      ))}
+      {showPoetry ? (
+        <View style={[styles.card, styles.poetry]}>
+          <View style={styles.flex}>
+            <GenreArt genre="poesia" height={70} />
+          </View>
+          <View style={styles.poetryLabel}>
+            <Icon name="book" size={13} color={Colors.primary} />
+            <Text style={[styles.genreLabel, styles.poetryText]}>Poesía</Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
 
+function BookList({ books }: { books: SampleBook[] }) {
+  if (!books.length) return <Empty text="Todavía no hay libros aquí." />;
+  return (
+    <View style={styles.list}>
+      {books.map((book) => (
+        <Pressable
+          key={book.id}
+          accessibilityRole="button"
+          onPress={() => router.push(`/biblioteca/${book.id}`)}
+          style={({ pressed }) => [styles.bookRow, pressed && { opacity: 0.85 }]}
+        >
+          <Cover colors={book.cover} width={48} height={66} />
+          <View style={styles.flex}>
+            <Text style={styles.bookTitle}>{book.title}</Text>
+            <Text style={styles.bookAuthor}>{book.author}</Text>
+          </View>
+          <Icon name="chevronRight" size={16} color={Colors.textMuted} />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function Empty({ text }: { text: string }) {
+  return <Text style={styles.empty}>{text}</Text>;
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  flex: { flex: 1 },
+  searchWrap: { paddingHorizontal: 16, paddingBottom: 10 },
+  search: {
+    height: 44,
+    borderRadius: 24,
+    backgroundColor: Colors.white,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.background,
+    gap: 10,
+    paddingHorizontal: 16,
+    boxShadow: shadow(0.07, 2, 8),
   },
-  title: {
-    fontSize: Typography.heading1,
-    fontWeight: Typography.fontWeightBold,
-    color: Colors.text,
-    marginBottom: Spacing.md,
+  searchInput: { flex: 1, fontFamily: Fonts.sans, fontSize: 14, color: Colors.text, paddingVertical: 0 },
+  chips: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
+  grid: { paddingHorizontal: 16, gap: 10 },
+  row: { flexDirection: 'row', gap: 10 },
+  card: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: Colors.card,
+    boxShadow: shadow(0.08, 2, 12),
+  },
+  genreFooter: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, paddingVertical: 9 },
+  genreLabel: { flexShrink: 1, fontFamily: Fonts.sansMedium, fontSize: 11.5, lineHeight: 15, color: Colors.text },
+  poetry: { height: 70, flexDirection: 'row' },
+  poetryLabel: {
+    width: 120,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    borderLeftWidth: 1,
+    borderLeftColor: 'rgba(200,150,100,0.15)',
+  },
+  poetryText: { fontSize: 12 },
+  list: { paddingHorizontal: 16, gap: 10 },
+  bookRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: Colors.card,
+    borderRadius: 16,
+    padding: 12,
+    boxShadow: shadow(0.07),
+  },
+  bookTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.text },
+  bookAuthor: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.textMuted, marginTop: 2 },
+  empty: {
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    paddingHorizontal: 32,
+    paddingVertical: 40,
   },
 });

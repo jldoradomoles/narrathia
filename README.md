@@ -1,0 +1,89 @@
+# Narrathia
+
+*Cada historia abre un mundo.*
+
+Narrathia es una app móvil para Android e iOS con la que registrar y organizar lo que lees, ya sean libros o cómics. Incluye biblioteca personal, diario de lectura, descubrimiento de títulos y un perfil con nivel y logros. Más adelante tendrá retos, gamificación y una comunidad lectora.
+
+> **Estado:** prototipo visual. Las pantallas siguen el diseño de `references/`, pero los datos son de ejemplo (`src/data/sample.ts`). Todavía no hay base de datos, cuentas de usuario ni escaneo de ISBN, y muchos botones aún no hacen nada.
+
+## Pantallas
+
+La barra inferior tiene cinco pestañas: **Inicio**, **Mi biblioteca**, **Retos**, **Comunidad** y **Perfil**.
+
+| Pantalla | Ruta | Qué muestra |
+| --- | --- | --- |
+| Inicio | `/inicio` | Logo y accesos a las áreas principales |
+| Mi diario lector | `/inicio/diario` | Estadísticas del mes y entradas recientes |
+| Descubrir | `/inicio/descubrir` | Buscador, géneros populares, destacados y cómics |
+| Mi biblioteca | `/biblioteca` | Géneros ilustrados, buscador y filtros por estado |
+| Detalle del libro | `/biblioteca/[id]` | Portada, valoración, sinopsis y progreso |
+| Retos | `/retos` | Pantalla provisional («Muy pronto») |
+| Comunidad | `/comunidad` | Pantalla provisional («Muy pronto») |
+| Mi perfil | `/perfil` | Avatar, nivel, estadísticas, gustos y favoritos |
+
+## Tecnología
+
+- [Expo](https://expo.dev) SDK 58, en flujo gestionado, con React Native 0.88 y React 19.
+- Expo Router para la navegación basada en archivos.
+- TypeScript en modo estricto.
+- Zustand para el estado, todavía sin usar en las pantallas.
+- `react-native-svg`, `expo-linear-gradient` y `expo-image` para ilustraciones, degradados e imágenes.
+- Fuentes Playfair Display (títulos) e Inter (texto), desde `@expo-google-fonts`.
+- Jest con `jest-expo` y Testing Library para las pruebas.
+
+## Requisitos
+
+- Node.js 20 o superior y npm.
+- Para probar en un móvil, la app Expo Go compatible con SDK 58, o un emulador de Android o un simulador de iOS.
+- La versión mínima de Android es la 10 (API 29).
+
+## Puesta en marcha
+
+```bash
+npm install
+npx expo start
+```
+
+Escanea el código QR con Expo Go, o pulsa `a` (Android), `i` (iOS) o `w` (navegador).
+
+## Comandos
+
+| Comando | Para qué |
+| --- | --- |
+| `npx expo start` | Arranca el servidor de desarrollo |
+| `npm test` | Ejecuta las pruebas |
+| `npx tsc --noEmit` | Comprueba los tipos |
+| `npx expo-doctor` | Revisa dependencias y configuración |
+| `npx expo export --platform android` | Genera el paquete de Android para comprobar que compila (lo mismo con `ios`) |
+| `npx expo install <paquete>` | Instala una dependencia compatible con el SDK |
+
+## Estructura
+
+```
+app/                      Rutas (Expo Router): cada archivo es una pantalla
+  _layout.tsx             Carga de fuentes y pila raíz
+  index.tsx               Redirige a /inicio
+  (tabs)/                 Barra inferior y una pila por pestaña
+    inicio/               Inicio, diario y descubrir
+    biblioteca/           Biblioteca y detalle del libro
+    retos/ comunidad/ perfil/
+src/
+  components/             Barra inferior, pantalla base, iconos y piezas de interfaz
+    art/                  Ilustraciones SVG del diseño
+  data/sample.ts          Contenido de ejemplo
+  store/                  Stores de Zustand (libros y diario)
+  theme/                  Colores, fuentes y espaciado
+  types/                  Tipos del dominio
+  __tests__/              Pruebas de navegación y pantallas
+assets/images/            Iconos y logos de la app
+references/               Descripción del proyecto y diseño (HTML y resumen)
+docs/superpowers/plans/   Planes de implementación
+```
+
+## Diseño
+
+El diseño de referencia está en `references/Narrathia App Móvil.html`, y su resumen, con paleta, tipografía e incoherencias detectadas, en `references/Narrathia — Resumen del diseño de la app móvil.md`. Los colores y las fuentes de la app salen de `src/theme/`.
+
+## Licencia
+
+Pendiente de decidir. El archivo `LICENSE` actual es el de la plantilla de Expo y no se aplica a Narrathia.
