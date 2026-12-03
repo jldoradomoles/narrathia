@@ -5,7 +5,6 @@
   "dependencies": {
     "@clerk/backend": "^3.34.0",
     "@clerk/expo": "^4.17.8",
-    "svix": "^2.11.2",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/playfair-display": "^0.4.2",
     "@neondatabase/serverless": "^1.2.2",
@@ -34,6 +33,7 @@
     "react-native-svg": "15.16.0",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.13.0",
+    "svix": "^1.1.1",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
@@ -58,7 +58,9 @@
   },
   "jest": {
     "preset": "jest-expo",
-    "setupFilesAfterEnv": ["./jest.setup.ts"],
+    "setupFilesAfterEnv": [
+      "./jest.setup.ts"
+    ],
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1"
     }
