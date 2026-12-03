@@ -31,7 +31,6 @@ function verifySignature(
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  console.log('[clerk-webhook] handler v2 - no svix');
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
