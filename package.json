@@ -3,11 +3,13 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@clerk/expo": "^4.17.8",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/playfair-display": "^0.4.2",
     "@neondatabase/serverless": "^1.2.2",
     "drizzle-orm": "^0.45.4",
     "expo": "~58.1.0",
+    "expo-auth-session": "~58.0.20",
     "expo-build-properties": "~58.0.12",
     "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.16",
@@ -16,6 +18,7 @@
     "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.33",
+    "expo-secure-store": "~58.0.3",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "expo-symbols": "~58.0.5",
@@ -32,14 +35,17 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@clerk/backend": "^3.34.0",
     "@testing-library/react-native": "^14.1.0",
     "@types/jest": "^30.0.0",
     "@types/pg": "^8.23.1",
     "@types/react": "~19.3.0",
+    "@vercel/node": "^34.0.0",
     "dotenv": "^18.0.10",
     "drizzle-kit": "^0.31.11",
     "jest-expo": "~58.0.16",
     "pg": "^8.23.1",
+    "svix": "^2.11.2",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
@@ -52,6 +58,7 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "setupFilesAfterEnv": ["./jest.setup.ts"],
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1"
     }
