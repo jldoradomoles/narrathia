@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import crypto from 'crypto';
 import { neon } from '@neondatabase/serverless';
 
 export const config = {
@@ -12,6 +13,21 @@ async function getRawBody(req: VercelRequest): Promise<Buffer> {
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+}
+
+function verifySignature(
+  rawBody: Buffer,
+  svixId: string,
+  svixTimestamp: string,
+  svixSignature: string,
+  secret: string
+): boolean {
+  const secretBytes = Buffer.from(secret.replace('whsec_', ''), 'base64');
+  const signedContent = `${svixId}.${svixTimestamp}.${rawBody.toString()}`;
+  const hmac = crypto.createHmac('sha256', secretBytes);
+  hmac.update(signedContent);
+  const computed = hmac.digest('base64');
+  return svixSignature.split(' ').some((sig) => sig.split(',')[1] === computed);
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -29,18 +45,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const rawBody = await getRawBody(req);
 
-  const { Webhook } = await import('svix');
-  const wh = new Webhook(process.env.CLERK_WEBHOOK_SECRET!);
-  let event: { type: string; data: Record<string, unknown> };
-  try {
-    event = wh.verify(rawBody, {
-      'svix-id': svixId,
-      'svix-timestamp': svixTimestamp,
-      'svix-signature': svixSignature,
-    }) as unknown as typeof event;
-  } catch {
+  const valid = verifySignature(
+    rawBody,
+    svixId,
+    svixTimestamp,
+    svixSignature,
+    process.env.CLERK_WEBHOOK_SECRET!
+  );
+
+  if (!valid) {
     return res.status(400).json({ error: 'Invalid webhook signature' });
   }
+
+  const event = JSON.parse(rawBody.toString()) as {
+    type: string;
+    data: Record<string, unknown>;
+  };
 
   const sql = neon(process.env.DATABASE_URL!);
   const clerkId = event.data.id as string;
