@@ -57,7 +57,10 @@
           "backgroundColor": "#0B2D5C"
         }
       ],
-      "expo-image"
+      "expo-image",
+      "@clerk/expo",
+      "expo-secure-store",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
