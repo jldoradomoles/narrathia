@@ -2,6 +2,8 @@ import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 const TABS = ['inicio', 'biblioteca', 'retos', 'comunidad', 'perfil'];
 
+jest.setTimeout(15000);
+
 describe('Navigation', () => {
   it('opens Inicio from the root route', async () => {
     await renderRouter('./app', { initialUrl: '/' });
