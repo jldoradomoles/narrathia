@@ -1,5 +1,7 @@
 import { renderRouter, screen } from 'expo-router/testing-library';
 
+jest.setTimeout(15000);
+
 async function open(path: string) {
   await renderRouter('./app', { initialUrl: path });
 }

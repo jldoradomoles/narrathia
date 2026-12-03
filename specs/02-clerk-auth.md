@@ -1,6 +1,6 @@
 # SPEC 02 — Autenticación con Clerk
 
-**Estado:** aprobado  
+**Estado:** implementado  
 **Fecha:** 2026-12-02  
 **Depende de:** SPEC 01  
 **Objetivo:** Integrar Clerk en Narrathia como proveedor de autenticación completo: SDK móvil, pantallas de login y registro con formularios propios, onboarding post-registro, protección de rutas y sincronización de usuarios con Neon.
