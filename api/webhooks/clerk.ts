@@ -1,5 +1,4 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { Webhook } from 'svix';
 import { neon } from '@neondatabase/serverless';
 
 export const config = {
@@ -30,6 +29,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const rawBody = await getRawBody(req);
 
+  const { Webhook } = await import('svix');
   const wh = new Webhook(process.env.CLERK_WEBHOOK_SECRET!);
   let event: { type: string; data: Record<string, unknown> };
   try {
