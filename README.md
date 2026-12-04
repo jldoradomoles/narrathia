@@ -4,7 +4,7 @@
 
 Narrathia es una app móvil para Android e iOS con la que registrar y organizar lo que lees, ya sean libros o cómics. Incluye biblioteca personal, diario de lectura, descubrimiento de títulos y un perfil con nivel y logros. Más adelante tendrá retos, gamificación y una comunidad lectora.
 
-> **Estado:** prototipo visual. Las pantallas siguen el diseño de `references/`, pero los datos son de ejemplo (`src/data/sample.ts`). Todavía no hay base de datos, cuentas de usuario ni escaneo de ISBN, y muchos botones aún no hacen nada.
+> **Estado:** prototipo visual con backend conectado. Las pantallas siguen el diseño de `references/`, pero los datos que muestran todavía vienen de `src/data/sample.ts`. El schema de base de datos (Neon PostgreSQL, 19 tablas) y la autenticación con Clerk ya están integrados, pero las pantallas aún no los usan. No hay escaneo de ISBN y muchos botones todavía no hacen nada.
 
 ## Pantallas
 
@@ -27,6 +27,8 @@ La barra inferior tiene cinco pestañas: **Inicio**, **Mi biblioteca**, **Retos*
 - Expo Router para la navegación basada en archivos.
 - TypeScript en modo estricto.
 - Zustand para el estado, todavía sin usar en las pantallas.
+- Neon PostgreSQL como base de datos, con Drizzle + `@neondatabase/serverless` (HTTP) como ORM.
+- Clerk para autenticación de usuarios.
 - `react-native-svg`, `expo-linear-gradient` y `expo-image` para ilustraciones, degradados e imágenes.
 - Fuentes Playfair Display (títulos) e Inter (texto), desde `@expo-google-fonts`.
 - Jest con `jest-expo` y Testing Library para las pruebas.
@@ -67,17 +69,26 @@ app/                      Rutas (Expo Router): cada archivo es una pantalla
     inicio/               Inicio, diario y descubrir
     biblioteca/           Biblioteca y detalle del libro
     retos/ comunidad/ perfil/
+api/                      Rutas de Vercel (Node)
+  users.ts                Endpoint de usuario
+  webhooks/clerk.ts       Webhook de Clerk
+db/                       Scripts de base de datos (Node, tsx)
+  schema.sql              Definición de las 19 tablas
+  apply-schema.ts         Aplica el schema en Neon
+  verify.ts               Comprueba que las tablas existen
+  seed.ts                 Inserta datos de prueba en dev (requiere NEON_BRANCH=dev)
 src/
   components/             Barra inferior, pantalla base, iconos y piezas de interfaz
     art/                  Ilustraciones SVG del diseño
-  data/sample.ts          Contenido de ejemplo
+  data/sample.ts          Contenido de ejemplo (lo que usan las pantallas hoy)
+  db/client.ts            Cliente Drizzle + Neon
   store/                  Stores de Zustand (libros y diario)
   theme/                  Colores, fuentes y espaciado
   types/                  Tipos del dominio
   __tests__/              Pruebas de navegación y pantallas
 assets/images/            Iconos y logos de la app
 references/               Descripción del proyecto y diseño (HTML y resumen)
-docs/superpowers/plans/   Planes de implementación
+specs/                    Especificaciones de cada fase del proyecto
 ```
 
 ## Diseño

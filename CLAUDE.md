@@ -53,10 +53,10 @@ No hay ESLint configurado, así que `npx expo lint` (que menciona `AGENTS.md`) n
 - **Base de datos:** Neon PostgreSQL. Proyecto `narrathia` con dos branches: `dev` (desarrollo) y `main` (producción).
 - **Schema:** `db/schema.sql` — 19 tablas. Aplicado en ambos branches de Neon.
 - **ORM:** Drizzle + `@neondatabase/serverless` (HTTP). Cliente en `src/db/client.ts`. La variable de entorno requerida es `DATABASE_URL`.
-- **Scripts de base de datos:** `db/apply-schema.ts` para aplicar el schema; `db/verify.ts` para comprobar las tablas.
+- **Scripts de base de datos:** `db/apply-schema.ts` para aplicar el schema; `db/verify.ts` para comprobar las tablas; `db/seed.ts` para insertar datos de prueba en `dev`.
 - **Deploy:** Vercel. `DATABASE_URL` configurada en Vercel para cada entorno (Development → branch `dev`, Production → branch `main`).
-- **Autenticación:** Clerk (decidido, pendiente de implementar).
-- Las API routes de Vercel aún no existen; la carpeta `api/` está por crear.
+- **Autenticación:** Clerk. Webhook en `api/webhooks/clerk.ts`; endpoint de usuario en `api/users.ts`.
+- **Variables de entorno locales** (`.env.local`): `DATABASE_URL` (Neon dev), `NEON_BRANCH=dev` (guardia del seed).
 
 ## Pruebas
 
