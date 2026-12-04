@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useAuth } from '@clerk/expo';
 import {
   AvatarPortrait,
   BookmarkStat,
@@ -23,6 +24,8 @@ import { PROFILE } from '@/data/sample';
 import { Colors, Fonts, shadow } from '@/theme';
 
 export default function PerfilScreen() {
+  const { signOut } = useAuth();
+
   return (
     <Screen variant="hero">
       <View style={styles.topBar}>
@@ -96,6 +99,14 @@ export default function PerfilScreen() {
         <Stat art={<BookmarkStat />} value={PROFILE.toRead} label="por leer" />
         <LaurelSprig flipped />
       </View>
+
+      <Pressable
+        onPress={() => signOut()}
+        style={({ pressed }) => [styles.signOutButton, pressed && { opacity: 0.7 }]}
+        accessibilityRole="button"
+      >
+        <Text style={styles.signOutText}>Cerrar sesión</Text>
+      </Pressable>
 
       <View style={styles.columns}>
         <View style={[styles.whiteCard, styles.column]}>
@@ -257,4 +268,14 @@ const styles = StyleSheet.create({
   },
   favTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 11, lineHeight: 14, color: Colors.text },
   favAuthor: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted, marginTop: 2 },
+  signOutButton: {
+    marginHorizontal: 14,
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+  },
+  signOutText: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted },
 });

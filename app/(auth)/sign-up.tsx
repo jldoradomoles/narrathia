@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, createElement, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -10,198 +10,256 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useAuth, useSignUp } from '@clerk/expo';
-import { Link, router } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors, Fonts, Spacing, shadow } from '@/theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import * as Linking from 'expo-linking';
+import { useSignUp, useSSO } from '@clerk/expo';
+import { Colors, Fonts, Spacing } from '@/theme';
 
-type Step = 'credentials' | 'verify';
+function FormWrapper({ children, onSubmit, style }: {
+  children: ReactNode;
+  onSubmit: () => void;
+  style: any;
+}) {
+  if (Platform.OS === 'web') {
+    return createElement(
+      'form',
+      {
+        onSubmit: (e: Event) => { e.preventDefault(); onSubmit(); },
+        style: { display: 'flex', flexDirection: 'column', gap: style?.gap },
+      },
+      children,
+    );
+  }
+  return <View style={style}>{children}</View>;
+}
 
 export default function SignUpScreen() {
-  const { signUp } = useSignUp();
-  const { isLoaded } = useAuth();
-  const insets = useSafeAreaInsets();
+  const { signUp, errors } = useSignUp();
+  const { startSSOFlow } = useSSO();
 
-  const [step, setStep] = useState<Step>('credentials');
+  const [step, setStep] = useState<'form' | 'verify'>('form');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
 
-  async function handleCreate() {
-    if (!isLoaded) return;
+  const globalError = errors.global?.[0]?.longMessage ?? errors.global?.[0]?.message;
+
+  const handleSignUp = async () => {
     setLoading(true);
-    setError('');
+    setErrorMsg('');
+    const { error: err1 } = await signUp.password({ emailAddress: email.trim(), password });
+    if (err1) {
+      setErrorMsg(err1.longMessage ?? err1.message);
+      setLoading(false);
+      return;
+    }
+    const { error: err2 } = await signUp.verifications.sendEmailCode();
+    if (err2) {
+      setErrorMsg(err2.longMessage ?? err2.message);
+      setLoading(false);
+      return;
+    }
+    setStep('verify');
+    setLoading(false);
+  };
+
+  const handleVerify = async () => {
+    setLoading(true);
+    setErrorMsg('');
+    const { error } = await signUp.verifications.verifyEmailCode({ code });
+    if (error) {
+      setErrorMsg(error.longMessage ?? error.message);
+      setLoading(false);
+      return;
+    }
+    if (signUp.status === 'complete') {
+      await signUp.finalize();
+      router.replace('/(auth)/onboarding' as any);
+    }
+    setLoading(false);
+  };
+
+  const handleGoogleSignUp = async () => {
+    setLoading(true);
+    setErrorMsg('');
     try {
-      const { error: createError } = await signUp.password({ emailAddress: email.trim(), password });
-      if (createError) {
-        setError(createError.longMessage ?? createError.message);
-        return;
+      const { createdSessionId, setActive, signUp: oauthSignUp } = await startSSOFlow({
+        strategy: 'oauth_google',
+        redirectUrl: Linking.createURL('/'),
+      });
+      if (createdSessionId && setActive) {
+        await setActive({ session: createdSessionId });
+        if (oauthSignUp?.createdUserId) {
+          router.replace('/(auth)/onboarding' as any);
+        } else {
+          router.replace('/(tabs)/inicio' as any);
+        }
       }
-      const { error: sendError } = await signUp.verifications.sendEmailCode();
-      if (sendError) {
-        setError(sendError.longMessage ?? sendError.message);
-        return;
-      }
-      setStep('verify');
     } catch (err: any) {
-      setError(err?.message ?? 'Error al crear la cuenta');
+      setErrorMsg(err?.errors?.[0]?.message ?? 'Error al registrarse con Google');
     } finally {
       setLoading(false);
     }
-  }
+  };
 
-  async function handleVerify() {
-    if (!isLoaded) return;
-    setLoading(true);
-    setError('');
-    try {
-      const { error: verifyError } = await signUp.verifications.verifyEmailCode({ code: code.trim() });
-      if (verifyError) {
-        setError(verifyError.longMessage ?? verifyError.message);
-        return;
-      }
-      const { error: finalizeError } = await signUp.finalize();
-      if (finalizeError) {
-        setError(finalizeError.longMessage ?? finalizeError.message ?? 'Error al finalizar el registro');
-        return;
-      }
-      router.replace('/(auth)/onboarding' as never);
-    } catch (err: any) {
-      setError(err?.message ?? 'Código incorrecto');
-    } finally {
-      setLoading(false);
-    }
+  const displayError = errorMsg || globalError || '';
+
+  if (step === 'verify') {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <ScrollView
+            contentContainerStyle={styles.container}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.header}>
+              <Text style={styles.title}>Verifica tu email</Text>
+              <Text style={styles.subtitle}>Hemos enviado un código a {email}</Text>
+            </View>
+
+            <View style={styles.form}>
+              <TextInput
+                style={[styles.input, styles.codeInput]}
+                placeholder="Código de verificación"
+                placeholderTextColor={Colors.placeholder}
+                value={code}
+                onChangeText={setCode}
+                keyboardType="number-pad"
+                autoFocus
+              />
+
+              {displayError ? <Text style={styles.error}>{displayError}</Text> : null}
+
+              <Pressable
+                style={({ pressed }) => [styles.button, styles.buttonPrimary, pressed && styles.pressed]}
+                onPress={handleVerify}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color={Colors.white} size="small" />
+                ) : (
+                  <Text style={styles.buttonTextPrimary}>Verificar</Text>
+                )}
+              </Pressable>
+
+              <Pressable onPress={() => setStep('form')} style={styles.linkRow}>
+                <Text style={[styles.linkTextBold, { color: Colors.primary }]}>← Volver</Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    );
   }
 
   return (
-    <LinearGradient colors={Colors.heroGradient} style={styles.fill}>
+    <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView
-        style={styles.fill}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing.xl }]}
+          contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Image
-            source={require('../../assets/images/logo-wordmark.webp')}
-            style={styles.wordmark}
-            contentFit="contain"
-            accessibilityLabel="Narrathia"
-          />
+          <View style={styles.header}>
+            <Text style={styles.appTitle}>Narrathia</Text>
+            <Text style={styles.appSubtitle}>Empieza tu historia</Text>
+          </View>
 
-          {step === 'credentials' ? (
-            <>
-              <Text style={styles.title}>Crear cuenta</Text>
-              <Text style={styles.subtitle}>Empieza tu aventura lectora</Text>
+          <FormWrapper style={styles.form} onSubmit={handleSignUp}>
+            <TextInput
+              style={styles.input}
+              placeholder="Correo electrónico"
+              placeholderTextColor={Colors.placeholder}
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              autoComplete="email"
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Contraseña"
+              placeholderTextColor={Colors.placeholder}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoComplete="new-password"
+            />
 
-              <View style={styles.form}>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Correo electrónico"
-                  placeholderTextColor={Colors.placeholder}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  value={email}
-                  onChangeText={setEmail}
-                  accessibilityLabel="Correo electrónico"
-                />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Contraseña (mínimo 8 caracteres)"
-                  placeholderTextColor={Colors.placeholder}
-                  secureTextEntry
-                  value={password}
-                  onChangeText={setPassword}
-                  accessibilityLabel="Contraseña"
-                />
-                {error ? <Text style={styles.error}>{error}</Text> : null}
-                <Pressable
-                  style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]}
-                  onPress={handleCreate}
-                  disabled={loading}
-                  accessibilityRole="button"
-                  accessibilityLabel="Continuar con el registro"
-                >
-                  {loading
-                    ? <ActivityIndicator color={Colors.white} />
-                    : <Text style={styles.buttonText}>Continuar</Text>}
-                </Pressable>
-              </View>
-            </>
-          ) : (
-            <>
-              <Text style={styles.title}>Verifica tu email</Text>
-              <Text style={styles.subtitle}>
-                Hemos enviado un código a{'\n'}
-                <Text style={styles.emailHighlight}>{email}</Text>
-              </Text>
+            {displayError ? <Text style={styles.error}>{displayError}</Text> : null}
 
-              <View style={styles.form}>
-                <TextInput
-                  style={[styles.input, styles.codeInput]}
-                  placeholder="Código de 6 dígitos"
-                  placeholderTextColor={Colors.placeholder}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  value={code}
-                  onChangeText={setCode}
-                  onSubmitEditing={handleVerify}
-                  returnKeyType="go"
-                  accessibilityLabel="Código de verificación"
-                />
-                {error ? <Text style={styles.error}>{error}</Text> : null}
-                <Pressable
-                  style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]}
-                  onPress={handleVerify}
-                  disabled={loading}
-                  accessibilityRole="button"
-                  accessibilityLabel="Verificar código"
-                >
-                  {loading
-                    ? <ActivityIndicator color={Colors.white} />
-                    : <Text style={styles.buttonText}>Verificar</Text>}
-                </Pressable>
-                <Pressable
-                  onPress={() => setStep('credentials')}
-                  accessibilityRole="button"
-                  style={styles.backRow}
-                >
-                  <Text style={styles.backText}>Cambiar correo electrónico</Text>
-                </Pressable>
-              </View>
-            </>
-          )}
-
-          <Link href={'/(auth)/sign-in' as never} asChild>
-            <Pressable accessibilityRole="link" style={styles.linkRow}>
-              <Text style={styles.linkText}>
-                ¿Ya tienes cuenta?{' '}
-                <Text style={styles.linkCta}>Accede</Text>
-              </Text>
+            <Pressable
+              style={({ pressed }) => [styles.button, styles.buttonPrimary, pressed && styles.pressed]}
+              onPress={handleSignUp}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator color={Colors.white} size="small" />
+              ) : (
+                <Text style={styles.buttonTextPrimary}>Crear cuenta</Text>
+              )}
             </Pressable>
-          </Link>
+
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerLabel}>o</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            <Pressable
+              style={({ pressed }) => [styles.button, styles.buttonOutline, pressed && styles.pressed]}
+              onPress={handleGoogleSignUp}
+              disabled={loading}
+            >
+              <Text style={styles.buttonTextOutline}>Continuar con Google</Text>
+            </Pressable>
+          </FormWrapper>
+
+          <Pressable onPress={() => router.push('/(auth)/sign-in' as any)} style={styles.linkRow}>
+            <Text style={styles.linkText}>
+              ¿Ya tienes cuenta?{' '}
+              <Text style={styles.linkTextBold}>Inicia sesión</Text>
+            </Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
-    </LinearGradient>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  content: {
+  safe: { flex: 1, backgroundColor: Colors.background },
+  flex: { flex: 1 },
+  container: {
+    flexGrow: 1,
+    justifyContent: 'center',
     paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.xxxl,
+    paddingVertical: Spacing.xxxl,
   },
-  wordmark: { width: 160, height: 52, alignSelf: 'center', marginBottom: Spacing.xxl },
-  title: {
+  header: { alignItems: 'center', marginBottom: Spacing.xxxl },
+  appTitle: {
     fontFamily: Fonts.serifBold,
+    fontSize: 36,
+    color: Colors.primary,
+  },
+  appSubtitle: {
+    fontFamily: Fonts.sansItalic,
+    fontSize: 14,
+    color: Colors.textMuted,
+    marginTop: Spacing.xs,
+  },
+  title: {
+    fontFamily: Fonts.serifSemiBold,
     fontSize: 28,
     color: Colors.text,
     textAlign: 'center',
@@ -209,25 +267,28 @@ const styles = StyleSheet.create({
   subtitle: {
     fontFamily: Fonts.sans,
     fontSize: 14,
-    color: Colors.textBody,
+    color: Colors.textMuted,
+    marginTop: Spacing.sm,
     textAlign: 'center',
-    lineHeight: 20,
-    marginTop: Spacing.xs,
-    marginBottom: Spacing.xl,
   },
-  emailHighlight: { fontFamily: Fonts.sansSemiBold, color: Colors.primary },
   form: { gap: Spacing.md },
   input: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.divider,
     borderRadius: 12,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: 14,
+    paddingVertical: Spacing.md,
     fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.text,
-    boxShadow: shadow(0.07, 1, 6),
   },
-  codeInput: { textAlign: 'center', fontSize: 22, letterSpacing: 6, fontFamily: Fonts.sansSemiBold },
+  codeInput: {
+    textAlign: 'center',
+    fontSize: 20,
+    letterSpacing: 4,
+    fontFamily: Fonts.sansSemiBold,
+  },
   error: {
     fontFamily: Fonts.sans,
     fontSize: 13,
@@ -235,17 +296,46 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   button: {
-    backgroundColor: Colors.primary,
     borderRadius: 12,
-    paddingVertical: 15,
+    paddingVertical: Spacing.md + 2,
     alignItems: 'center',
-    boxShadow: shadow(0.3, 2, 10),
-    marginTop: Spacing.xs,
   },
-  buttonText: { fontFamily: Fonts.sansSemiBold, fontSize: 16, color: Colors.white },
-  backRow: { alignItems: 'center', paddingVertical: Spacing.sm },
-  backText: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted },
+  buttonPrimary: { backgroundColor: Colors.primary },
+  buttonOutline: {
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.divider,
+  },
+  pressed: { opacity: 0.75 },
+  buttonTextPrimary: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 15,
+    color: Colors.white,
+  },
+  buttonTextOutline: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 15,
+    color: Colors.text,
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  dividerLine: { flex: 1, height: 1, backgroundColor: Colors.divider },
+  dividerLabel: {
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    color: Colors.textMuted,
+  },
   linkRow: { marginTop: Spacing.xl, alignItems: 'center' },
-  linkText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.textBody },
-  linkCta: { fontFamily: Fonts.sansSemiBold, color: Colors.primary },
+  linkText: {
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    color: Colors.textBody,
+  },
+  linkTextBold: {
+    fontFamily: Fonts.sansSemiBold,
+    color: Colors.primary,
+  },
 });
