@@ -1,24 +1,18 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { verifyToken } from '@clerk/backend';
 import { neon } from '@neondatabase/serverless';
+import { requireAuth, type AuthError } from './_auth';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const authHeader = req.headers.authorization;
-  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  if (!token) {
-    return res.status(401).json({ error: 'Missing authorization token' });
-  }
-
   let clerkId: string;
   try {
-    const payload = await verifyToken(token, { secretKey: process.env.CLERK_SECRET_KEY });
-    clerkId = payload.sub;
-  } catch {
-    return res.status(401).json({ error: 'Invalid or expired token' });
+    ({ clerkId } = await requireAuth(req));
+  } catch (err) {
+    const { status, error } = err as AuthError;
+    return res.status(status).json({ error });
   }
 
   const { username, displayName } = req.body ?? {};
