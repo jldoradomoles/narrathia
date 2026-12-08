@@ -1,6 +1,6 @@
 # SPEC 07 — API endpoints: Fase 3 (gamificación)
 
-**Estado:** aprobado  
+**Estado:** implementado  
 **Fecha:** 2026-12-08  
 **Depende de:** SPEC 05  
 **Objetivo:** Crear los endpoints REST de Vercel para el sistema de retos y monedas (gamificación).
