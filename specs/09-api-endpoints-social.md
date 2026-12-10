@@ -1,6 +1,6 @@
 # SPEC 09 — API endpoints: Social (posts, comentarios, likes y seguidores)
 
-**Estado:** Borrador  
+**Estado:** aprobada  
 **Fecha:** 2026-12-08  
 **Depende de:** SPEC 05, SPEC 08  
 **Objetivo:** Crear los endpoints REST de Vercel para el foro de posts, comentarios, likes y el sistema de seguidores entre usuarios.
@@ -55,14 +55,14 @@ No se crean tablas nuevas. Esta spec usa `posts`, `post_likes`, `comments` y `us
 
 ## Decisiones de diseño
 
-| Decisión | Alternativa | Motivo |
-|---|---|---|
-| Posts y comentarios públicos | Solo auth | Coherente con una red social; fomenta el descubrimiento |
-| Like como toggle en un endpoint | POST + DELETE separados | Menos endpoints; el cliente solo necesita una llamada |
-| DELETE comentario: autor del comentario + autor del post + admin | Solo el autor del comentario | El autor del post puede limpiar su propio hilo; los admins moderan |
-| DELETE post: autor + admin del sistema | Incluir club admins | La moderación por club admins se añade en una spec posterior |
-| Migrar `api/users/[id].ts` → `[id]/index.ts` | Rutas alternativas para followers | Mantiene el patrón de rutas coherente con clubs de SPEC 08 |
-| `GET /api/follows/:userId` devuelve estado de seguimiento | Embeber en el perfil | Permite al cliente comprobar de forma independiente sin cargar el perfil completo |
+| Decisión                                                         | Alternativa                       | Motivo                                                                            |
+| ---------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------- |
+| Posts y comentarios públicos                                     | Solo auth                         | Coherente con una red social; fomenta el descubrimiento                           |
+| Like como toggle en un endpoint                                  | POST + DELETE separados           | Menos endpoints; el cliente solo necesita una llamada                             |
+| DELETE comentario: autor del comentario + autor del post + admin | Solo el autor del comentario      | El autor del post puede limpiar su propio hilo; los admins moderan                |
+| DELETE post: autor + admin del sistema                           | Incluir club admins               | La moderación por club admins se añade en una spec posterior                      |
+| Migrar `api/users/[id].ts` → `[id]/index.ts`                     | Rutas alternativas para followers | Mantiene el patrón de rutas coherente con clubs de SPEC 08                        |
+| `GET /api/follows/:userId` devuelve estado de seguimiento        | Embeber en el perfil              | Permite al cliente comprobar de forma independiente sin cargar el perfil completo |
 
 ---
 
@@ -75,10 +75,20 @@ Mover el archivo `api/users/[id].ts` a `api/users/[id]/index.ts`. La ruta Vercel
 Crear también:
 
 **`api/users/[id]/followers.ts`** — `GET` público. Devuelve la lista de usuarios que siguen al usuario indicado (paginado):
+
 ```json
 {
-  "items": [{ "id": "uuid", "username": "string", "displayName": "string", "avatarUrl": "string | null" }],
-  "total": 10, "limit": 20, "offset": 0
+  "items": [
+    {
+      "id": "uuid",
+      "username": "string",
+      "displayName": "string",
+      "avatarUrl": "string | null"
+    }
+  ],
+  "total": 10,
+  "limit": 20,
+  "offset": 0
 }
 ```
 
@@ -89,22 +99,37 @@ Crear también:
 Archivo: `api/posts/index.ts`
 
 **GET** — no requiere auth. Query params opcionales:
+
 - `scope=global`: solo posts sin club (`club_id IS NULL`).
 - `clubId` (UUID): solo posts de ese club.
 - `bookId` (UUID): solo posts sobre ese libro.
 - `limit`/`offset` (máx. 50, default 20).
 
 Respuesta:
+
 ```json
 {
-  "items": [{
-    "id": "uuid", "title": "string", "content": "string",
-    "clubId": "uuid | null", "bookId": "uuid | null",
-    "likeCount": 3, "commentCount": 1,
-    "createdAt": "ISO date",
-    "user": { "id": "uuid", "username": "string", "displayName": "string", "avatarUrl": "string | null" }
-  }],
-  "total": 25, "limit": 20, "offset": 0
+  "items": [
+    {
+      "id": "uuid",
+      "title": "string",
+      "content": "string",
+      "clubId": "uuid | null",
+      "bookId": "uuid | null",
+      "likeCount": 3,
+      "commentCount": 1,
+      "createdAt": "ISO date",
+      "user": {
+        "id": "uuid",
+        "username": "string",
+        "displayName": "string",
+        "avatarUrl": "string | null"
+      }
+    }
+  ],
+  "total": 25,
+  "limit": 20,
+  "offset": 0
 }
 ```
 
@@ -125,6 +150,7 @@ Archivo: `api/posts/[id]/index.ts`
 Archivo: `api/posts/[id]/like.ts`
 
 Requiere auth. Toggle:
+
 - Si ya existe una fila en `post_likes` para `(post_id, user_id)`: la elimina (`liked: false`).
 - Si no existe: la inserta (`liked: true`).
 
@@ -135,13 +161,25 @@ Responde 200 con `{ liked: boolean, likeCount: number }`.
 Archivo: `api/posts/[id]/comments.ts`
 
 **GET** — público. Devuelve los comentarios del post ordenados por `created_at ASC`, paginados:
+
 ```json
 {
-  "items": [{
-    "id": "uuid", "content": "string", "createdAt": "ISO date",
-    "user": { "id": "uuid", "username": "string", "displayName": "string", "avatarUrl": "string | null" }
-  }],
-  "total": 5, "limit": 20, "offset": 0
+  "items": [
+    {
+      "id": "uuid",
+      "content": "string",
+      "createdAt": "ISO date",
+      "user": {
+        "id": "uuid",
+        "username": "string",
+        "displayName": "string",
+        "avatarUrl": "string | null"
+      }
+    }
+  ],
+  "total": 5,
+  "limit": 20,
+  "offset": 0
 }
 ```
 
@@ -154,10 +192,11 @@ Archivo: `api/comments/[id].ts`
 **PATCH** — requiere auth. Solo el autor del comentario puede editar. 403 si es de otro. Acepta `{ content }`. Responde con el comentario actualizado. 404 si no existe.
 
 **DELETE** — requiere auth. Puede borrar el comentario:
+
 - El autor del comentario.
 - El autor del post al que pertenece el comentario.
 - Un usuario con `role = 'admin'`.
-403 si ninguna de estas condiciones aplica. 204 si se elimina.
+  403 si ninguna de estas condiciones aplica. 204 si se elimina.
 
 ### 7. `GET /api/follows/[userId]`, `POST /api/follows/[userId]` y `DELETE /api/follows/[userId]`
 
