@@ -8,6 +8,35 @@ export type ApiResult<T> =
   | { state: 'error' }
   | { state: 'ready'; data: T };
 
+/**
+ * Sends a signed-in user with no profile in the API (GET /api/users/me → 404) to onboarding.
+ * Any other outcome, including network errors, leaves them where they are.
+ */
+export function useOnboardingRedirect(enabled: boolean, onMissingProfile: () => void) {
+  const { getToken } = useAuth();
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+  const onMissingRef = useRef(onMissingProfile);
+  onMissingRef.current = onMissingProfile;
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getTokenRef.current();
+        const res = await fetch(`${API_URL}/api/users/me`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!cancelled && res.status === 404) onMissingRef.current();
+      } catch {
+        // Offline or API down: keep the user in the app.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled]);
+}
+
 /** GETs an API path as the signed-in user. `reload` repeats the request. */
 export function useApiGet<T>(path: string): ApiResult<T> & { reload: () => void } {
   const { getToken } = useAuth();

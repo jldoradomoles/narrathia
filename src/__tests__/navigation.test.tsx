@@ -5,6 +5,35 @@ const TABS = ['inicio', 'biblioteca', 'retos', 'comunidad', 'perfil'];
 jest.setTimeout(15000);
 
 describe('Navigation', () => {
+  describe('signed-in user without a profile', () => {
+    const originalFetch = global.fetch;
+    afterEach(() => {
+      global.fetch = originalFetch;
+    });
+
+    const respond = (status: number) =>
+      jest.fn(() => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve({}) })) as unknown as typeof fetch;
+
+    it('sends the user to onboarding when the API has no profile for them', async () => {
+      global.fetch = respond(404);
+      await renderRouter('./app', { initialUrl: '/inicio' });
+      expect(await screen.findByText('Tu perfil')).toBeTruthy();
+      expect(screen).toHavePathname('/onboarding');
+    });
+
+    it('stays in the tabs when the profile exists', async () => {
+      global.fetch = respond(200);
+      await renderRouter('./app', { initialUrl: '/inicio' });
+      expect(screen).toHavePathname('/inicio');
+    });
+
+    it('stays in the tabs when the profile check fails for another reason', async () => {
+      global.fetch = respond(500);
+      await renderRouter('./app', { initialUrl: '/inicio' });
+      expect(screen).toHavePathname('/inicio');
+    });
+  });
+
   it('opens Inicio from the root route', async () => {
     await renderRouter('./app', { initialUrl: '/' });
     expect(screen).toHavePathname('/inicio');
