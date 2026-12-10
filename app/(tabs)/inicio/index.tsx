@@ -4,7 +4,7 @@ import { router, type Href } from 'expo-router';
 import { Screen } from '@/components/Screen';
 import { CircleButton } from '@/components/ui';
 import { Icon, type IconName } from '@/components/Icon';
-import { Colors, Fonts, shadow } from '@/theme';
+import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 const AREAS: { label: string; icon: IconName; href: Href }[] = [
   { label: 'Mi biblioteca', icon: 'book', href: '/biblioteca' },
@@ -18,7 +18,7 @@ const AREAS: { label: string; icon: IconName; href: Href }[] = [
 export default function InicioScreen() {
   const rows = [AREAS.slice(0, 2), AREAS.slice(2, 4), AREAS.slice(4, 6)];
   return (
-    <Screen variant="hero">
+    <Screen>
       <View style={styles.topBar}>
         <CircleButton icon="user" label="Perfil" size={40} onPress={() => router.navigate('/perfil')} />
         <CircleButton icon="bell" label="Notificaciones" size={40} />
@@ -81,12 +81,14 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   tile: { flex: 1, height: 92 },
   tileBase: {
-    borderRadius: 16,
+    borderRadius: Radius.lg,
     backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    boxShadow: shadow(0.09, 2, 14),
+    boxShadow: Shadows.card,
   },
   tileWide: { height: 60, flexDirection: 'row', gap: 10 },
   tileText: { fontFamily: Fonts.sansMedium, fontSize: 12, color: Colors.text, textAlign: 'center' },

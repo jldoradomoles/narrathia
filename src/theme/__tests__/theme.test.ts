@@ -1,14 +1,18 @@
-import { Colors, Fonts, Spacing } from '../index';
+import { Colors, Fonts, Radius, Shadows, Spacing } from '../index';
 
 describe('Theme', () => {
   it('uses the design palette', () => {
-    expect(Colors.primary).toBe('#891838');
-    expect(Colors.text).toBe('#2A0F1E');
-    expect(Colors.background).toBe('#FAF2F6');
-    expect(Colors.card).toBe('#FDFAF8');
-    expect(Colors.chip).toBe('#FAE8F0');
-    expect(Colors.gold).toBe('#C89010');
-    expect(Colors.heroGradient).toEqual(['#F8DEED', '#F2CCDD', '#EAC0D4']);
+    expect(Colors.primary).toBe('#7B3548');
+    expect(Colors.text).toBe('#2A1218');
+    expect(Colors.background).toBe('#FDF4E6');
+    expect(Colors.card).toBe('#FDFAF6');
+    expect(Colors.chip).toBe('#F4EBE0');
+    expect(Colors.gold).toBe('#C6A66B');
+  });
+
+  it('paints the background with a single ivory, without gradient or waves', () => {
+    expect(Colors).not.toHaveProperty('heroGradient');
+    expect(Colors).not.toHaveProperty('waves');
   });
 
   it('uses Playfair Display for titles and Inter for text', () => {
@@ -16,6 +20,16 @@ describe('Theme', () => {
     expect(Fonts.serifBold).toBe('PlayfairDisplay_700Bold');
     expect(Fonts.sans).toBe('Inter_400Regular');
     expect(Fonts.sansSemiBold).toBe('Inter_600SemiBold');
+  });
+
+  it('defines corner radii from small to large', () => {
+    expect(Radius.sm).toBeLessThan(Radius.md);
+    expect(Radius.md).toBeLessThan(Radius.lg);
+  });
+
+  it('defines card and raised shadows as boxShadow strings', () => {
+    expect(Shadows.card).toMatch(/^0px \d+px \d+px rgba\(/);
+    expect(Shadows.raised).toMatch(/^0px \d+px \d+px rgba\(/);
   });
 
   it('Spacing values are multiples of 4', () => {

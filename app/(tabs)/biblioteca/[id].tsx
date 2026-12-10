@@ -6,7 +6,7 @@ import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { Card, CircleButton, ScreenHeader, Stars, Tag } from '@/components/ui';
 import { bookById } from '@/data/sample';
-import { Colors, Fonts, shadow } from '@/theme';
+import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 export default function BookDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -112,13 +112,13 @@ const styles = StyleSheet.create({
   pad: { paddingHorizontal: 24, paddingTop: 8 },
   cover: {
     height: 200,
-    borderRadius: 20,
+    borderRadius: Radius.lg,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     padding: 24,
-    boxShadow: shadow(0.15, 6, 24),
+    boxShadow: Shadows.card,
   },
   coverTitle: {
     fontFamily: Fonts.serifBold,
@@ -146,23 +146,25 @@ const styles = StyleSheet.create({
   primary: {
     flex: 1,
     height: 46,
-    borderRadius: 14,
+    borderRadius: Radius.md,
     backgroundColor: Colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    boxShadow: shadow(0.25, 4, 14),
+    boxShadow: Shadows.raised,
   },
   primaryText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.white },
   note: {
     width: 46,
     height: 46,
-    borderRadius: 14,
+    borderRadius: Radius.md,
     backgroundColor: Colors.chip,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: shadow(0.1),
+    boxShadow: Shadows.card,
   },
   missing: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, gap: 8 },
   missingTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 20, color: Colors.primary, textAlign: 'center' },

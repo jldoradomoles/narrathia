@@ -6,7 +6,7 @@ import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { Chip, Cover, ScreenHeader } from '@/components/ui';
 import { BOOKS, type SampleBook } from '@/data/sample';
-import { Colors, Fonts, shadow } from '@/theme';
+import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 const FILTERS = ['Géneros', 'Mis libros', 'En lectura', 'Leídos'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -136,23 +136,27 @@ const styles = StyleSheet.create({
   searchWrap: { paddingHorizontal: 16, paddingBottom: 10 },
   search: {
     height: 44,
-    borderRadius: 24,
-    backgroundColor: Colors.white,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
-    boxShadow: shadow(0.07, 2, 8),
+    boxShadow: Shadows.card,
   },
   searchInput: { flex: 1, fontFamily: Fonts.sans, fontSize: 14, color: Colors.text, paddingVertical: 0 },
   chips: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
   grid: { paddingHorizontal: 16, gap: 10 },
   row: { flexDirection: 'row', gap: 10 },
   card: {
-    borderRadius: 14,
+    borderRadius: Radius.lg,
     overflow: 'hidden',
     backgroundColor: Colors.card,
-    boxShadow: shadow(0.08, 2, 12),
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    boxShadow: Shadows.card,
   },
   genreFooter: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, paddingVertical: 9 },
   genreLabel: { flexShrink: 1, fontFamily: Fonts.sansMedium, fontSize: 11.5, lineHeight: 15, color: Colors.text },
@@ -173,9 +177,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
     padding: 12,
-    boxShadow: shadow(0.07),
+    boxShadow: Shadows.card,
   },
   bookTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.text },
   bookAuthor: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.textMuted, marginTop: 2 },

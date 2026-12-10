@@ -5,7 +5,7 @@ import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { BackButton, Chip, CircleButton, Cover, SectionTitle, Stars, Tag } from '@/components/ui';
 import { bookById, COMIC_IDS, FEATURED_IDS, POPULAR_GENRES, type SampleBook } from '@/data/sample';
-import { Colors, Fonts, shadow } from '@/theme';
+import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 const featured = FEATURED_IDS.map(bookById).filter((b): b is SampleBook => !!b);
 const comics = COMIC_IDS.map(bookById).filter((b): b is SampleBook => !!b);
@@ -101,13 +101,15 @@ const styles = StyleSheet.create({
   searchWrap: { paddingHorizontal: 16, paddingBottom: 14 },
   search: {
     height: 50,
-    borderRadius: 16,
-    backgroundColor: Colors.white,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 18,
-    boxShadow: shadow(0.09, 3, 12),
+    boxShadow: Shadows.card,
   },
   searchInput: { flex: 1, fontFamily: Fonts.sans, fontSize: 15, color: Colors.text, paddingVertical: 0 },
   searchDivider: { width: 1, height: 24, backgroundColor: Colors.divider },
@@ -116,9 +118,11 @@ const styles = StyleSheet.create({
   bookCard: {
     width: 130,
     backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
     overflow: 'hidden',
-    boxShadow: shadow(0.09, 3, 14),
+    boxShadow: Shadows.card,
   },
   bookBody: { padding: 10 },
   bookTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 11.5, lineHeight: 15, color: Colors.text, marginBottom: 3 },
@@ -128,9 +132,11 @@ const styles = StyleSheet.create({
     width: 160,
     flexDirection: 'row',
     backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
     overflow: 'hidden',
-    boxShadow: shadow(0.09, 3, 14),
+    boxShadow: Shadows.card,
   },
   comicBody: { flex: 1, padding: 10 },
   comicTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.text },

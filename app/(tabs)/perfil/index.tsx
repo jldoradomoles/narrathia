@@ -1,33 +1,24 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useAuth } from '@clerk/expo';
+import { useMyActiveChallenges } from '@/api/challenges';
+import { levelStars, useMe } from '@/api/me';
 import {
-  AvatarPortrait,
   BookmarkStat,
-  FAVOURITE_EDGE,
-  FavouriteCover,
-  FeatherHeart,
-  LaurelSprig,
   LevelBars,
   LevelStar,
   OpenBookStat,
-  QuoteMark,
   TASTES,
   TasteIcon,
-  Wreath,
 } from '@/components/art/ProfileArt';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
-import { BackButton } from '@/components/ui';
-import { PROFILE } from '@/data/sample';
-import { Colors, Fonts, shadow } from '@/theme';
+import { BackButton, QuoteMark } from '@/components/ui';
+import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 export default function PerfilScreen() {
-  const { signOut } = useAuth();
-
   return (
-    <Screen variant="hero">
+    <Screen>
       <View style={styles.topBar}>
         <BackButton variant="translucent" />
         <Image
@@ -49,11 +40,47 @@ export default function PerfilScreen() {
         </Text>
       </View>
 
+      <ProfileBody />
+    </Screen>
+  );
+}
+
+function ProfileBody() {
+  const me = useMe();
+
+  if (me.state === 'loading') {
+    return <ActivityIndicator color={Colors.primary} style={styles.profileStatus} accessibilityLabel="Cargando tu perfil" />;
+  }
+  if (me.state === 'error') {
+    return (
+      <View style={styles.profileStatus}>
+        <Text style={styles.profileError}>No se pudo cargar tu perfil</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={me.reload}
+          style={({ pressed }) => [styles.retryButton, pressed && { opacity: 0.7 }]}
+        >
+          <Text style={styles.retryText}>Reintentar</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const { displayName, username, bio, avatarUrl, level, stats } = me.data;
+  const stars = levelStars(level, stats.booksRead);
+
+  return (
+    <>
       <View style={styles.hero}>
         <View style={styles.avatar}>
-          <Wreath />
-          <View style={styles.portrait} accessible accessibilityLabel={`Avatar de ${PROFILE.name}`}>
-            <AvatarPortrait />
+          <View style={styles.avatarClip}>
+            <Image
+              source={avatarUrl ? { uri: avatarUrl } : require('../../../references/avatar/avatar-3.png')}
+              style={avatarUrl ? styles.avatarRemote : styles.avatarImage}
+              contentFit="cover"
+              accessible
+              accessibilityLabel={`Avatar de ${displayName}`}
+            />
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Cambiar avatar" style={styles.avatarEdit}>
             <Icon name="edit" size={12} color={Colors.white} strokeWidth={2.5} />
@@ -62,56 +89,50 @@ export default function PerfilScreen() {
 
         <View style={styles.identity}>
           <View style={styles.nameRow}>
-            <Text style={styles.name}>{PROFILE.name}</Text>
+            <Text style={styles.name}>{displayName}</Text>
             <Icon name="edit" size={14} color={Colors.primary} strokeWidth={2} />
           </View>
-          <Text style={styles.handle}>{PROFILE.handle}</Text>
+          <Text style={styles.handle}>{`@${username}`}</Text>
 
-          <View style={[styles.whiteCard, styles.bio]}>
-            <View style={styles.quote}>
-              <QuoteMark />
-            </View>
-            <Text style={styles.bioText}>{PROFILE.bio}</Text>
-            <View style={styles.bioDeco}>
-              <FeatherHeart />
-            </View>
-          </View>
-
-          <View style={[styles.whiteCard, styles.level]}>
-            <LevelBars />
-            <View>
-              <Text style={styles.levelLabel}>Mi nivel de lectora</Text>
-              <Text style={styles.levelName}>{PROFILE.level}</Text>
-              <View style={styles.levelStars}>
-                {[1, 2, 3].map((i) => (
-                  <LevelStar key={i} on={i <= PROFILE.levelStars} />
-                ))}
+          {bio ? (
+            <View style={[styles.whiteCard, styles.bio]}>
+              <View style={styles.quote}>
+                <QuoteMark />
+              </View>
+              <Text style={styles.bioText}>{bio}</Text>
+              <View style={styles.bioDeco}>
+                <QuoteMark close />
               </View>
             </View>
-          </View>
+          ) : null}
+
+          {level ? (
+            <View style={[styles.whiteCard, styles.level]}>
+              <LevelBars />
+              <View>
+                <Text style={styles.levelLabel}>Mi nivel de lectora</Text>
+                <Text style={styles.levelName}>{level.name}</Text>
+                <View style={styles.levelStars} accessible accessibilityLabel={`${stars} de 3 estrellas`}>
+                  {[1, 2, 3].map((i) => (
+                    <LevelStar key={i} on={i <= stars} />
+                  ))}
+                </View>
+              </View>
+            </View>
+          ) : null}
         </View>
       </View>
 
       <View style={[styles.whiteCard, styles.stats]}>
-        <LaurelSprig />
-        <Stat art={<OpenBookStat />} value={PROFILE.booksRead} label="libros leídos" />
+        <Stat art={<OpenBookStat />} value={stats.booksRead} label="libros leídos" />
         <View style={styles.statDivider} />
-        <Stat art={<BookmarkStat />} value={PROFILE.toRead} label="por leer" />
-        <LaurelSprig flipped />
+        <Stat art={<BookmarkStat />} value={stats.toRead} label="por leer" />
       </View>
-
-      <Pressable
-        onPress={() => signOut()}
-        style={({ pressed }) => [styles.signOutButton, pressed && { opacity: 0.7 }]}
-        accessibilityRole="button"
-      >
-        <Text style={styles.signOutText}>Cerrar sesión</Text>
-      </Pressable>
 
       <View style={styles.columns}>
         <View style={[styles.whiteCard, styles.column]}>
           <PanelHeader icon="heart" title="Mis gustos literarios" />
-          <View style={styles.tastes}>
+          <View style={[styles.panelBody, styles.tastes]}>
             {TASTES.map((t) => (
               <View key={t.label} style={[styles.taste, { backgroundColor: t.bg }]}>
                 <TasteIcon icon={t.icon} />
@@ -122,23 +143,13 @@ export default function PerfilScreen() {
         </View>
 
         <View style={[styles.whiteCard, styles.column]}>
-          <PanelHeader icon="bookmark" title="Mis libros inolvidables" subtitle="(para volver a leer)" />
-          <View style={styles.favourites}>
-            {PROFILE.favourites.map((f) => (
-              <View key={f.author} style={styles.favourite}>
-                <View style={[styles.favCover, { borderLeftColor: FAVOURITE_EDGE[f.art] }]}>
-                  <FavouriteCover art={f.art} />
-                </View>
-                <View style={styles.flex}>
-                  <Text style={styles.favTitle}>{f.title}</Text>
-                  <Text style={styles.favAuthor}>{f.author}</Text>
-                </View>
-              </View>
-            ))}
+          <PanelHeader icon="target" title="Mis retos" />
+          <View style={[styles.panelBody, styles.challenges]}>
+            <MyChallenges />
           </View>
         </View>
       </View>
-    </Screen>
+    </>
   );
 }
 
@@ -154,13 +165,38 @@ function Stat({ art, value, label }: { art: React.ReactNode; value: number; labe
   );
 }
 
-function PanelHeader({ icon, title, subtitle }: { icon: 'heart' | 'bookmark'; title: string; subtitle?: string }) {
+function MyChallenges() {
+  const result = useMyActiveChallenges();
+
+  if (result.state === 'loading') {
+    return <ActivityIndicator color={Colors.primary} style={styles.challengesStatus} accessibilityLabel="Cargando tus retos" />;
+  }
+  if (result.state === 'error') {
+    return <Text style={[styles.challengesMessage, styles.challengesStatus]}>No se pudieron cargar tus retos</Text>;
+  }
+  if (result.data.items.length === 0) {
+    return <Text style={[styles.challengesMessage, styles.challengesStatus]}>Aún no te has unido a ningún reto</Text>;
+  }
+  return result.data.items.map(({ id, progress, challenge }) => {
+    const ratio = challenge.targetValue > 0 ? Math.min(progress / challenge.targetValue, 1) : 0;
+    return (
+      <View key={id} style={styles.challenge}>
+        <Text style={styles.challengeTitle}>{challenge.title}</Text>
+        <View style={styles.challengeTrack}>
+          <View style={[styles.challengeFill, { width: `${ratio * 100}%` }]} />
+        </View>
+        <Text style={styles.challengeProgress}>{`${progress} / ${challenge.targetValue}`}</Text>
+      </View>
+    );
+  });
+}
+
+function PanelHeader({ icon, title }: { icon: 'heart' | 'target'; title: string }) {
   return (
     <LinearGradient colors={[Colors.primary, Colors.primaryLight]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.panelHeader}>
-      <Icon name={icon} size={13} color={Colors.white} filled />
+      <Icon name={icon} size={13} color={Colors.white} filled={icon === 'heart'} strokeWidth={2} />
       <View style={styles.flex}>
         <Text style={styles.panelTitle}>{title}</Text>
-        {subtitle ? <Text style={styles.panelSubtitle}>{subtitle}</Text> : null}
       </View>
     </LinearGradient>
   );
@@ -184,7 +220,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    boxShadow: shadow(0.3, 2, 8),
+    boxShadow: Shadows.raised,
   },
   editPillText: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.white },
   titleRow: {
@@ -198,7 +234,10 @@ const styles = StyleSheet.create({
   title: { fontFamily: Fonts.serifBold, fontSize: 19, color: Colors.primary },
   hero: { paddingHorizontal: 14, paddingTop: 4, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   avatar: { width: 112, height: 112 },
-  portrait: { position: 'absolute', top: 6, left: 6, width: 100, height: 100, borderRadius: 50, overflow: 'hidden' },
+  avatarClip: { width: 112, height: 112, borderRadius: 56, overflow: 'hidden' },
+  // The PNG's gold ring sits off-centre with black outside it, so scale and shift it until the clip lands on the gold.
+  avatarImage: { position: 'absolute', width: 118.6, height: 118.6, left: -1.5, top: -1.9 },
+  avatarRemote: { width: '100%', height: '100%' },
   avatarEdit: {
     position: 'absolute',
     bottom: 6,
@@ -211,16 +250,22 @@ const styles = StyleSheet.create({
     borderColor: Colors.white,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: shadow(0.3, 1, 4),
+    boxShadow: Shadows.raised,
   },
   identity: { flex: 1, minWidth: 0, paddingTop: 6 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { fontFamily: Fonts.serifBold, fontSize: 21, color: Colors.text },
   handle: { fontFamily: Fonts.sans, fontSize: 11.5, color: Colors.textMuted, marginTop: 1 },
-  whiteCard: { backgroundColor: Colors.white, borderRadius: 12, boxShadow: shadow(0.07, 1, 6) },
+  whiteCard: {
+    backgroundColor: Colors.card,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    boxShadow: Shadows.card,
+  },
   bio: { marginTop: 7, paddingVertical: 8, paddingLeft: 10, paddingRight: 30 },
   quote: { position: 'absolute', top: 7, left: 7 },
-  bioText: { fontFamily: Fonts.sansItalic, fontSize: 11, lineHeight: 16.5, color: Colors.textBody, paddingLeft: 10 },
+  bioText: { fontFamily: Fonts.sansItalic, fontSize: 11, lineHeight: 16.5, color: Colors.textBody, paddingLeft: 16 },
   bioDeco: { position: 'absolute', right: 7, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 3 },
   level: { marginTop: 6, paddingHorizontal: 10, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 8 },
   levelLabel: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
@@ -229,7 +274,7 @@ const styles = StyleSheet.create({
   stats: {
     marginHorizontal: 14,
     marginTop: 10,
-    borderRadius: 16,
+    borderRadius: Radius.lg,
     paddingVertical: 11,
     paddingHorizontal: 12,
     flexDirection: 'row',
@@ -241,10 +286,24 @@ const styles = StyleSheet.create({
   statLabel: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
   statDivider: { width: 1, height: 40, backgroundColor: Colors.divider },
   columns: { marginHorizontal: 14, marginTop: 10, flexDirection: 'row', gap: 10 },
-  column: { flex: 1, borderRadius: 16, overflow: 'hidden' },
-  panelHeader: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 9 },
+  column: { flex: 1, borderRadius: Radius.lg, overflow: 'hidden' },
+  // The wine header runs under the body, whose rounded top corners overlap it like a tab.
+  panelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingTop: 9,
+    paddingBottom: 9 + Radius.md,
+  },
+  panelBody: {
+    flexGrow: 1,
+    marginTop: -Radius.md,
+    backgroundColor: Colors.card,
+    borderTopLeftRadius: Radius.md,
+    borderTopRightRadius: Radius.md,
+  },
   panelTitle: { fontFamily: Fonts.sansBold, fontSize: 10.5, lineHeight: 14, color: Colors.white },
-  panelSubtitle: { fontFamily: Fonts.sans, fontSize: 10, color: 'rgba(255,255,255,0.85)' },
   tastes: { padding: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   taste: {
     width: '47%',
@@ -256,26 +315,23 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   tasteLabel: { fontFamily: Fonts.sans, fontSize: 10, lineHeight: 12, color: Colors.textBody, textAlign: 'center' },
-  favourites: { padding: 8, gap: 7 },
-  favourite: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  favCover: {
-    width: 44,
-    height: 62,
-    borderRadius: 5,
-    overflow: 'hidden',
-    borderLeftWidth: 3,
-    boxShadow: shadow(0.15, 2, 6),
-  },
-  favTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 11, lineHeight: 14, color: Colors.text },
-  favAuthor: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted, marginTop: 2 },
-  signOutButton: {
-    marginHorizontal: 14,
-    marginTop: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
+  profileStatus: { marginTop: 40, alignItems: 'center', gap: 12 },
+  profileError: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted },
+  retryButton: {
+    height: 36,
+    paddingHorizontal: 18,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
+    boxShadow: Shadows.raised,
   },
-  signOutText: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted },
+  retryText: { fontFamily: Fonts.sansSemiBold, fontSize: 12, color: Colors.white },
+  challenges: { padding: 8, gap: 9 },
+  challengesStatus: { marginVertical: 12 },
+  challengesMessage: { fontFamily: Fonts.sansItalic, fontSize: 10.5, lineHeight: 14, color: Colors.textMuted, textAlign: 'center' },
+  challenge: { gap: 4 },
+  challengeTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 11, lineHeight: 14, color: Colors.text },
+  challengeTrack: { height: 5, borderRadius: Radius.pill, backgroundColor: Colors.divider, overflow: 'hidden' },
+  challengeFill: { height: '100%', borderRadius: Radius.pill, backgroundColor: Colors.primary },
+  challengeProgress: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
 });
