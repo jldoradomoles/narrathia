@@ -1,6 +1,6 @@
 # SPEC 08 — API endpoints: Clubs
 
-**Estado:** Borrador  
+**Estado:** implementada  
 **Fecha:** 2026-12-08  
 **Depende de:** SPEC 05  
 **Objetivo:** Crear los endpoints REST de Vercel para la gestión de clubs de lectura: crear y administrar clubs, gestionar miembros y llevar un historial de libros leídos en grupo.
@@ -58,14 +58,14 @@ Si la fila no existe o `role != 'admin'`, devuelve 403. El creador del club (`cl
 
 ## Decisiones de diseño
 
-| Decisión | Alternativa | Motivo |
-|---|---|---|
-| Clubs siempre públicos | Clubs privados desde el inicio | Simplifica la spec; los clubs privados requieren un sistema de invitaciones |
-| Cualquier miembro puede añadir libros | Solo admins | Fomenta la participación; la gestión (editar/borrar) queda reservada a admins |
-| Múltiples libros actuales | Solo uno con lógica de desactivación | El usuario eligió esta opción; más flexible para clubs con lecturas paralelas |
-| El creador se añade como admin automáticamente | El creador tiene que unirse manualmente | Sin esto, el creador no podría gestionar el club hasta unirse |
-| `[bookId]` = `club_books.id` | `[bookId]` = `books.id` | Permite tener el mismo libro varias veces en el historial con fechas distintas |
-| Endpoints anidados bajo `/api/clubs/[id]/...` | Rutas planas `/api/club-members`, `/api/club-books` | Más intuitivo; el club es el recurso raíz de todo lo que cuelga de él |
+| Decisión                                       | Alternativa                                         | Motivo                                                                         |
+| ---------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Clubs siempre públicos                         | Clubs privados desde el inicio                      | Simplifica la spec; los clubs privados requieren un sistema de invitaciones    |
+| Cualquier miembro puede añadir libros          | Solo admins                                         | Fomenta la participación; la gestión (editar/borrar) queda reservada a admins  |
+| Múltiples libros actuales                      | Solo uno con lógica de desactivación                | El usuario eligió esta opción; más flexible para clubs con lecturas paralelas  |
+| El creador se añade como admin automáticamente | El creador tiene que unirse manualmente             | Sin esto, el creador no podría gestionar el club hasta unirse                  |
+| `[bookId]` = `club_books.id`                   | `[bookId]` = `books.id`                             | Permite tener el mismo libro varias veces en el historial con fechas distintas |
+| Endpoints anidados bajo `/api/clubs/[id]/...`  | Rutas planas `/api/club-members`, `/api/club-books` | Más intuitivo; el club es el recurso raíz de todo lo que cuelga de él          |
 
 ---
 
@@ -76,14 +76,23 @@ Si la fila no existe o `role != 'admin'`, devuelve 403. El creador del club (`cl
 Archivo: `api/clubs/index.ts`
 
 **GET** — no requiere autenticación. Acepta `limit`/`offset`. Devuelve:
+
 ```json
 {
-  "items": [{
-    "id": "uuid", "name": "string", "description": "string | null",
-    "coverUrl": "string | null", "isPublic": true,
-    "memberCount": 5, "createdAt": "ISO date"
-  }],
-  "total": 10, "limit": 20, "offset": 0
+  "items": [
+    {
+      "id": "uuid",
+      "name": "string",
+      "description": "string | null",
+      "coverUrl": "string | null",
+      "isPublic": true,
+      "memberCount": 5,
+      "createdAt": "ISO date"
+    }
+  ],
+  "total": 10,
+  "limit": 20,
+  "offset": 0
 }
 ```
 
@@ -112,9 +121,10 @@ Archivo: `api/clubs/[id]/members/index.ts`
 Archivo: `api/clubs/[id]/members/[userId].ts`
 
 **DELETE** — salir o expulsar. Requiere autenticación. Dos casos:
+
 - `userId == caller`: cualquier miembro puede salir.
 - `userId != caller`: solo el patrón club-admin puede expulsar.
-En ambos casos, 404 si el miembro no existe en el club.
+  En ambos casos, 404 si el miembro no existe en el club.
 
 **PATCH** — promover a admin. Requiere autenticación + patrón club-admin. Body: `{ role: 'admin' }`. Solo acepta `role = 'admin'`; cualquier otro valor devuelve 400. 404 si el miembro no existe.
 
