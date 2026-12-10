@@ -131,6 +131,13 @@ describe('Screens', () => {
       );
     });
 
+    it('invites the user to add a favourite quote when the bio is empty', async () => {
+      mockApi({ me: () => ok({ ...ME, bio: null }) });
+      await open('/perfil');
+
+      expect(await screen.findByText('Añade aquí tu frase favorita')).toBeTruthy();
+    });
+
     it('shows a retry option when the profile cannot be loaded', async () => {
       let fail = true;
       mockApi({ me: () => (fail ? Promise.reject(new Error('offline')) : ok(ME)) });

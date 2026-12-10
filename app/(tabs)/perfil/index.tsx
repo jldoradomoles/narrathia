@@ -88,23 +88,20 @@ function ProfileBody() {
         </View>
 
         <View style={styles.identity}>
-          <View style={styles.nameRow}>
-            <Text style={styles.name}>{displayName}</Text>
-            <Icon name="edit" size={14} color={Colors.primary} strokeWidth={2} />
-          </View>
+          <Text style={styles.name}>{displayName}</Text>
           <Text style={styles.handle}>{`@${username}`}</Text>
 
-          {bio ? (
-            <View style={[styles.whiteCard, styles.bio]}>
-              <View style={styles.quote}>
-                <QuoteMark />
-              </View>
-              <Text style={styles.bioText}>{bio}</Text>
-              <View style={styles.bioDeco}>
-                <QuoteMark close />
-              </View>
+          <View style={[styles.whiteCard, styles.bio]}>
+            <View style={styles.quote}>
+              <QuoteMark />
             </View>
-          ) : null}
+            <Text style={[styles.bioText, !bio && styles.bioPlaceholder]}>
+              {bio || 'Añade aquí tu frase favorita'}
+            </Text>
+            <View style={styles.bioDeco}>
+              <QuoteMark close />
+            </View>
+          </View>
 
           {level ? (
             <View style={[styles.whiteCard, styles.level]}>
@@ -253,7 +250,6 @@ const styles = StyleSheet.create({
     boxShadow: Shadows.raised,
   },
   identity: { flex: 1, minWidth: 0, paddingTop: 6 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { fontFamily: Fonts.serifBold, fontSize: 21, color: Colors.text },
   handle: { fontFamily: Fonts.sans, fontSize: 11.5, color: Colors.textMuted, marginTop: 1 },
   whiteCard: {
@@ -266,6 +262,7 @@ const styles = StyleSheet.create({
   bio: { marginTop: 7, paddingVertical: 8, paddingLeft: 10, paddingRight: 30 },
   quote: { position: 'absolute', top: 7, left: 7 },
   bioText: { fontFamily: Fonts.sansItalic, fontSize: 11, lineHeight: 16.5, color: Colors.textBody, paddingLeft: 16 },
+  bioPlaceholder: { color: Colors.textMuted },
   bioDeco: { position: 'absolute', right: 7, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 3 },
   level: { marginTop: 6, paddingHorizontal: 10, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 8 },
   levelLabel: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
@@ -279,9 +276,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
   },
-  stat: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  // Both halves share the width equally so the divider sits exactly in the middle.
+  stat: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
   statValue: { fontFamily: Fonts.serifBold, fontSize: 24, lineHeight: 28, color: Colors.text },
   statLabel: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
   statDivider: { width: 1, height: 40, backgroundColor: Colors.divider },

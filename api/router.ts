@@ -111,8 +111,9 @@ async function handleUsers(req: VercelRequest, res: VercelResponse) {
   const sql = neon(process.env.DATABASE_URL!);
   try {
     const rows = await sql`
-      INSERT INTO users (clerk_id, username, display_name)
-      VALUES (${clerkId}, ${username}, ${displayName})
+      INSERT INTO users (clerk_id, username, display_name, level_id)
+      VALUES (${clerkId}, ${username}, ${displayName},
+              (SELECT id FROM reader_levels ORDER BY min_books LIMIT 1))
       RETURNING id, clerk_id, username, display_name, created_at
     `;
     return res.status(200).json(rows[0]);
@@ -137,7 +138,11 @@ async function handleUsersMe(req: VercelRequest, res: VercelResponse) {
              (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'finished') AS books_read,
              (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'want')     AS to_read
       FROM users u
-      LEFT JOIN reader_levels rl ON rl.id = u.level_id
+      -- Users with no finished books yet have no cached level: fall back to the first one.
+      LEFT JOIN reader_levels rl ON rl.id = COALESCE(
+        u.level_id,
+        (SELECT fl.id FROM reader_levels fl ORDER BY fl.min_books LIMIT 1)
+      )
       WHERE u.clerk_id = ${clerkId}
     `;
     if (rows.length === 0) return res.status(404).json({ error: 'User not found' });

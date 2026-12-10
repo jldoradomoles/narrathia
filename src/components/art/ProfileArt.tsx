@@ -1,10 +1,10 @@
-import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Rect } from 'react-native-svg';
+import { Image } from 'expo-image';
+import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
 const GOLD = '#C6A66B';
 const GOLD_LIGHT = '#D4B87A';
 const PRIMARY = '#7B3548';
 const PRIMARY_LIGHT = '#9B4560';
-const SAGE = '#A3A58A';
 
 function LaurelLeaves() {
   return (
@@ -117,121 +117,38 @@ export function FeatherHeart() {
 
 export function OpenBookStat() {
   return (
-    <Svg width={28} height={24} viewBox="0 0 32 28">
-      <Path d="M16 4 Q8 2 2 6 L2 26 Q8 22 16 24 Q24 22 30 26 L30 6 Q24 2 16 4Z" fill="#EEF0E8" stroke={SAGE} strokeWidth={1.5} />
-      <Line x1="16" y1="4" x2="16" y2="24" stroke={SAGE} strokeWidth={1} opacity={0.6} />
-    </Svg>
+    <Image
+      source={require('../../../assets/images/stats/books-read.png')}
+      style={{ width: 31, height: 24 }}
+      contentFit="contain"
+    />
   );
 }
 
 export function BookmarkStat() {
   return (
-    <Svg width={20} height={28} viewBox="0 0 22 32">
-      <Path d="M3 2h16a2 2 0 012 2v24l-10-5-10 5V4a2 2 0 012-2z" fill="#EEF0E8" stroke={SAGE} strokeWidth={1.5} />
-    </Svg>
+    <Image
+      source={require('../../../assets/images/stats/to-read.png')}
+      style={{ width: 22, height: 28 }}
+      contentFit="contain"
+    />
   );
 }
 
 export const TASTES = [
-  { label: 'Histórica', bg: '#FFF8F0', icon: 'helmet' },
-  { label: 'Fantasía', bg: '#F5F0FF', icon: 'castle' },
-  { label: 'Misterio', bg: '#F4F4F8', icon: 'magnifier' },
-  { label: 'Romántica', bg: '#FFF0F5', icon: 'heart' },
-  { label: 'Ciencia ficción', bg: '#F0F5FF', icon: 'rocket' },
-  { label: 'Viajes', bg: '#F0FFF5', icon: 'globe' },
-  { label: 'Naturaleza', bg: '#F0FFF0', icon: 'leaf' },
-  { label: 'Clásicos', bg: '#FFFBF0', icon: 'scroll' },
+  { label: 'Histórica', bg: '#FBEFD2', icon: require('../../../assets/images/tastes/history.png') },
+  { label: 'Fantasía', bg: '#F5F0FF', icon: require('../../../assets/images/tastes/fantasy.png') },
+  { label: 'Misterio', bg: '#F4F4F8', icon: require('../../../assets/images/tastes/mystery.png') },
+  { label: 'Romántica', bg: '#FFF0F5', icon: require('../../../assets/images/tastes/romance.png') },
+  { label: 'Ciencia ficción', bg: '#F0F5FF', icon: require('../../../assets/images/tastes/scifi.png') },
+  { label: 'Viajes', bg: '#F0FFF5', icon: require('../../../assets/images/tastes/travel.png') },
+  { label: 'Naturaleza', bg: '#F0FFF0', icon: require('../../../assets/images/tastes/nature.png') },
+  { label: 'Clásicos', bg: '#F3E6D6', icon: require('../../../assets/images/tastes/classics.png') },
 ] as const;
 
 export function TasteIcon({ icon }: { icon: (typeof TASTES)[number]['icon'] }) {
-  return (
-    <Svg width={24} height={24} viewBox="0 0 28 28">
-      {TASTE_SHAPES[icon]}
-    </Svg>
-  );
+  return <Image source={icon} style={{ width: 24, height: 24 }} contentFit="contain" />;
 }
-
-const TASTE_SHAPES = {
-  helmet: (
-    <>
-      <Ellipse cx="14" cy="13" rx="8" ry="7" fill="#D4A020" />
-      <Rect x="10" y="18" width="8" height="5" rx="1" fill="#B88010" />
-      <Path d="M6 13 Q6 7 14 6 Q22 7 22 13" fill="#E8B828" />
-      <Path d="M12 7 Q14 2 16 7" fill="#C83030" />
-      <Rect x="12" y="15" width="4" height="2" rx="0.5" fill="#806000" />
-      <Rect x="6" y="11" width="2" height="3" rx="0.5" fill="#D4A020" />
-      <Rect x="20" y="11" width="2" height="3" rx="0.5" fill="#D4A020" />
-    </>
-  ),
-  castle: (
-    <>
-      <Rect x="9" y="14" width="10" height="12" rx="1" fill="#9B7EC8" />
-      <Rect x="6" y="10" width="4" height="8" rx="0.5" fill="#B08FD8" />
-      <Rect x="18" y="10" width="4" height="8" rx="0.5" fill="#B08FD8" />
-      <Polygon points="14,3 18,13 10,13" fill="#C0A0E8" />
-      <Rect x="12" y="19" width="4" height="6" rx="0.5" fill="#F5F0FF" />
-      <Rect x="6" y="8.5" width="1.5" height="2.5" fill="#D0B8F0" />
-      <Rect x="8.5" y="8.5" width="1.5" height="2.5" fill="#D0B8F0" />
-      <Rect x="18" y="8.5" width="1.5" height="2.5" fill="#D0B8F0" />
-      <Rect x="20.5" y="8.5" width="1.5" height="2.5" fill="#D0B8F0" />
-    </>
-  ),
-  magnifier: (
-    <>
-      <Circle cx="11" cy="11" r="7" fill="none" stroke="#4A4A5A" strokeWidth={2} />
-      <Circle cx="11" cy="11" r="4" fill="#D0C8E0" opacity={0.5} />
-      <Line x1="16.5" y1="16.5" x2="22" y2="22" stroke="#4A4A5A" strokeWidth={2.5} strokeLinecap="round" />
-      <Ellipse cx="6" cy="4" rx="4" ry="1.5" fill="#6A6A7A" opacity={0.4} />
-    </>
-  ),
-  heart: (
-    <Path
-      d="M14 24 C14 24 4 16 4 10 C4 7 6.5 5 9 5 C11 5 13 6 14 7.5 C15 6 17 5 19 5 C21.5 5 24 7 24 10 C24 16 14 24 14 24Z"
-      fill="#E87898"
-    />
-  ),
-  rocket: (
-    <>
-      <Path d="M14 4 Q18 8 18 16 L14 25 L10 16 Q10 8 14 4Z" fill="#5080D0" />
-      <Ellipse cx="14" cy="8" rx="2.5" ry="3" fill="#A0C0F0" />
-      <Path d="M10 16 Q7 18 8 23 L14 25" fill="#E87040" opacity={0.9} />
-      <Path d="M18 16 Q21 18 20 23 L14 25" fill="#E87040" opacity={0.9} />
-      <Rect x="13" y="1" width="2" height="4" rx="1" fill="#C0D8FF" />
-    </>
-  ),
-  globe: (
-    <>
-      <Circle cx="14" cy="14" r="10" fill="none" stroke="#4090D0" strokeWidth={1.5} />
-      <Circle cx="14" cy="14" r="10" fill="#4090D0" opacity={0.1} />
-      <Ellipse cx="14" cy="14" rx="4" ry="10" fill="none" stroke="#4090D0" strokeWidth={0.8} />
-      <Line x1="4" y1="14" x2="24" y2="14" stroke="#4090D0" strokeWidth={0.8} />
-      <Path d="M5.5 9.5 Q14 11.5 22.5 9.5" stroke="#4090D0" strokeWidth={0.7} fill="none" />
-      <Path d="M5.5 18.5 Q14 16.5 22.5 18.5" stroke="#4090D0" strokeWidth={0.7} fill="none" />
-    </>
-  ),
-  leaf: (
-    <>
-      <Line x1="14" y1="25" x2="14" y2="10" stroke="#2D7A2D" strokeWidth={1.5} strokeLinecap="round" />
-      <Path d="M14 11 Q9 7 5 9 Q9 14 14 11Z" fill="#4CAF50" />
-      <Path d="M14 16 Q19 11 23 13 Q19 19 14 16Z" fill="#66BB6A" />
-      <Path d="M14 21 Q9 16 6 18 Q9 23 14 21Z" fill="#4CAF50" />
-    </>
-  ),
-  scroll: (
-    <>
-      <Rect x="6" y="6" width="16" height="18" rx="2" fill="#F5E8C0" />
-      <Rect x="6" y="5.5" width="16" height="2" rx="1" fill="#C8A020" />
-      <Rect x="6" y="22.5" width="16" height="2" rx="1" fill="#C8A020" />
-      <Circle cx="6" cy="6.5" r="2" fill="#C8A020" />
-      <Circle cx="22" cy="6.5" r="2" fill="#C8A020" />
-      <Circle cx="6" cy="23.5" r="2" fill="#C8A020" />
-      <Circle cx="22" cy="23.5" r="2" fill="#C8A020" />
-      <Line x1="10" y1="12" x2="18" y2="12" stroke="#8B7040" strokeWidth={1} />
-      <Line x1="10" y1="15" x2="18" y2="15" stroke="#8B7040" strokeWidth={1} />
-      <Line x1="10" y1="18" x2="16" y2="18" stroke="#8B7040" strokeWidth={1} />
-    </>
-  ),
-};
 
 export function FavouriteCover({ art }: { art: 'pride' | 'prince' | 'macondo' }) {
   return (
