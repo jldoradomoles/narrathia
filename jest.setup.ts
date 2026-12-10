@@ -1,5 +1,9 @@
 import React from 'react';
 
+// The same signOut on every useAuth() call, so tests can check it was called.
+const mockSignOut = jest.fn(() => Promise.resolve());
+beforeEach(() => mockSignOut.mockClear());
+
 jest.mock('@clerk/expo', () => ({
   ClerkProvider: ({ children }: { children: React.ReactNode }) => children,
   ClerkLoaded: ({ children }: { children: React.ReactNode }) => children,
@@ -8,7 +12,7 @@ jest.mock('@clerk/expo', () => ({
     isSignedIn: true,
     getToken: () => Promise.resolve('test-token'),
     userId: 'test-user-id',
-    signOut: jest.fn(),
+    signOut: mockSignOut,
   }),
   useSignIn: () => ({
     signIn: {
@@ -16,6 +20,7 @@ jest.mock('@clerk/expo', () => ({
       finalize: jest.fn(),
       status: 'complete',
     },
+    errors: { fields: {}, global: null },
   }),
   useSignUp: () => ({
     signUp: {

@@ -37,18 +37,46 @@ export function useOnboardingRedirect(enabled: boolean, onMissingProfile: () => 
   }, [enabled]);
 }
 
-/** GETs an API path as the signed-in user. `reload` repeats the request. */
-export function useApiGet<T>(path: string): ApiResult<T> & { reload: () => void } {
+/** An API answer outside 2xx (or a network failure, with status 0). */
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+    this.name = 'ApiError';
+  }
+}
+
+/** PATCHes an API path with a JSON body and returns the JSON answer. Throws ApiError on failure. */
+export async function apiPatch<T>(path: string, body: unknown, token: string | null): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0);
+  }
+  if (!res.ok) throw new ApiError(res.status);
+  return (await res.json()) as T;
+}
+
+/**
+ * GETs an API path as the signed-in user.
+ * `reload` repeats the request from the loading state; `refresh` repeats it while keeping
+ * the current data on screen (a failed refresh leaves the data as it was).
+ */
+export function useApiGet<T>(path: string): ApiResult<T> & { reload: () => void; refresh: () => void } {
   const { getToken } = useAuth();
   // Keep the latest getToken without re-running the request whenever its identity changes.
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
   const [result, setResult] = useState<ApiResult<T>>({ state: 'loading' });
-  const [attempt, setAttempt] = useState(0);
+  const [attempt, setAttempt] = useState({ n: 0, silent: false });
 
   useEffect(() => {
     let cancelled = false;
-    setResult({ state: 'loading' });
+    if (!attempt.silent) setResult({ state: 'loading' });
     (async () => {
       try {
         const token = await getTokenRef.current();
@@ -57,7 +85,7 @@ export function useApiGet<T>(path: string): ApiResult<T> & { reload: () => void 
         const data = (await res.json()) as T;
         if (!cancelled) setResult({ state: 'ready', data });
       } catch {
-        if (!cancelled) setResult({ state: 'error' });
+        if (!cancelled) setResult((prev) => (attempt.silent && prev.state === 'ready' ? prev : { state: 'error' }));
       }
     })();
     return () => {
@@ -65,6 +93,7 @@ export function useApiGet<T>(path: string): ApiResult<T> & { reload: () => void 
     };
   }, [path, attempt]);
 
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  return { ...result, reload };
+  const reload = useCallback(() => setAttempt((a) => ({ n: a.n + 1, silent: false })), []);
+  const refresh = useCallback(() => setAttempt((a) => ({ n: a.n + 1, silent: true })), []);
+  return { ...result, reload, refresh };
 }

@@ -1,8 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { neon } from '@neondatabase/serverless';
+import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { requireAuth, type AuthError } from './_auth';
 import { applyCors } from './_cors';
 import { validateEmotions } from './_emotions';
+import { isValidUsername } from './_username';
+import { isValidAvatarUrl } from './_avatars';
 
 const CHALLENGE_TYPES = [
   'books_count', 'pages_count', 'genre_variety',
@@ -108,6 +110,7 @@ async function handleUsers(req: VercelRequest, res: VercelResponse) {
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
   const { username, displayName } = req.body ?? {};
   if (!username || !displayName) return res.status(400).json({ error: 'username and displayName are required' });
+  if (!isValidUsername(username)) return res.status(400).json({ error: 'Invalid username format' });
   const sql = neon(process.env.DATABASE_URL!);
   try {
     const rows = await sql`
@@ -124,6 +127,40 @@ async function handleUsers(req: VercelRequest, res: VercelResponse) {
   }
 }
 
+/** The signed-in user's full profile, as GET /api/users/me returns it; null if they have none. */
+async function loadMe(sql: NeonQueryFunction<false, false>, clerkId: string) {
+  const rows = (await sql`
+    SELECT u.id, u.clerk_id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.created_at,
+           rl.id AS level_id, rl.slug AS level_slug, rl.name AS level_name, rl.min_books AS level_min_books,
+           (SELECT MIN(nl.min_books) FROM reader_levels nl WHERE nl.min_books > rl.min_books) AS level_next_min_books,
+           (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'finished') AS books_read,
+           (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'want')     AS to_read,
+           (SELECT COALESCE(json_agg(json_build_object('slug', g.slug, 'name', g.name) ORDER BY g.name), '[]')
+              FROM user_favorite_genres ufg JOIN genres g ON g.id = ufg.genre_id
+             WHERE ufg.user_id = u.id) AS favorite_genres
+    FROM users u
+    -- Users with no finished books yet have no cached level: fall back to the first one.
+    LEFT JOIN reader_levels rl ON rl.id = COALESCE(
+      u.level_id,
+      (SELECT fl.id FROM reader_levels fl ORDER BY fl.min_books LIMIT 1)
+    )
+    WHERE u.clerk_id = ${clerkId}
+  `) as Record<string, any>[];
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    id: r.id, clerkId: r.clerk_id, username: r.username, displayName: r.display_name,
+    bio: r.bio, avatarUrl: r.avatar_url, role: r.role,
+    level: r.level_id
+      ? { id: r.level_id, slug: r.level_slug, name: r.level_name,
+          minBooks: r.level_min_books, nextMinBooks: r.level_next_min_books ?? null }
+      : null,
+    stats: { booksRead: r.books_read, toRead: r.to_read },
+    favoriteGenres: (r.favorite_genres ?? []) as { slug: string; name: string }[],
+    createdAt: r.created_at,
+  };
+}
+
 async function handleUsersMe(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'PATCH') return res.status(405).json({ error: 'Method not allowed' });
   let clerkId: string;
@@ -131,50 +168,101 @@ async function handleUsersMe(req: VercelRequest, res: VercelResponse) {
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
   const sql = neon(process.env.DATABASE_URL!);
   if (req.method === 'GET') {
-    const rows = await sql`
-      SELECT u.id, u.clerk_id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.created_at,
-             rl.id AS level_id, rl.slug AS level_slug, rl.name AS level_name, rl.min_books AS level_min_books,
-             (SELECT MIN(nl.min_books) FROM reader_levels nl WHERE nl.min_books > rl.min_books) AS level_next_min_books,
-             (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'finished') AS books_read,
-             (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'want')     AS to_read
-      FROM users u
-      -- Users with no finished books yet have no cached level: fall back to the first one.
-      LEFT JOIN reader_levels rl ON rl.id = COALESCE(
-        u.level_id,
-        (SELECT fl.id FROM reader_levels fl ORDER BY fl.min_books LIMIT 1)
-      )
-      WHERE u.clerk_id = ${clerkId}
-    `;
-    if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
-    const r = rows[0];
-    return res.status(200).json({
-      id: r.id, clerkId: r.clerk_id, username: r.username, displayName: r.display_name,
-      bio: r.bio, avatarUrl: r.avatar_url, role: r.role,
-      level: r.level_id
-        ? { id: r.level_id, slug: r.level_slug, name: r.level_name,
-            minBooks: r.level_min_books, nextMinBooks: r.level_next_min_books ?? null }
-        : null,
-      stats: { booksRead: r.books_read, toRead: r.to_read },
-      createdAt: r.created_at,
-    });
+    const me = await loadMe(sql, clerkId);
+    if (!me) return res.status(404).json({ error: 'User not found' });
+    return res.status(200).json(me);
   }
-  const { displayName, bio, avatarUrl } = req.body ?? {};
-  if (displayName === undefined && bio === undefined && avatarUrl === undefined)
-    return res.status(400).json({ error: 'No fields to update' });
-  const rows = await sql`
-    UPDATE users SET
-      display_name = ${displayName !== undefined ? displayName : sql.unsafe('display_name')},
-      bio          = ${bio         !== undefined ? bio         : sql.unsafe('bio')},
-      avatar_url   = ${avatarUrl   !== undefined ? avatarUrl   : sql.unsafe('avatar_url')}
-    WHERE clerk_id = ${clerkId}
-    RETURNING id, clerk_id, username, display_name, bio, avatar_url, role, created_at
-  `;
-  if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
-  const r = rows[0];
-  return res.status(200).json({
-    id: r.id, clerkId: r.clerk_id, username: r.username, displayName: r.display_name,
-    bio: r.bio, avatarUrl: r.avatar_url, role: r.role, createdAt: r.created_at,
-  });
+  const parsed = parseUpdateMe(req.body ?? {});
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+  const { username, displayName, bio, avatarUrl, genreSlugs } = parsed;
+
+  if (genreSlugs && genreSlugs.length > 0) {
+    const known = await sql`SELECT slug FROM genres WHERE slug = ANY(${genreSlugs})`;
+    if (known.length !== genreSlugs.length) return res.status(400).json({ error: 'Unknown genre' });
+  }
+
+  const queries = [
+    sql`
+      UPDATE users SET
+        username     = ${username    !== undefined ? username    : sql.unsafe('username')},
+        display_name = ${displayName !== undefined ? displayName : sql.unsafe('display_name')},
+        bio          = ${bio         !== undefined ? bio         : sql.unsafe('bio')},
+        avatar_url   = ${avatarUrl   !== undefined ? avatarUrl   : sql.unsafe('avatar_url')}
+      WHERE clerk_id = ${clerkId}
+      RETURNING id
+    `,
+  ];
+  if (genreSlugs) {
+    queries.push(sql`
+      DELETE FROM user_favorite_genres
+      WHERE user_id = (SELECT id FROM users WHERE clerk_id = ${clerkId})
+    `);
+    if (genreSlugs.length > 0) {
+      queries.push(sql`
+        INSERT INTO user_favorite_genres (user_id, genre_id)
+        SELECT u.id, g.id FROM users u, genres g
+        WHERE u.clerk_id = ${clerkId} AND g.slug = ANY(${genreSlugs})
+      `);
+    }
+  }
+
+  let updated: Record<string, any>[];
+  try {
+    [updated] = (await sql.transaction(queries)) as Record<string, any>[][];
+  } catch (err: any) {
+    if (err?.code === '23505') return res.status(409).json({ error: 'Username already taken' });
+    throw err;
+  }
+  if (updated.length === 0) return res.status(404).json({ error: 'User not found' });
+
+  const me = await loadMe(sql, clerkId);
+  if (!me) return res.status(404).json({ error: 'User not found' });
+  return res.status(200).json(me);
+}
+
+type UpdateMe = {
+  username?: string;
+  displayName?: string;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  genreSlugs?: string[];
+};
+
+/** Validates a PATCH /api/users/me body and normalizes it (trimmed name, empty bio → null). */
+function parseUpdateMe(body: Record<string, unknown>): UpdateMe | { error: string } {
+  const { username, displayName, bio, avatarUrl, genreSlugs } = body;
+  if ([username, displayName, bio, avatarUrl, genreSlugs].every((v) => v === undefined))
+    return { error: 'No fields to update' };
+  const out: UpdateMe = {};
+
+  if (username !== undefined) {
+    if (!isValidUsername(username)) return { error: 'Invalid username format' };
+    out.username = username;
+  }
+  if (displayName !== undefined) {
+    const name = typeof displayName === 'string' ? displayName.trim() : '';
+    if (name.length < 1 || name.length > 40) return { error: 'displayName must be 1–40 characters' };
+    out.displayName = name;
+  }
+  if (bio !== undefined) {
+    if (bio !== null && typeof bio !== 'string') return { error: 'bio must be a string' };
+    const text = bio?.trim() ?? '';
+    if (text.length > 160) return { error: 'bio must be at most 160 characters' };
+    out.bio = text === '' ? null : text;
+  }
+  if (avatarUrl !== undefined) {
+    if (!isValidAvatarUrl(avatarUrl)) return { error: 'Invalid avatarUrl' };
+    out.avatarUrl = avatarUrl;
+  }
+  if (genreSlugs !== undefined) {
+    if (!Array.isArray(genreSlugs) || !genreSlugs.every((s) => typeof s === 'string'))
+      return { error: 'genreSlugs must be a list of slugs' };
+    if (new Set(genreSlugs).size !== genreSlugs.length) return { error: 'genreSlugs has repeated genres' };
+    if (genreSlugs.length !== 0 && (genreSlugs.length < 4 || genreSlugs.length > 8))
+      return { error: 'Choose no genres, or between 4 and 8' };
+    out.genreSlugs = genreSlugs;
+  }
+  return out;
 }
 
 async function handleUsersId(req: VercelRequest, res: VercelResponse) {

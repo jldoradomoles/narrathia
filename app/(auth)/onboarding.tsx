@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuth, useUser } from '@clerk/expo';
+import { USERNAME_FORMAT_ERROR, isValidUsername } from '@/lib/username';
 import { Colors, Fonts, Spacing } from '@/theme';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? '';
@@ -31,8 +32,12 @@ export default function OnboardingScreen() {
   }, [user?.fullName]);
 
   const handleComplete = async () => {
-    setLoading(true);
     setUsernameError('');
+    if (!isValidUsername(username.trim())) {
+      setUsernameError(USERNAME_FORMAT_ERROR);
+      return;
+    }
+    setLoading(true);
     try {
       const token = await getToken();
       const res = await fetch(`${API_URL}/api/users`, {
@@ -101,7 +106,7 @@ export default function OnboardingScreen() {
                 placeholderTextColor={Colors.placeholder}
                 value={username}
                 onChangeText={(v) => {
-                  setUsername(v);
+                  setUsername(v.toLowerCase());
                   setUsernameError('');
                 }}
                 autoCapitalize="none"
@@ -111,7 +116,7 @@ export default function OnboardingScreen() {
                 <Text style={styles.fieldError}>{usernameError}</Text>
               ) : (
                 <Text style={styles.hint}>
-                  Solo letras, números y guiones bajos. No se puede cambiar después.
+                  Entre 3 y 20 letras minúsculas, números o _. Podrás cambiarlo desde tu perfil.
                 </Text>
               )}
             </View>
