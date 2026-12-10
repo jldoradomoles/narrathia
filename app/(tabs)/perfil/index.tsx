@@ -1,20 +1,25 @@
+import { useCallback, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { router, useFocusEffect } from 'expo-router';
 import { useMyActiveChallenges } from '@/api/challenges';
-import { levelStars, useMe } from '@/api/me';
+import { levelStars, useMe, type Me } from '@/api/me';
 import {
   BookmarkStat,
   LevelBars,
   LevelStar,
   OpenBookStat,
-  TASTES,
   TasteIcon,
 } from '@/components/art/ProfileArt';
+import { genreArt } from '@/lib/genreArt';
 import { Icon } from '@/components/Icon';
+import { avatarSource, isRemoteAvatar } from '@/lib/avatars';
 import { Screen } from '@/components/Screen';
 import { BackButton, QuoteMark } from '@/components/ui';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
+
+const openEditor = () => router.push('/perfil/editar');
 
 export default function PerfilScreen() {
   return (
@@ -27,7 +32,7 @@ export default function PerfilScreen() {
           contentFit="contain"
           accessibilityLabel="Narrathia"
         />
-        <Pressable accessibilityRole="button" style={styles.editPill}>
+        <Pressable accessibilityRole="button" onPress={openEditor} style={styles.editPill}>
           <Icon name="edit" size={13} color={Colors.white} strokeWidth={2} />
           <Text style={styles.editPillText}>Editar perfil</Text>
         </Pressable>
@@ -48,6 +53,19 @@ export default function PerfilScreen() {
 function ProfileBody() {
   const me = useMe();
 
+  // Coming back to the profile (e.g. after editing it) reloads it without hiding what is shown.
+  const { refresh } = me;
+  const firstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false; // the initial load already runs on mount
+        return;
+      }
+      refresh();
+    }, [refresh]),
+  );
+
   if (me.state === 'loading') {
     return <ActivityIndicator color={Colors.primary} style={styles.profileStatus} accessibilityLabel="Cargando tu perfil" />;
   }
@@ -66,7 +84,7 @@ function ProfileBody() {
     );
   }
 
-  const { displayName, username, bio, avatarUrl, level, stats } = me.data;
+  const { displayName, username, bio, avatarUrl, level, stats, favoriteGenres } = me.data;
   const stars = levelStars(level, stats.booksRead);
 
   return (
@@ -75,14 +93,19 @@ function ProfileBody() {
         <View style={styles.avatar}>
           <View style={styles.avatarClip}>
             <Image
-              source={avatarUrl ? { uri: avatarUrl } : require('../../../references/avatar/avatar-3.png')}
-              style={avatarUrl ? styles.avatarRemote : styles.avatarImage}
+              source={avatarSource(avatarUrl)}
+              style={isRemoteAvatar(avatarUrl) ? styles.avatarRemote : styles.avatarImage}
               contentFit="cover"
               accessible
               accessibilityLabel={`Avatar de ${displayName}`}
             />
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Cambiar avatar" style={styles.avatarEdit}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cambiar avatar"
+            onPress={openEditor}
+            style={styles.avatarEdit}
+          >
             <Icon name="edit" size={12} color={Colors.white} strokeWidth={2.5} />
           </Pressable>
         </View>
@@ -130,17 +153,12 @@ function ProfileBody() {
         <View style={[styles.whiteCard, styles.column]}>
           <PanelHeader icon="heart" title="Mis gustos literarios" />
           <View style={[styles.panelBody, styles.tastes]}>
-            {TASTES.map((t) => (
-              <View key={t.label} style={[styles.taste, { backgroundColor: t.bg }]}>
-                <TasteIcon icon={t.icon} />
-                <Text style={styles.tasteLabel}>{t.label}</Text>
-              </View>
-            ))}
+            <FavoriteGenres genres={favoriteGenres} />
           </View>
         </View>
 
         <View style={[styles.whiteCard, styles.column]}>
-          <PanelHeader icon="target" title="Mis retos" />
+          <PanelHeader icon="star" title="Mis retos" />
           <View style={[styles.panelBody, styles.challenges]}>
             <MyChallenges />
           </View>
@@ -188,10 +206,36 @@ function MyChallenges() {
   });
 }
 
-function PanelHeader({ icon, title }: { icon: 'heart' | 'target'; title: string }) {
+/** The user's genres in a two-column grid (4–8 tiles), or an invitation to choose them. */
+function FavoriteGenres({ genres }: { genres: Me['favoriteGenres'] }) {
+  if (genres.length === 0) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={openEditor}
+        style={({ pressed }) => [styles.chooseTastes, pressed && { opacity: 0.7 }]}
+      >
+        <Icon name="plus" size={16} color={Colors.primary} strokeWidth={2} />
+        <Text style={styles.chooseTastesText}>Elige tus gustos</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <>
+      {genres.map((g) => (
+        <View key={g.slug} style={[styles.taste, { backgroundColor: genreArt(g.slug).bg }]}>
+          <TasteIcon slug={g.slug} />
+          <Text style={styles.tasteLabel}>{g.name}</Text>
+        </View>
+      ))}
+    </>
+  );
+}
+
+function PanelHeader({ icon, title }: { icon: 'heart' | 'star'; title: string }) {
   return (
     <LinearGradient colors={[Colors.primary, Colors.primaryLight]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.panelHeader}>
-      <Icon name={icon} size={13} color={Colors.white} filled={icon === 'heart'} strokeWidth={2} />
+      <Icon name={icon} size={13} color={Colors.white} filled strokeWidth={2} />
       <View style={styles.flex}>
         <Text style={styles.panelTitle}>{title}</Text>
       </View>
@@ -311,6 +355,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
+  chooseTastes: {
+    flex: 1,
+    minHeight: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.chipBorderStrong,
+  },
+  chooseTastesText: { fontFamily: Fonts.sansSemiBold, fontSize: 12, color: Colors.primary, textAlign: 'center' },
   tasteLabel: { fontFamily: Fonts.sans, fontSize: 10, lineHeight: 12, color: Colors.textBody, textAlign: 'center' },
   profileStatus: { marginTop: 40, alignItems: 'center', gap: 12 },
   profileError: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted },

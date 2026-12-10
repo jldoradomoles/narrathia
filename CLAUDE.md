@@ -25,6 +25,8 @@ No hay ESLint configurado, así que `npx expo lint` (que menciona `AGENTS.md`) n
 
 - Las rutas viven en `app/`, en la raíz, **no** en `src/app/` como dice `AGENTS.md`. Todo lo que no sea una ruta va en `src/`.
 - `app/index.tsx` redirige a `/inicio`.
+- `app/_layout.tsx` envuelve la app en `ClerkProvider` (con la caché de tokens en `expo-secure-store`) y carga las fuentes.
+- `app/(auth)/` tiene `sign-in`, `sign-up`, `sso-callback` y `onboarding`. `app/(tabs)/_layout.tsx` manda a `/(auth)/sign-in` a quien no ha iniciado sesión, y a `/(auth)/onboarding` a quien sí la tiene pero aún no tiene perfil en la API (`GET /api/users/me` → 404; lo hace `useOnboardingRedirect`).
 - `app/(tabs)/_layout.tsx` define las cinco pestañas, en este orden: `inicio`, `biblioteca`, `retos`, `comunidad` y `perfil`. Su lista está en `TABS`, dentro de `src/components/TabBar.tsx`.
 - Cada pestaña tiene su propio `_layout.tsx` con una pila (`SectionStack`), así que las pantallas internas se apilan dentro de la pestaña. Diario y Descubrir cuelgan de `inicio`, y la ficha del libro, de `biblioteca/[id]`.
 - Usa el alias `@/` para importar desde `src/` (por ejemplo `@/theme`).
@@ -47,22 +49,31 @@ No hay ESLint configurado, así que `npx expo lint` (que menciona `AGENTS.md`) n
 
 ## Datos
 
-- Todo el contenido de ejemplo sale de `src/data/sample.ts`. Las stores de Zustand (`src/store/`) existen, pero las pantallas aún no las usan.
+- Las pantallas están pasando de los datos de ejemplo a la API. Perfil ya lee el usuario real con `useMe()` (`src/api/me.ts`); el resto sigue sacando su contenido de `src/data/sample.ts`.
+- Para leer de la API desde la app, usa `useApiGet<T>(path)` de `src/api/client.ts`: añade el token de Clerk, usa `EXPO_PUBLIC_API_URL` como base y devuelve `{ state: 'loading' | 'error' | 'ready', data?, reload }`. Crea un hook por recurso en `src/api/` (como `useMe`) en lugar de llamar a `fetch` desde las pantallas.
+- Las stores de Zustand (`src/store/`) existen, pero las pantallas aún no las usan.
 
 ## Backend
 
-- **Base de datos:** Neon PostgreSQL. Proyecto `narrathia` con dos branches: `dev` (desarrollo) y `main` (producción).
+- **Solo app móvil:** nunca habrá versión web. `api/_cors.ts` solo admite `localhost`/`127.0.0.1`, para probar con Expo web en desarrollo.
+- **API:** una única función de Vercel, `api/router.ts`. `vercel.json` reescribe `/api/:path*` a `/api/router?path=:path*`, y el router reparte por segmentos (`users/me`, `books/:id`, `clubs/:id/members`…). Un endpoint nuevo se añade ahí, no como archivo suelto en `api/` (un `api/[...path].ts` no lo enruta Vercel en un proyecto que no es Next.js). Los archivos de `api/` que empiezan por `_` son auxiliares: `_auth.ts` (`requireAuth`, verifica el token Bearer de Clerk), `_cors.ts` y `_emotions.ts`.
+- **Base de datos:** Neon PostgreSQL. Proyecto `narrathia` con dos branches: `dev` (desarrollo, con datos de prueba) y `main` (producción, vacía).
 - **Schema:** `db/schema.sql` — 19 tablas. Aplicado en ambos branches de Neon.
-- **ORM:** Drizzle + `@neondatabase/serverless` (HTTP). Cliente en `src/db/client.ts`. La variable de entorno requerida es `DATABASE_URL`.
+- **Acceso a datos:** el router usa SQL directo con `neon()` de `@neondatabase/serverless`. Hay un cliente Drizzle en `src/db/client.ts`, pero la API no lo usa.
 - **Scripts de base de datos:** `db/apply-schema.ts` para aplicar el schema; `db/verify.ts` para comprobar las tablas; `db/seed.ts` para insertar datos de prueba en `dev`.
-- **Deploy:** Vercel. `DATABASE_URL` configurada en Vercel para cada entorno (Development → branch `dev`, Production → branch `main`).
-- **Autenticación:** Clerk. Webhook en `api/webhooks/clerk.ts`; endpoint de usuario en `api/users.ts`.
-- **Variables de entorno locales** (`.env.local`): `DATABASE_URL` (Neon dev), `NEON_BRANCH=dev` (guardia del seed).
+- **Deploy:** Vercel. Los despliegues **Preview** usan Neon `dev` y tienen `CLERK_SECRET_KEY`: son los que debe usar la app (`EXPO_PUBLIC_API_URL` apuntando al alias de rama `narrathia-git-<rama>-….vercel.app`). **Production** (`narrathia.vercel.app`) usa Neon `main` y no tiene `CLERK_SECRET_KEY`, así que los endpoints con sesión fallan ahí. El entorno Development solo se aplica con `vercel dev` en local.
+- **Autenticación:** Clerk (`@clerk/expo` en la app, `@clerk/backend` en la API). Webhook en `api/webhooks/clerk.ts`.
+- **Variables de entorno:**
+  - App (`.env.local`): `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`.
+  - API (Vercel): `DATABASE_URL`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`.
+  - Scripts de `db/` (`.env.local`): `DATABASE_URL` (Neon dev), `NEON_BRANCH=dev` (guardia del seed).
+- **Specs:** cada bloque de trabajo del backend tiene su spec en `specs/` (`01-neon-vercel-setup.md` … `09-api-endpoints-social.md`).
 
 ## Pruebas
 
 - Las pruebas de pantallas y navegación usan `renderRouter` de `expo-router/testing-library` sobre `./app`, y buscan por texto visible o por rol.
 - En Testing Library v14, `render` y `fireEvent` son asíncronos, así que usa siempre `await`.
+- `jest.setup.ts` simula `@clerk/expo` con un usuario que ya ha iniciado sesión. Las pantallas que llaman a la API necesitan que la prueba sustituya `global.fetch` (y lo restaure después), como en `src/__tests__/navigation.test.tsx`.
 - Para cualquier cambio de comportamiento, escribe primero la prueba y comprueba que falla.
 
 ## Pendiente

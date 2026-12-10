@@ -1,5 +1,8 @@
 import { Image } from 'expo-image';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
+import { Icon } from '@/components/Icon';
+import { genreArt } from '@/lib/genreArt';
+import { Colors } from '@/theme';
 
 const GOLD = '#C6A66B';
 const GOLD_LIGHT = '#D4B87A';
@@ -135,18 +138,10 @@ export function BookmarkStat() {
   );
 }
 
-export const TASTES = [
-  { label: 'Histórica', bg: '#FBEFD2', icon: require('../../../assets/images/tastes/history.png') },
-  { label: 'Fantasía', bg: '#F5F0FF', icon: require('../../../assets/images/tastes/fantasy.png') },
-  { label: 'Misterio', bg: '#F4F4F8', icon: require('../../../assets/images/tastes/mystery.png') },
-  { label: 'Romántica', bg: '#FFF0F5', icon: require('../../../assets/images/tastes/romance.png') },
-  { label: 'Ciencia ficción', bg: '#F0F5FF', icon: require('../../../assets/images/tastes/scifi.png') },
-  { label: 'Viajes', bg: '#F0FFF5', icon: require('../../../assets/images/tastes/travel.png') },
-  { label: 'Naturaleza', bg: '#F0FFF0', icon: require('../../../assets/images/tastes/nature.png') },
-  { label: 'Clásicos', bg: '#F3E6D6', icon: require('../../../assets/images/tastes/classics.png') },
-] as const;
-
-export function TasteIcon({ icon }: { icon: (typeof TASTES)[number]['icon'] }) {
+/** A genre's illustration, or the generic book icon for genres without one. */
+export function TasteIcon({ slug }: { slug: string }) {
+  const { icon } = genreArt(slug);
+  if (!icon) return <Icon name="book" size={20} color={Colors.primary} />;
   return <Image source={icon} style={{ width: 24, height: 24 }} contentFit="contain" />;
 }
 

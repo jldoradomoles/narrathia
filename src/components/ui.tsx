@@ -98,19 +98,23 @@ export function Chip({
   active,
   onPress,
   tone = 'outline',
+  disabled = false,
 }: {
   label: string;
   active?: boolean;
   onPress?: () => void;
   tone?: 'outline' | 'soft';
+  disabled?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: !!active }}
+      accessibilityState={{ selected: !!active, disabled }}
       onPress={onPress}
+      disabled={disabled}
       style={[
         styles.chip,
+        disabled && styles.chipDisabled,
         active
           ? styles.chipActive
           : tone === 'soft'
@@ -241,6 +245,7 @@ const styles = StyleSheet.create({
   },
   chip: { borderRadius: Radius.pill, borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 6 },
   chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary, paddingHorizontal: 16 },
+  chipDisabled: { opacity: 0.45 },
   chipText: { fontFamily: Fonts.sansMedium, fontSize: 12 },
   tag: { backgroundColor: Colors.chip, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   tagSmall: { borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },

@@ -1,4 +1,5 @@
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { router } from 'expo-router';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 jest.setTimeout(15000);
 
@@ -86,6 +87,12 @@ describe('Screens', () => {
       avatarUrl: null,
       level: { id: 3, slug: 'exploradora', name: 'Exploradora', minBooks: 15, nextMinBooks: 30 },
       stats: { booksRead: 25, toRead: 7 },
+      favoriteGenres: [
+        { slug: 'fantasia', name: 'Fantasía' },
+        { slug: 'misterio', name: 'Misterio' },
+        { slug: 'poesia', name: 'Poesía' },
+        { slug: 'terror', name: 'Terror' },
+      ],
     };
     const ONE_CHALLENGE = {
       items: [
@@ -163,6 +170,60 @@ describe('Screens', () => {
         expect.stringContaining('/api/user-challenges?status=active'),
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer test-token' }) }),
       );
+    });
+
+    it('shows the favourite genres saved by the user', async () => {
+      mockApi({});
+      await open('/perfil');
+
+      expect(await screen.findByText('Terror')).toBeTruthy();
+      for (const name of ['Fantasía', 'Misterio', 'Poesía']) expect(screen.getByText(name)).toBeTruthy();
+      expect(screen.queryByText('Viajes')).toBeNull();
+      expect(screen.queryByText('Elige tus gustos')).toBeNull();
+    });
+
+    it('does not break when the API sends no favourite genres field (older deployment)', async () => {
+      const { favoriteGenres: _omitted, ...oldMe } = ME;
+      mockApi({ me: () => ok(oldMe) });
+      await open('/perfil');
+
+      expect(await screen.findByText('Marta Ruiz')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Elige tus gustos' })).toBeTruthy();
+    });
+
+    it('invites the user to choose genres when they have none', async () => {
+      mockApi({ me: () => ok({ ...ME, favoriteGenres: [] }) });
+      await open('/perfil');
+
+      const choose = await screen.findByRole('button', { name: 'Elige tus gustos' });
+      expect(screen.queryByText('Fantasía')).toBeNull();
+
+      await fireEvent.press(choose);
+      expect(screen).toHavePathname('/perfil/editar');
+    });
+
+    it('reloads the profile when the user comes back to it, keeping it on screen', async () => {
+      let me = ME;
+      const fetchMock = mockApi({ me: () => ok(me) });
+      await open('/perfil');
+      expect(await screen.findByText('Marta Ruiz')).toBeTruthy();
+
+      await act(() => router.navigate('/inicio'));
+      me = { ...ME, displayName: 'Marta R.' };
+      await act(() => router.navigate('/perfil'));
+
+      expect(await screen.findByText('Marta R.')).toBeTruthy();
+      expect(screen.queryByLabelText('Cargando tu perfil')).toBeNull();
+      expect(fetchMock.mock.calls.filter(([url]) => url.includes('/api/users/me')).length).toBeGreaterThanOrEqual(2);
+    });
+
+    it.each(['Editar perfil', 'Cambiar avatar'])('"%s" opens the profile editor', async (name) => {
+      mockApi({});
+      await open('/perfil');
+      await screen.findByText('Marta Ruiz');
+
+      await fireEvent.press(screen.getByRole('button', { name }));
+      expect(screen).toHavePathname('/perfil/editar');
     });
 
     it('says so when the user has no challenges', async () => {
