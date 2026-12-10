@@ -1,0 +1,1266 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { neon } from '@neondatabase/serverless';
+import { requireAuth, type AuthError } from './_auth';
+import { validateEmotions } from './_emotions';
+
+const CHALLENGE_TYPES = [
+  'books_count', 'pages_count', 'genre_variety',
+  'author_variety', 'reviews_count', 'diary_entries', 'streak_days',
+] as const;
+
+const NARRA_TIERS = ['bronce', 'plata', 'oro'] as const;
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const pathArr = req.query.path;
+  const segments: string[] = Array.isArray(pathArr) ? pathArr : pathArr ? [pathArr] : [];
+  const len = segments.length;
+  const [s0, s1, s2, s3] = segments;
+
+  try {
+    if (len === 1) {
+      if (s0 === 'genres')           return handleGenres(req, res);
+      if (s0 === 'coins')            return handleCoins(req, res);
+      if (s0 === 'users')            return handleUsers(req, res);
+      if (s0 === 'books')            return handleBooks(req, res);
+      if (s0 === 'user-books')       return handleUserBooks(req, res);
+      if (s0 === 'reviews')          return handleReviews(req, res);
+      if (s0 === 'diary')            return handleDiary(req, res);
+      if (s0 === 'challenges')       return handleChallenges(req, res);
+      if (s0 === 'user-challenges')  return handleUserChallenges(req, res);
+      if (s0 === 'clubs')            return handleClubs(req, res);
+      if (s0 === 'posts')            return handlePosts(req, res);
+    }
+
+    if (len === 2) {
+      if (s0 === 'users' && s1 === 'me') return handleUsersMe(req, res);
+      if (s0 === 'users')           { req.query.id = s1; return handleUsersId(req, res); }
+      if (s0 === 'books')           { req.query.id = s1; return handleBooksId(req, res); }
+      if (s0 === 'user-books')      { req.query.id = s1; return handleUserBooksId(req, res); }
+      if (s0 === 'reviews')         { req.query.id = s1; return handleReviewsId(req, res); }
+      if (s0 === 'diary')           { req.query.id = s1; return handleDiaryId(req, res); }
+      if (s0 === 'challenges')      { req.query.id = s1; return handleChallengesId(req, res); }
+      if (s0 === 'user-challenges') { req.query.id = s1; return handleUserChallengesId(req, res); }
+      if (s0 === 'follows')         { req.query.userId = s1; return handleFollows(req, res); }
+      if (s0 === 'clubs')           { req.query.id = s1; return handleClubsId(req, res); }
+      if (s0 === 'posts')           { req.query.id = s1; return handlePostsId(req, res); }
+      if (s0 === 'comments')        { req.query.id = s1; return handleCommentsId(req, res); }
+    }
+
+    if (len === 3) {
+      if (s0 === 'users' && s2 === 'followers') { req.query.id = s1; return handleUsersIdFollowers(req, res); }
+      if (s0 === 'users' && s2 === 'following') { req.query.id = s1; return handleUsersIdFollowing(req, res); }
+      if (s0 === 'clubs' && s2 === 'members')   { req.query.id = s1; return handleClubsIdMembers(req, res); }
+      if (s0 === 'clubs' && s2 === 'books')     { req.query.id = s1; return handleClubsIdBooks(req, res); }
+      if (s0 === 'posts' && s2 === 'like')      { req.query.id = s1; return handlePostsIdLike(req, res); }
+      if (s0 === 'posts' && s2 === 'comments')  { req.query.id = s1; return handlePostsIdComments(req, res); }
+    }
+
+    if (len === 4) {
+      if (s0 === 'clubs' && s2 === 'members') { req.query.id = s1; req.query.userId = s3; return handleClubsIdMembersUserId(req, res); }
+      if (s0 === 'clubs' && s2 === 'books')   { req.query.id = s1; req.query.bookId  = s3; return handleClubsIdBooksBookId(req, res); }
+    }
+  } catch (err) {
+    console.error('API error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+
+  return res.status(404).json({ error: 'Not found' });
+}
+
+// ─── Genres ────────────────────────────────────────────────────────────────
+
+async function handleGenres(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const sql = neon(process.env.DATABASE_URL!);
+  const rows = await sql`SELECT id, slug, name FROM genres ORDER BY name`;
+  return res.status(200).json(rows);
+}
+
+// ─── Coins ─────────────────────────────────────────────────────────────────
+
+async function handleCoins(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql = neon(process.env.DATABASE_URL!);
+  const userRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (userRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = userRows[0].id;
+  const rows = await sql`SELECT tier, quantity FROM user_coins WHERE user_id = ${userId}`;
+  const coins: Record<string, number> = { bronce: 0, plata: 0, oro: 0 };
+  for (const row of rows) coins[row.tier] = row.quantity;
+  return res.status(200).json(coins);
+}
+
+// ─── Users ─────────────────────────────────────────────────────────────────
+
+async function handleUsers(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const { username, displayName } = req.body ?? {};
+  if (!username || !displayName) return res.status(400).json({ error: 'username and displayName are required' });
+  const sql = neon(process.env.DATABASE_URL!);
+  try {
+    const rows = await sql`
+      INSERT INTO users (clerk_id, username, display_name)
+      VALUES (${clerkId}, ${username}, ${displayName})
+      RETURNING id, clerk_id, username, display_name, created_at
+    `;
+    return res.status(200).json(rows[0]);
+  } catch (err: any) {
+    if (err?.code === '23505') return res.status(409).json({ error: 'Username already taken' });
+    console.error('Error creating user:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+async function handleUsersMe(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'PATCH') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql = neon(process.env.DATABASE_URL!);
+  if (req.method === 'GET') {
+    const rows = await sql`
+      SELECT u.id, u.clerk_id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.created_at,
+             rl.id AS level_id, rl.slug AS level_slug, rl.name AS level_name
+      FROM users u
+      LEFT JOIN reader_levels rl ON rl.id = u.level_id
+      WHERE u.clerk_id = ${clerkId}
+    `;
+    if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+    const r = rows[0];
+    return res.status(200).json({
+      id: r.id, clerkId: r.clerk_id, username: r.username, displayName: r.display_name,
+      bio: r.bio, avatarUrl: r.avatar_url, role: r.role,
+      level: r.level_id ? { id: r.level_id, slug: r.level_slug, name: r.level_name } : null,
+      createdAt: r.created_at,
+    });
+  }
+  const { displayName, bio, avatarUrl } = req.body ?? {};
+  if (displayName === undefined && bio === undefined && avatarUrl === undefined)
+    return res.status(400).json({ error: 'No fields to update' });
+  const rows = await sql`
+    UPDATE users SET
+      display_name = ${displayName !== undefined ? displayName : sql.unsafe('display_name')},
+      bio          = ${bio         !== undefined ? bio         : sql.unsafe('bio')},
+      avatar_url   = ${avatarUrl   !== undefined ? avatarUrl   : sql.unsafe('avatar_url')}
+    WHERE clerk_id = ${clerkId}
+    RETURNING id, clerk_id, username, display_name, bio, avatar_url, role, created_at
+  `;
+  if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+  const r = rows[0];
+  return res.status(200).json({
+    id: r.id, clerkId: r.clerk_id, username: r.username, displayName: r.display_name,
+    bio: r.bio, avatarUrl: r.avatar_url, role: r.role, createdAt: r.created_at,
+  });
+}
+
+async function handleUsersId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'DELETE') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const targetId = req.query.id as string;
+  const sql = neon(process.env.DATABASE_URL!);
+  const callerRows = await sql`SELECT id, role FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'Authenticated user not found' });
+  const caller = callerRows[0];
+  if (caller.role !== 'admin') return res.status(403).json({ error: 'Forbidden: admin role required' });
+  if (caller.id === targetId) return res.status(400).json({ error: 'An admin cannot delete their own account' });
+  const deleted = await sql`DELETE FROM users WHERE id = ${targetId} RETURNING id`;
+  if (deleted.length === 0) return res.status(404).json({ error: 'User not found' });
+  return res.status(204).end();
+}
+
+async function handleUsersIdFollowers(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const sql = neon(process.env.DATABASE_URL!);
+  const userId = req.query.id as string;
+  const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+  const offset = parseInt(req.query.offset as string) || 0;
+  const [items, countRows] = await Promise.all([
+    sql`SELECT u.id, u.username, u.display_name, u.avatar_url FROM user_follows uf
+        JOIN users u ON u.id = uf.follower_id WHERE uf.following_id = ${userId}
+        ORDER BY uf.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM user_follows WHERE following_id = ${userId}`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({ id: r.id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url })),
+    total: countRows[0].total, limit, offset,
+  });
+}
+
+async function handleUsersIdFollowing(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const sql = neon(process.env.DATABASE_URL!);
+  const userId = req.query.id as string;
+  const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+  const offset = parseInt(req.query.offset as string) || 0;
+  const [items, countRows] = await Promise.all([
+    sql`SELECT u.id, u.username, u.display_name, u.avatar_url FROM user_follows uf
+        JOIN users u ON u.id = uf.following_id WHERE uf.follower_id = ${userId}
+        ORDER BY uf.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM user_follows WHERE follower_id = ${userId}`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({ id: r.id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url })),
+    total: countRows[0].total, limit, offset,
+  });
+}
+
+// ─── Books ─────────────────────────────────────────────────────────────────
+
+async function handleBooks(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const q          = typeof req.query.q      === 'string' ? req.query.q.trim()      : null;
+  const genre      = typeof req.query.genre  === 'string' ? req.query.genre.trim()  : null;
+  const typeFilter = typeof req.query.type   === 'string' ? req.query.type.trim()   : null;
+  const limit      = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+  const offset     = parseInt(req.query.offset as string) || 0;
+  const qPattern   = q ? `%${q}%` : null;
+  const sql = neon(process.env.DATABASE_URL!);
+  const [items, countRows] = await Promise.all([
+    sql`
+      SELECT b.id, b.title, b.author, b.type, b.cover_url, b.avg_rating, b.rating_count,
+        COALESCE(json_agg(json_build_object('slug', g.slug, 'name', g.name)) FILTER (WHERE g.id IS NOT NULL), '[]') AS genres
+      FROM books b LEFT JOIN book_genres bg ON bg.book_id = b.id LEFT JOIN genres g ON g.id = bg.genre_id
+      WHERE (${qPattern}::text IS NULL OR b.title ILIKE ${qPattern} OR b.author ILIKE ${qPattern})
+        AND (${genre}::text IS NULL OR EXISTS (
+          SELECT 1 FROM book_genres bg2 JOIN genres g2 ON g2.id = bg2.genre_id
+          WHERE bg2.book_id = b.id AND g2.slug = ${genre}))
+        AND (${typeFilter}::text IS NULL OR b.type::text = ${typeFilter})
+      GROUP BY b.id ORDER BY b.title LIMIT ${limit} OFFSET ${offset}
+    `,
+    sql`
+      SELECT COUNT(*)::int AS total FROM books b
+      WHERE (${qPattern}::text IS NULL OR b.title ILIKE ${qPattern} OR b.author ILIKE ${qPattern})
+        AND (${genre}::text IS NULL OR EXISTS (
+          SELECT 1 FROM book_genres bg2 JOIN genres g2 ON g2.id = bg2.genre_id
+          WHERE bg2.book_id = b.id AND g2.slug = ${genre}))
+        AND (${typeFilter}::text IS NULL OR b.type::text = ${typeFilter})
+    `,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, title: r.title, author: r.author, type: r.type,
+      coverUrl: r.cover_url, avgRating: r.avg_rating, ratingCount: r.rating_count, genres: r.genres,
+    })),
+    total: countRows[0].total, limit, offset,
+  });
+}
+
+async function handleBooksId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const id = req.query.id as string;
+  const sql = neon(process.env.DATABASE_URL!);
+  const rows = await sql`
+    SELECT b.id, b.title, b.author, b.type, b.isbn, b.synopsis, b.cover_url, b.page_count,
+           b.published_date, b.publisher, b.language, b.avg_rating, b.rating_count, b.created_at,
+      COALESCE(json_agg(json_build_object('slug', g.slug, 'name', g.name)) FILTER (WHERE g.id IS NOT NULL), '[]') AS genres
+    FROM books b LEFT JOIN book_genres bg ON bg.book_id = b.id LEFT JOIN genres g ON g.id = bg.genre_id
+    WHERE b.id = ${id} GROUP BY b.id
+  `;
+  if (rows.length === 0) return res.status(404).json({ error: 'Book not found' });
+  const r = rows[0];
+  return res.status(200).json({
+    id: r.id, title: r.title, author: r.author, type: r.type, isbn: r.isbn,
+    synopsis: r.synopsis, coverUrl: r.cover_url, pageCount: r.page_count,
+    publishedDate: r.published_date, publisher: r.publisher, language: r.language,
+    avgRating: r.avg_rating, ratingCount: r.rating_count, createdAt: r.created_at, genres: r.genres,
+  });
+}
+
+// ─── User books ────────────────────────────────────────────────────────────
+
+async function handleUserBooks(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql = neon(process.env.DATABASE_URL!);
+  if (req.method === 'GET') {
+    const status = typeof req.query.status === 'string' ? req.query.status.trim() : null;
+    const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+    const offset = parseInt(req.query.offset as string) || 0;
+    const rows = await sql`
+      SELECT ub.id, ub.status, ub.current_page, ub.start_date, ub.end_date, ub.is_favorite,
+             ub.created_at, ub.updated_at,
+             b.id AS book_id, b.title AS book_title, b.author AS book_author,
+             b.type AS book_type, b.cover_url AS book_cover_url
+      FROM user_books ub JOIN users u ON u.id = ub.user_id JOIN books b ON b.id = ub.book_id
+      WHERE u.clerk_id = ${clerkId} AND (${status}::text IS NULL OR ub.status::text = ${status})
+      ORDER BY ub.updated_at DESC LIMIT ${limit} OFFSET ${offset}
+    `;
+    return res.status(200).json(rows.map((r) => ({
+      id: r.id, status: r.status, currentPage: r.current_page, startDate: r.start_date,
+      endDate: r.end_date, isFavorite: r.is_favorite, createdAt: r.created_at, updatedAt: r.updated_at,
+      book: { id: r.book_id, title: r.book_title, author: r.book_author, type: r.book_type, coverUrl: r.book_cover_url },
+    })));
+  }
+  const { bookId, status = 'want' } = req.body ?? {};
+  if (!bookId) return res.status(400).json({ error: 'bookId is required' });
+  const userRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (userRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = userRows[0].id;
+  try {
+    const inserted = await sql`
+      INSERT INTO user_books (user_id, book_id, status) VALUES (${userId}, ${bookId}, ${status})
+      RETURNING id, user_id, book_id, status, current_page, start_date, end_date, is_favorite, created_at, updated_at
+    `;
+    const r = inserted[0];
+    return res.status(201).json({
+      id: r.id, userId: r.user_id, bookId: r.book_id, status: r.status, currentPage: r.current_page,
+      startDate: r.start_date, endDate: r.end_date, isFavorite: r.is_favorite,
+      createdAt: r.created_at, updatedAt: r.updated_at,
+    });
+  } catch (err: any) {
+    if (err?.code === '23505') return res.status(409).json({ error: 'Book already in library' });
+    console.error('Error adding user book:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+async function handleUserBooksId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'PATCH' && req.method !== 'DELETE') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const id = req.query.id as string;
+  const sql = neon(process.env.DATABASE_URL!);
+  const ownerRows = await sql`
+    SELECT ub.id FROM user_books ub JOIN users u ON u.id = ub.user_id
+    WHERE ub.id = ${id} AND u.clerk_id = ${clerkId}
+  `;
+  if (ownerRows.length === 0) {
+    const existsRows = await sql`SELECT id FROM user_books WHERE id = ${id}`;
+    return existsRows.length === 0 ? res.status(404).json({ error: 'Entry not found' }) : res.status(403).json({ error: 'Forbidden' });
+  }
+  if (req.method === 'DELETE') {
+    await sql`DELETE FROM user_books WHERE id = ${id}`;
+    return res.status(204).end();
+  }
+  const { status, currentPage, startDate, endDate, isFavorite } = req.body ?? {};
+  if (status === undefined && currentPage === undefined && startDate === undefined && endDate === undefined && isFavorite === undefined)
+    return res.status(400).json({ error: 'No fields to update' });
+  const rows = await sql`
+    UPDATE user_books SET
+      status       = ${status      !== undefined ? status      : sql.unsafe('status')},
+      current_page = ${currentPage !== undefined ? currentPage : sql.unsafe('current_page')},
+      start_date   = ${startDate   !== undefined ? startDate   : sql.unsafe('start_date')},
+      end_date     = ${endDate     !== undefined ? endDate     : sql.unsafe('end_date')},
+      is_favorite  = ${isFavorite  !== undefined ? isFavorite  : sql.unsafe('is_favorite')}
+    WHERE id = ${id}
+    RETURNING id, user_id, book_id, status, current_page, start_date, end_date, is_favorite, created_at, updated_at
+  `;
+  const r = rows[0];
+  return res.status(200).json({
+    id: r.id, userId: r.user_id, bookId: r.book_id, status: r.status, currentPage: r.current_page,
+    startDate: r.start_date, endDate: r.end_date, isFavorite: r.is_favorite,
+    createdAt: r.created_at, updatedAt: r.updated_at,
+  });
+}
+
+// ─── Reviews ───────────────────────────────────────────────────────────────
+
+async function handleReviews(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const sql = neon(process.env.DATABASE_URL!);
+  if (req.method === 'GET') {
+    const bookId = typeof req.query.bookId === 'string' ? req.query.bookId.trim() : null;
+    if (!bookId) return res.status(400).json({ error: 'bookId is required' });
+    const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+    const offset = parseInt(req.query.offset as string) || 0;
+    const [items, countRows] = await Promise.all([
+      sql`
+        SELECT r.id, r.rating, r.body, r.start_date, r.end_date, r.created_at,
+               u.id AS user_id, u.username AS user_username, u.display_name AS user_display_name, u.avatar_url AS user_avatar_url
+        FROM reviews r JOIN users u ON u.id = r.user_id
+        WHERE r.book_id = ${bookId} ORDER BY r.created_at DESC LIMIT ${limit} OFFSET ${offset}
+      `,
+      sql`SELECT COUNT(*)::int AS total FROM reviews WHERE book_id = ${bookId}`,
+    ]);
+    return res.status(200).json({
+      items: items.map((r) => ({
+        id: r.id, rating: r.rating, body: r.body, startDate: r.start_date, endDate: r.end_date, createdAt: r.created_at,
+        user: { id: r.user_id, username: r.user_username, displayName: r.user_display_name, avatarUrl: r.user_avatar_url },
+      })),
+      total: countRows[0].total, limit, offset,
+    });
+  }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const { bookId, rating, body, startDate, endDate } = req.body ?? {};
+  if (!bookId) return res.status(400).json({ error: 'bookId is required' });
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5)
+    return res.status(400).json({ error: 'rating must be an integer between 1 and 5' });
+  const userRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (userRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = userRows[0].id;
+  const inLibrary = await sql`SELECT id FROM user_books WHERE user_id = ${userId} AND book_id = ${bookId}`;
+  if (inLibrary.length === 0) return res.status(422).json({ error: 'Book not in user library' });
+  try {
+    const inserted = await sql`
+      INSERT INTO reviews (user_id, book_id, rating, body, start_date, end_date)
+      VALUES (${userId}, ${bookId}, ${rating}, ${body ?? null}, ${startDate ?? null}, ${endDate ?? null})
+      RETURNING id, user_id, book_id, rating, body, start_date, end_date, created_at
+    `;
+    const r = inserted[0];
+    return res.status(201).json({
+      id: r.id, userId: r.user_id, bookId: r.book_id, rating: r.rating, body: r.body,
+      startDate: r.start_date, endDate: r.end_date, createdAt: r.created_at,
+    });
+  } catch (err: any) {
+    if (err?.code === '23505') return res.status(409).json({ error: 'Review already exists for this book' });
+    console.error('Error creating review:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+async function handleReviewsId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'PATCH' && req.method !== 'DELETE') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const id = req.query.id as string;
+  const sql = neon(process.env.DATABASE_URL!);
+  const ownerRows = await sql`
+    SELECT r.id FROM reviews r JOIN users u ON u.id = r.user_id WHERE r.id = ${id} AND u.clerk_id = ${clerkId}
+  `;
+  if (ownerRows.length === 0) {
+    const existsRows = await sql`SELECT id FROM reviews WHERE id = ${id}`;
+    return existsRows.length === 0 ? res.status(404).json({ error: 'Review not found' }) : res.status(403).json({ error: 'Forbidden' });
+  }
+  if (req.method === 'DELETE') {
+    await sql`DELETE FROM reviews WHERE id = ${id}`;
+    return res.status(204).end();
+  }
+  const { rating, body, startDate, endDate } = req.body ?? {};
+  if (rating === undefined && body === undefined && startDate === undefined && endDate === undefined)
+    return res.status(400).json({ error: 'No fields to update' });
+  if (rating !== undefined && (!Number.isInteger(rating) || rating < 1 || rating > 5))
+    return res.status(400).json({ error: 'rating must be an integer between 1 and 5' });
+  const rows = await sql`
+    UPDATE reviews SET
+      rating     = ${rating    !== undefined ? rating    : sql.unsafe('rating')},
+      body       = ${body      !== undefined ? body      : sql.unsafe('body')},
+      start_date = ${startDate !== undefined ? startDate : sql.unsafe('start_date')},
+      end_date   = ${endDate   !== undefined ? endDate   : sql.unsafe('end_date')}
+    WHERE id = ${id}
+    RETURNING id, user_id, book_id, rating, body, start_date, end_date, created_at, updated_at
+  `;
+  const r = rows[0];
+  return res.status(200).json({
+    id: r.id, userId: r.user_id, bookId: r.book_id, rating: r.rating, body: r.body,
+    startDate: r.start_date, endDate: r.end_date, createdAt: r.created_at, updatedAt: r.updated_at,
+  });
+}
+
+// ─── Diary ─────────────────────────────────────────────────────────────────
+
+async function handleDiary(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql = neon(process.env.DATABASE_URL!);
+  const userRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (userRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = userRows[0].id;
+  if (req.method === 'GET') {
+    const bookId = typeof req.query.bookId === 'string' ? req.query.bookId.trim() : null;
+    const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+    const offset = parseInt(req.query.offset as string) || 0;
+    const [items, countRows] = await Promise.all([
+      sql`SELECT id, book_id, entry_date, notes, quote, emotions, created_at FROM diary_entries
+          WHERE user_id = ${userId} AND (${bookId}::text IS NULL OR book_id = ${bookId}::uuid)
+          ORDER BY entry_date DESC LIMIT ${limit} OFFSET ${offset}`,
+      sql`SELECT COUNT(*)::int AS total FROM diary_entries
+          WHERE user_id = ${userId} AND (${bookId}::text IS NULL OR book_id = ${bookId}::uuid)`,
+    ]);
+    return res.status(200).json({
+      items: items.map((r) => ({
+        id: r.id, bookId: r.book_id, entryDate: r.entry_date, notes: r.notes,
+        quote: r.quote, emotions: r.emotions, createdAt: r.created_at,
+      })),
+      total: countRows[0].total, limit, offset,
+    });
+  }
+  const { bookId, entryDate, notes, quote, emotions } = req.body ?? {};
+  if (!bookId) return res.status(400).json({ error: 'bookId is required' });
+  const emotionsArr: string[] = Array.isArray(emotions) ? emotions : [];
+  const invalid = validateEmotions(emotionsArr);
+  if (invalid.length > 0) return res.status(400).json({ error: 'Invalid emotions', invalid });
+  const inserted = await sql`
+    INSERT INTO diary_entries (user_id, book_id, entry_date, notes, quote, emotions)
+    VALUES (${userId}, ${bookId}, ${entryDate ?? sql.unsafe('CURRENT_DATE')}, ${notes ?? null}, ${quote ?? null}, ${emotionsArr})
+    RETURNING id, user_id, book_id, entry_date, notes, quote, emotions, created_at
+  `;
+  const r = inserted[0];
+  return res.status(201).json({
+    id: r.id, userId: r.user_id, bookId: r.book_id, entryDate: r.entry_date,
+    notes: r.notes, quote: r.quote, emotions: r.emotions, createdAt: r.created_at,
+  });
+}
+
+async function handleDiaryId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'PATCH' && req.method !== 'DELETE') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const id = req.query.id as string;
+  const sql = neon(process.env.DATABASE_URL!);
+  const ownerRows = await sql`
+    SELECT de.id FROM diary_entries de JOIN users u ON u.id = de.user_id WHERE de.id = ${id} AND u.clerk_id = ${clerkId}
+  `;
+  if (ownerRows.length === 0) {
+    const existsRows = await sql`SELECT id FROM diary_entries WHERE id = ${id}`;
+    return existsRows.length === 0 ? res.status(404).json({ error: 'Entry not found' }) : res.status(403).json({ error: 'Forbidden' });
+  }
+  if (req.method === 'DELETE') {
+    await sql`DELETE FROM diary_entries WHERE id = ${id}`;
+    return res.status(204).end();
+  }
+  const { entryDate, notes, quote, emotions } = req.body ?? {};
+  if (entryDate === undefined && notes === undefined && quote === undefined && emotions === undefined)
+    return res.status(400).json({ error: 'No fields to update' });
+  if (emotions !== undefined) {
+    const emotionsArr: string[] = Array.isArray(emotions) ? emotions : [];
+    const invalid = validateEmotions(emotionsArr);
+    if (invalid.length > 0) return res.status(400).json({ error: 'Invalid emotions', invalid });
+  }
+  const emotionsVal = emotions !== undefined ? (emotions as string[]) : sql.unsafe('emotions');
+  const rows = await sql`
+    UPDATE diary_entries SET
+      entry_date = ${entryDate !== undefined ? entryDate : sql.unsafe('entry_date')},
+      notes      = ${notes     !== undefined ? notes     : sql.unsafe('notes')},
+      quote      = ${quote     !== undefined ? quote     : sql.unsafe('quote')},
+      emotions   = ${emotionsVal}
+    WHERE id = ${id}
+    RETURNING id, user_id, book_id, entry_date, notes, quote, emotions, created_at, updated_at
+  `;
+  const r = rows[0];
+  return res.status(200).json({
+    id: r.id, userId: r.user_id, bookId: r.book_id, entryDate: r.entry_date,
+    notes: r.notes, quote: r.quote, emotions: r.emotions, createdAt: r.created_at, updatedAt: r.updated_at,
+  });
+}
+
+// ─── Challenges ────────────────────────────────────────────────────────────
+
+async function handleChallenges(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const sql = neon(process.env.DATABASE_URL!);
+  if (req.method === 'GET') {
+    const typeFilter = typeof req.query.type === 'string' ? req.query.type.trim() : null;
+    const limit      = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+    const offset     = parseInt(req.query.offset as string) || 0;
+    const [items, countRows] = await Promise.all([
+      sql`SELECT id, title, description, type, target_value, duration_days, is_system, narra_tier, narra_quantity, created_at
+          FROM challenges WHERE (${typeFilter}::text IS NULL OR type::text = ${typeFilter})
+          ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+      sql`SELECT COUNT(*)::int AS total FROM challenges WHERE (${typeFilter}::text IS NULL OR type::text = ${typeFilter})`,
+    ]);
+    return res.status(200).json({
+      items: items.map((r) => ({
+        id: r.id, title: r.title, description: r.description, type: r.type,
+        targetValue: r.target_value, durationDays: r.duration_days, isSystem: r.is_system,
+        narraTier: r.narra_tier, narraQuantity: r.narra_quantity, createdAt: r.created_at,
+      })),
+      total: countRows[0].total, limit, offset,
+    });
+  }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const callerRows = await sql`SELECT id, role FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  if (callerRows[0].role !== 'admin') return res.status(403).json({ error: 'Forbidden: admin role required' });
+  const userId = callerRows[0].id;
+  const { title, description, type, targetValue, durationDays, narraTier, narraQuantity } = req.body ?? {};
+  if (!title) return res.status(400).json({ error: 'title is required' });
+  if (!CHALLENGE_TYPES.includes(type)) return res.status(400).json({ error: `type must be one of: ${CHALLENGE_TYPES.join(', ')}` });
+  if (!Number.isInteger(targetValue) || targetValue < 1) return res.status(400).json({ error: 'targetValue must be a positive integer' });
+  const tier     = NARRA_TIERS.includes(narraTier) ? narraTier : 'bronce';
+  const quantity = Number.isInteger(narraQuantity) && narraQuantity > 0 ? narraQuantity : 1;
+  const inserted = await sql`
+    INSERT INTO challenges (title, description, type, target_value, duration_days, is_system, created_by, narra_tier, narra_quantity)
+    VALUES (${title}, ${description ?? null}, ${type}, ${targetValue}, ${durationDays ?? null}, false, ${userId}, ${tier}, ${quantity})
+    RETURNING id, title, description, type, target_value, duration_days, is_system, narra_tier, narra_quantity, created_at
+  `;
+  const r = inserted[0];
+  return res.status(201).json({
+    id: r.id, title: r.title, description: r.description, type: r.type,
+    targetValue: r.target_value, durationDays: r.duration_days, isSystem: r.is_system,
+    narraTier: r.narra_tier, narraQuantity: r.narra_quantity, createdAt: r.created_at,
+  });
+}
+
+async function handleChallengesId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'PATCH' && req.method !== 'DELETE') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql = neon(process.env.DATABASE_URL!);
+  const callerRows = await sql`SELECT role FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  if (callerRows[0].role !== 'admin') return res.status(403).json({ error: 'Forbidden: admin role required' });
+  const id = req.query.id as string;
+  const existsRows = await sql`SELECT id FROM challenges WHERE id = ${id}`;
+  if (existsRows.length === 0) return res.status(404).json({ error: 'Challenge not found' });
+  if (req.method === 'DELETE') {
+    await sql`DELETE FROM challenges WHERE id = ${id}`;
+    return res.status(204).end();
+  }
+  const { title, description, type, targetValue, durationDays, narraTier, narraQuantity } = req.body ?? {};
+  if (type !== undefined) return res.status(400).json({ error: 'type cannot be changed after creation' });
+  if (title === undefined && description === undefined && targetValue === undefined &&
+      durationDays === undefined && narraTier === undefined && narraQuantity === undefined)
+    return res.status(400).json({ error: 'No fields to update' });
+  if (targetValue !== undefined && (!Number.isInteger(targetValue) || targetValue < 1))
+    return res.status(400).json({ error: 'targetValue must be a positive integer' });
+  if (narraTier !== undefined && !NARRA_TIERS.includes(narraTier))
+    return res.status(400).json({ error: `narraTier must be one of: ${NARRA_TIERS.join(', ')}` });
+  const rows = await sql`
+    UPDATE challenges SET
+      title          = ${title         !== undefined ? title         : sql.unsafe('title')},
+      description    = ${description   !== undefined ? description   : sql.unsafe('description')},
+      target_value   = ${targetValue   !== undefined ? targetValue   : sql.unsafe('target_value')},
+      duration_days  = ${durationDays  !== undefined ? durationDays  : sql.unsafe('duration_days')},
+      narra_tier     = ${narraTier     !== undefined ? narraTier     : sql.unsafe('narra_tier')},
+      narra_quantity = ${narraQuantity !== undefined ? narraQuantity : sql.unsafe('narra_quantity')}
+    WHERE id = ${id}
+    RETURNING id, title, description, type, target_value, duration_days, is_system, narra_tier, narra_quantity, created_at
+  `;
+  const r = rows[0];
+  return res.status(200).json({
+    id: r.id, title: r.title, description: r.description, type: r.type,
+    targetValue: r.target_value, durationDays: r.duration_days, isSystem: r.is_system,
+    narraTier: r.narra_tier, narraQuantity: r.narra_quantity, createdAt: r.created_at,
+  });
+}
+
+// ─── User challenges ───────────────────────────────────────────────────────
+
+async function handleUserChallenges(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql = neon(process.env.DATABASE_URL!);
+  const userRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (userRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = userRows[0].id;
+  if (req.method === 'GET') {
+    const status = typeof req.query.status === 'string' ? req.query.status.trim() : null;
+    const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+    const offset = parseInt(req.query.offset as string) || 0;
+    const [items, countRows] = await Promise.all([
+      sql`SELECT uc.id, uc.status, uc.progress, uc.started_at, uc.completed_at,
+                 c.id AS challenge_id, c.title AS challenge_title, c.type AS challenge_type,
+                 c.target_value AS challenge_target_value, c.narra_tier AS challenge_narra_tier,
+                 c.narra_quantity AS challenge_narra_quantity
+          FROM user_challenges uc JOIN challenges c ON c.id = uc.challenge_id
+          WHERE uc.user_id = ${userId} AND (${status}::text IS NULL OR uc.status::text = ${status})
+          ORDER BY uc.started_at DESC LIMIT ${limit} OFFSET ${offset}`,
+      sql`SELECT COUNT(*)::int AS total FROM user_challenges
+          WHERE user_id = ${userId} AND (${status}::text IS NULL OR status::text = ${status})`,
+    ]);
+    return res.status(200).json({
+      items: items.map((r) => ({
+        id: r.id, status: r.status, progress: r.progress, startedAt: r.started_at, completedAt: r.completed_at,
+        challenge: { id: r.challenge_id, title: r.challenge_title, type: r.challenge_type,
+          targetValue: r.challenge_target_value, narraTier: r.challenge_narra_tier, narraQuantity: r.challenge_narra_quantity },
+      })),
+      total: countRows[0].total, limit, offset,
+    });
+  }
+  const { challengeId } = req.body ?? {};
+  if (!challengeId) return res.status(400).json({ error: 'challengeId is required' });
+  const challengeExists = await sql`SELECT id FROM challenges WHERE id = ${challengeId}`;
+  if (challengeExists.length === 0) return res.status(404).json({ error: 'Challenge not found' });
+  try {
+    const inserted = await sql`
+      INSERT INTO user_challenges (user_id, challenge_id, status, progress) VALUES (${userId}, ${challengeId}, 'active', 0)
+      RETURNING id, user_id, challenge_id, status, progress, started_at, completed_at
+    `;
+    const r = inserted[0];
+    return res.status(201).json({
+      id: r.id, userId: r.user_id, challengeId: r.challenge_id, status: r.status,
+      progress: r.progress, startedAt: r.started_at, completedAt: r.completed_at,
+    });
+  } catch (err: any) {
+    if (err?.code === '23505') return res.status(409).json({ error: 'Already participating in this challenge' });
+    console.error('Error joining challenge:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+async function handleUserChallengesId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'PATCH') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const id = req.query.id as string;
+  const sql = neon(process.env.DATABASE_URL!);
+  const ownerRows = await sql`
+    SELECT uc.id, uc.status, uc.progress, c.target_value
+    FROM user_challenges uc JOIN users u ON u.id = uc.user_id JOIN challenges c ON c.id = uc.challenge_id
+    WHERE uc.id = ${id} AND u.clerk_id = ${clerkId}
+  `;
+  if (ownerRows.length === 0) {
+    const existsRows = await sql`SELECT id FROM user_challenges WHERE id = ${id}`;
+    return existsRows.length === 0 ? res.status(404).json({ error: 'Entry not found' }) : res.status(403).json({ error: 'Forbidden' });
+  }
+  const current = ownerRows[0];
+  if (current.status === 'completed' || current.status === 'abandoned')
+    return res.status(400).json({ error: `Cannot modify a ${current.status} challenge` });
+  const { progress, status } = req.body ?? {};
+  if (progress === undefined && status === undefined) return res.status(400).json({ error: 'No fields to update' });
+  if (status === 'abandoned') {
+    const rows = await sql`
+      UPDATE user_challenges SET status = 'abandoned' WHERE id = ${id}
+      RETURNING id, user_id, challenge_id, status, progress, started_at, completed_at
+    `;
+    const r = rows[0];
+    return res.status(200).json({
+      id: r.id, userId: r.user_id, challengeId: r.challenge_id, status: r.status,
+      progress: r.progress, startedAt: r.started_at, completedAt: r.completed_at,
+    });
+  }
+  if (progress !== undefined) {
+    if (!Number.isInteger(progress) || progress < 0) return res.status(400).json({ error: 'progress must be a non-negative integer' });
+    const isComplete = progress >= current.target_value;
+    const rows = await sql`
+      UPDATE user_challenges SET
+        progress     = ${progress},
+        status       = ${isComplete ? 'completed' : 'active'},
+        completed_at = ${isComplete ? sql.unsafe('now()') : null}
+      WHERE id = ${id}
+      RETURNING id, user_id, challenge_id, status, progress, started_at, completed_at
+    `;
+    const r = rows[0];
+    return res.status(200).json({
+      id: r.id, userId: r.user_id, challengeId: r.challenge_id, status: r.status,
+      progress: r.progress, startedAt: r.started_at, completedAt: r.completed_at,
+    });
+  }
+  return res.status(400).json({ error: 'No valid fields to update' });
+}
+
+// ─── Follows ───────────────────────────────────────────────────────────────
+
+async function handleFollows(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST' && req.method !== 'DELETE')
+    return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql      = neon(process.env.DATABASE_URL!);
+  const targetId = req.query.userId as string;
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const callerId = callerRows[0].id as string;
+  if (req.method === 'GET') {
+    const rows = await sql`SELECT 1 FROM user_follows WHERE follower_id = ${callerId} AND following_id = ${targetId}`;
+    return res.status(200).json({ following: rows.length > 0 });
+  }
+  if (req.method === 'POST') {
+    if (callerId === targetId) return res.status(400).json({ error: 'Cannot follow yourself' });
+    const targetRows = await sql`SELECT id FROM users WHERE id = ${targetId}`;
+    if (targetRows.length === 0) return res.status(404).json({ error: 'User not found' });
+    const existing = await sql`SELECT 1 FROM user_follows WHERE follower_id = ${callerId} AND following_id = ${targetId}`;
+    if (existing.length > 0) return res.status(409).json({ error: 'Already following this user' });
+    await sql`INSERT INTO user_follows (follower_id, following_id) VALUES (${callerId}, ${targetId})`;
+    return res.status(201).json({ following: true });
+  }
+  const existing = await sql`SELECT 1 FROM user_follows WHERE follower_id = ${callerId} AND following_id = ${targetId}`;
+  if (existing.length === 0) return res.status(404).json({ error: 'Not following this user' });
+  await sql`DELETE FROM user_follows WHERE follower_id = ${callerId} AND following_id = ${targetId}`;
+  return res.status(204).end();
+}
+
+// ─── Clubs ─────────────────────────────────────────────────────────────────
+
+async function handleClubs(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const sql = neon(process.env.DATABASE_URL!);
+  if (req.method === 'GET') {
+    const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+    const offset = parseInt(req.query.offset as string) || 0;
+    const [items, countRows] = await Promise.all([
+      sql`SELECT c.id, c.name, c.description, c.cover_url, c.is_public, c.created_at,
+                 COUNT(cm.user_id)::int AS member_count
+          FROM clubs c LEFT JOIN club_members cm ON cm.club_id = c.id GROUP BY c.id
+          ORDER BY c.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+      sql`SELECT COUNT(*)::int AS total FROM clubs`,
+    ]);
+    return res.status(200).json({
+      items: items.map((r) => ({
+        id: r.id, name: r.name, description: r.description, coverUrl: r.cover_url,
+        isPublic: r.is_public, memberCount: r.member_count, createdAt: r.created_at,
+      })),
+      total: countRows[0].total, limit, offset,
+    });
+  }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = callerRows[0].id as string;
+  const { name, description, coverUrl } = req.body ?? {};
+  if (!name) return res.status(400).json({ error: 'name is required' });
+  const inserted = await sql`
+    INSERT INTO clubs (name, description, cover_url, is_public, creator_id)
+    VALUES (${name}, ${description ?? null}, ${coverUrl ?? null}, true, ${userId})
+    RETURNING id, name, description, cover_url, is_public, creator_id, created_at
+  `;
+  const club = inserted[0];
+  await sql`INSERT INTO club_members (club_id, user_id, role) VALUES (${club.id}, ${userId}, 'admin')`;
+  return res.status(201).json({
+    id: club.id, name: club.name, description: club.description, coverUrl: club.cover_url,
+    isPublic: club.is_public, creatorId: club.creator_id, createdAt: club.created_at,
+  });
+}
+
+async function handleClubsId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'PATCH' && req.method !== 'DELETE')
+    return res.status(405).json({ error: 'Method not allowed' });
+  const sql = neon(process.env.DATABASE_URL!);
+  const id  = req.query.id as string;
+  const clubRows = await sql`SELECT * FROM clubs WHERE id = ${id}`;
+  if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
+  const club = clubRows[0];
+  if (req.method === 'GET') {
+    return res.status(200).json({
+      id: club.id, name: club.name, description: club.description, coverUrl: club.cover_url,
+      isPublic: club.is_public, creatorId: club.creator_id, createdAt: club.created_at, updatedAt: club.updated_at,
+    });
+  }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = callerRows[0].id as string;
+  const isCreator = userId === (club.creator_id as string);
+  if (!isCreator) {
+    const memberRows = await sql`SELECT role FROM club_members WHERE club_id = ${id} AND user_id = ${userId}`;
+    if (memberRows.length === 0 || memberRows[0].role !== 'admin')
+      return res.status(403).json({ error: 'Forbidden: club admin required' });
+  }
+  if (req.method === 'DELETE') {
+    await sql`DELETE FROM clubs WHERE id = ${id}`;
+    return res.status(204).end();
+  }
+  const { name, description, coverUrl } = req.body ?? {};
+  const rows = await sql`
+    UPDATE clubs SET
+      name        = ${name        !== undefined ? name        : sql.unsafe('name')},
+      description = ${description !== undefined ? description : sql.unsafe('description')},
+      cover_url   = ${coverUrl    !== undefined ? coverUrl    : sql.unsafe('cover_url')}
+    WHERE id = ${id}
+    RETURNING id, name, description, cover_url, is_public, creator_id, created_at, updated_at
+  `;
+  const r = rows[0];
+  return res.status(200).json({
+    id: r.id, name: r.name, description: r.description, coverUrl: r.cover_url,
+    isPublic: r.is_public, creatorId: r.creator_id, createdAt: r.created_at, updatedAt: r.updated_at,
+  });
+}
+
+async function handleClubsIdMembers(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const sql    = neon(process.env.DATABASE_URL!);
+  const clubId = req.query.id as string;
+  const clubRows = await sql`SELECT id FROM clubs WHERE id = ${clubId}`;
+  if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
+  if (req.method === 'GET') {
+    const members = await sql`
+      SELECT cm.user_id, cm.role, cm.joined_at, u.username, u.display_name, u.avatar_url
+      FROM club_members cm JOIN users u ON u.id = cm.user_id WHERE cm.club_id = ${clubId} ORDER BY cm.joined_at ASC
+    `;
+    return res.status(200).json(members.map((r) => ({
+      userId: r.user_id, role: r.role, joinedAt: r.joined_at,
+      username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url,
+    })));
+  }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = callerRows[0].id as string;
+  const existing = await sql`SELECT 1 FROM club_members WHERE club_id = ${clubId} AND user_id = ${userId}`;
+  if (existing.length > 0) return res.status(409).json({ error: 'Already a member of this club' });
+  const inserted = await sql`
+    INSERT INTO club_members (club_id, user_id, role) VALUES (${clubId}, ${userId}, 'member')
+    RETURNING user_id, role, joined_at
+  `;
+  const r = inserted[0];
+  return res.status(201).json({ userId: r.user_id, role: r.role, joinedAt: r.joined_at });
+}
+
+async function handleClubsIdMembersUserId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'DELETE' && req.method !== 'PATCH') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql      = neon(process.env.DATABASE_URL!);
+  const clubId   = req.query.id     as string;
+  const targetId = req.query.userId as string;
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const callerId = callerRows[0].id as string;
+  const memberRows = await sql`SELECT role FROM club_members WHERE club_id = ${clubId} AND user_id = ${targetId}`;
+  if (memberRows.length === 0) return res.status(404).json({ error: 'Member not found in this club' });
+  if (req.method === 'DELETE') {
+    const isSelf = callerId === targetId;
+    if (!isSelf) {
+      const clubRows = await sql`SELECT creator_id FROM clubs WHERE id = ${clubId}`;
+      if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
+      const isCreator = callerId === (clubRows[0].creator_id as string);
+      if (!isCreator) {
+        const callerMember = await sql`SELECT role FROM club_members WHERE club_id = ${clubId} AND user_id = ${callerId}`;
+        if (callerMember.length === 0 || callerMember[0].role !== 'admin')
+          return res.status(403).json({ error: 'Forbidden: club admin required' });
+      }
+    }
+    await sql`DELETE FROM club_members WHERE club_id = ${clubId} AND user_id = ${targetId}`;
+    return res.status(204).end();
+  }
+  const clubRows = await sql`SELECT creator_id FROM clubs WHERE id = ${clubId}`;
+  if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
+  const isCreator = callerId === (clubRows[0].creator_id as string);
+  if (!isCreator) {
+    const callerMember = await sql`SELECT role FROM club_members WHERE club_id = ${clubId} AND user_id = ${callerId}`;
+    if (callerMember.length === 0 || callerMember[0].role !== 'admin')
+      return res.status(403).json({ error: 'Forbidden: club admin required' });
+  }
+  const { role } = req.body ?? {};
+  if (role !== 'admin') return res.status(400).json({ error: "role must be 'admin'" });
+  const updated = await sql`
+    UPDATE club_members SET role = 'admin' WHERE club_id = ${clubId} AND user_id = ${targetId}
+    RETURNING user_id, role, joined_at
+  `;
+  const r = updated[0];
+  return res.status(200).json({ userId: r.user_id, role: r.role, joinedAt: r.joined_at });
+}
+
+async function handleClubsIdBooks(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const sql    = neon(process.env.DATABASE_URL!);
+  const clubId = req.query.id as string;
+  const clubRows = await sql`SELECT id FROM clubs WHERE id = ${clubId}`;
+  if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
+  if (req.method === 'GET') {
+    const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+    const offset = parseInt(req.query.offset as string) || 0;
+    const [items, countRows] = await Promise.all([
+      sql`SELECT cb.id, cb.book_id, cb.added_by, cb.start_date, cb.end_date, cb.is_current, cb.created_at,
+                 b.title AS book_title, b.author AS book_author, b.cover_url AS book_cover_url
+          FROM club_books cb JOIN books b ON b.id = cb.book_id WHERE cb.club_id = ${clubId}
+          ORDER BY cb.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+      sql`SELECT COUNT(*)::int AS total FROM club_books WHERE club_id = ${clubId}`,
+    ]);
+    return res.status(200).json({
+      items: items.map((r) => ({
+        id: r.id, isCurrent: r.is_current, startDate: r.start_date, endDate: r.end_date,
+        addedBy: r.added_by, createdAt: r.created_at,
+        book: { id: r.book_id, title: r.book_title, author: r.book_author, coverUrl: r.book_cover_url },
+      })),
+      total: countRows[0].total, limit, offset,
+    });
+  }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = callerRows[0].id as string;
+  const memberRows = await sql`SELECT 1 FROM club_members WHERE club_id = ${clubId} AND user_id = ${userId}`;
+  if (memberRows.length === 0) return res.status(403).json({ error: 'Forbidden: must be a member of this club' });
+  const { bookId, startDate, endDate, isCurrent } = req.body ?? {};
+  if (!bookId) return res.status(400).json({ error: 'bookId is required' });
+  const bookRows = await sql`SELECT id FROM books WHERE id = ${bookId}`;
+  if (bookRows.length === 0) return res.status(404).json({ error: 'Book not found' });
+  const inserted = await sql`
+    INSERT INTO club_books (club_id, book_id, added_by, start_date, end_date, is_current)
+    VALUES (${clubId}, ${bookId}, ${userId}, ${startDate ?? null}, ${endDate ?? null}, ${isCurrent ?? false})
+    RETURNING id, club_id, book_id, added_by, start_date, end_date, is_current, created_at
+  `;
+  const r = inserted[0];
+  return res.status(201).json({
+    id: r.id, clubId: r.club_id, bookId: r.book_id, addedBy: r.added_by,
+    startDate: r.start_date, endDate: r.end_date, isCurrent: r.is_current, createdAt: r.created_at,
+  });
+}
+
+async function handleClubsIdBooksBookId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'PATCH' && req.method !== 'DELETE') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql     = neon(process.env.DATABASE_URL!);
+  const clubId  = req.query.id     as string;
+  const entryId = req.query.bookId as string;
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const callerId = callerRows[0].id as string;
+  const clubRows = await sql`SELECT creator_id FROM clubs WHERE id = ${clubId}`;
+  if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
+  const isCreator = callerId === (clubRows[0].creator_id as string);
+  if (!isCreator) {
+    const memberRows = await sql`SELECT role FROM club_members WHERE club_id = ${clubId} AND user_id = ${callerId}`;
+    if (memberRows.length === 0 || memberRows[0].role !== 'admin')
+      return res.status(403).json({ error: 'Forbidden: club admin required' });
+  }
+  const entryRows = await sql`SELECT id FROM club_books WHERE id = ${entryId} AND club_id = ${clubId}`;
+  if (entryRows.length === 0) return res.status(404).json({ error: 'Club book entry not found' });
+  if (req.method === 'DELETE') {
+    await sql`DELETE FROM club_books WHERE id = ${entryId}`;
+    return res.status(204).end();
+  }
+  const { isCurrent, startDate, endDate } = req.body ?? {};
+  const rows = await sql`
+    UPDATE club_books SET
+      is_current = ${isCurrent !== undefined ? isCurrent : sql.unsafe('is_current')},
+      start_date = ${startDate !== undefined ? startDate : sql.unsafe('start_date')},
+      end_date   = ${endDate   !== undefined ? endDate   : sql.unsafe('end_date')}
+    WHERE id = ${entryId}
+    RETURNING id, club_id, book_id, added_by, start_date, end_date, is_current, created_at
+  `;
+  const r = rows[0];
+  return res.status(200).json({
+    id: r.id, clubId: r.club_id, bookId: r.book_id, addedBy: r.added_by,
+    startDate: r.start_date, endDate: r.end_date, isCurrent: r.is_current, createdAt: r.created_at,
+  });
+}
+
+// ─── Posts ─────────────────────────────────────────────────────────────────
+
+async function handlePosts(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const sql = neon(process.env.DATABASE_URL!);
+  if (req.method === 'GET') {
+    const scope  = typeof req.query.scope  === 'string' ? req.query.scope  : null;
+    const clubId = typeof req.query.clubId === 'string' ? req.query.clubId : null;
+    const bookId = typeof req.query.bookId === 'string' ? req.query.bookId : null;
+    const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+    const offset = parseInt(req.query.offset as string) || 0;
+    const [items, countRows] = await Promise.all([
+      sql`
+        SELECT p.id, p.title, p.content, p.club_id, p.book_id, p.created_at,
+               u.id AS user_id, u.username, u.display_name, u.avatar_url,
+               (SELECT COUNT(*)::int FROM post_likes pl WHERE pl.post_id = p.id) AS like_count,
+               (SELECT COUNT(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count
+        FROM posts p JOIN users u ON u.id = p.user_id
+        WHERE (${scope}::text IS NULL OR ${scope} != 'global' OR p.club_id IS NULL)
+          AND (${clubId}::text IS NULL OR p.club_id = ${clubId}::uuid)
+          AND (${bookId}::text IS NULL OR p.book_id = ${bookId}::uuid)
+        ORDER BY p.created_at DESC LIMIT ${limit} OFFSET ${offset}
+      `,
+      sql`
+        SELECT COUNT(*)::int AS total FROM posts p
+        WHERE (${scope}::text IS NULL OR ${scope} != 'global' OR p.club_id IS NULL)
+          AND (${clubId}::text IS NULL OR p.club_id = ${clubId}::uuid)
+          AND (${bookId}::text IS NULL OR p.book_id = ${bookId}::uuid)
+      `,
+    ]);
+    return res.status(200).json({
+      items: items.map((r) => ({
+        id: r.id, title: r.title, content: r.content, clubId: r.club_id, bookId: r.book_id,
+        likeCount: r.like_count, commentCount: r.comment_count, createdAt: r.created_at,
+        user: { id: r.user_id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url },
+      })),
+      total: countRows[0].total, limit, offset,
+    });
+  }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = callerRows[0].id as string;
+  const { title, content, clubId, bookId } = req.body ?? {};
+  if (!title)   return res.status(400).json({ error: 'title is required' });
+  if (!content) return res.status(400).json({ error: 'content is required' });
+  if (clubId) {
+    const clubRows = await sql`SELECT id FROM clubs WHERE id = ${clubId}`;
+    if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
+    const memberRows = await sql`SELECT 1 FROM club_members WHERE club_id = ${clubId} AND user_id = ${userId}`;
+    if (memberRows.length === 0) return res.status(403).json({ error: 'Forbidden: must be a member of this club' });
+  }
+  const inserted = await sql`
+    INSERT INTO posts (user_id, title, content, club_id, book_id)
+    VALUES (${userId}, ${title}, ${content}, ${clubId ?? null}, ${bookId ?? null})
+    RETURNING id, user_id, title, content, club_id, book_id, created_at
+  `;
+  const r = inserted[0];
+  return res.status(201).json({
+    id: r.id, userId: r.user_id, title: r.title, content: r.content,
+    clubId: r.club_id, bookId: r.book_id, createdAt: r.created_at,
+  });
+}
+
+async function handlePostsId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'PATCH' && req.method !== 'DELETE')
+    return res.status(405).json({ error: 'Method not allowed' });
+  const sql = neon(process.env.DATABASE_URL!);
+  const id  = req.query.id as string;
+  const postRows = await sql`
+    SELECT p.id, p.user_id, p.title, p.content, p.club_id, p.book_id, p.created_at, p.updated_at,
+           u.username, u.display_name, u.avatar_url,
+           (SELECT COUNT(*)::int FROM post_likes pl WHERE pl.post_id = p.id) AS like_count,
+           (SELECT COUNT(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count
+    FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ${id}
+  `;
+  if (postRows.length === 0) return res.status(404).json({ error: 'Post not found' });
+  const post = postRows[0];
+  if (req.method === 'GET') {
+    return res.status(200).json({
+      id: post.id, title: post.title, content: post.content, clubId: post.club_id, bookId: post.book_id,
+      likeCount: post.like_count, commentCount: post.comment_count,
+      createdAt: post.created_at, updatedAt: post.updated_at,
+      user: { id: post.user_id, username: post.username, displayName: post.display_name, avatarUrl: post.avatar_url },
+    });
+  }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const callerRows = await sql`SELECT id, role FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const caller    = callerRows[0];
+  const isAuthor  = caller.id === (post.user_id as string);
+  const isAdmin   = caller.role === 'admin';
+  if (!isAuthor && !isAdmin) return res.status(403).json({ error: 'Forbidden: author or admin required' });
+  if (req.method === 'DELETE') {
+    await sql`DELETE FROM posts WHERE id = ${id}`;
+    return res.status(204).end();
+  }
+  const { title, content } = req.body ?? {};
+  const rows = await sql`
+    UPDATE posts SET
+      title   = ${title   !== undefined ? title   : sql.unsafe('title')},
+      content = ${content !== undefined ? content : sql.unsafe('content')}
+    WHERE id = ${id}
+    RETURNING id, user_id, title, content, club_id, book_id, created_at, updated_at
+  `;
+  const r = rows[0];
+  return res.status(200).json({
+    id: r.id, userId: r.user_id, title: r.title, content: r.content,
+    clubId: r.club_id, bookId: r.book_id, createdAt: r.created_at, updatedAt: r.updated_at,
+  });
+}
+
+async function handlePostsIdLike(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql    = neon(process.env.DATABASE_URL!);
+  const postId = req.query.id as string;
+  const postRows = await sql`SELECT id FROM posts WHERE id = ${postId}`;
+  if (postRows.length === 0) return res.status(404).json({ error: 'Post not found' });
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = callerRows[0].id as string;
+  const existing = await sql`SELECT 1 FROM post_likes WHERE post_id = ${postId} AND user_id = ${userId}`;
+  let liked: boolean;
+  if (existing.length > 0) {
+    await sql`DELETE FROM post_likes WHERE post_id = ${postId} AND user_id = ${userId}`;
+    liked = false;
+  } else {
+    await sql`INSERT INTO post_likes (post_id, user_id) VALUES (${postId}, ${userId})`;
+    liked = true;
+  }
+  const countRows = await sql`SELECT COUNT(*)::int AS total FROM post_likes WHERE post_id = ${postId}`;
+  return res.status(200).json({ liked, likeCount: countRows[0].total });
+}
+
+async function handlePostsIdComments(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const sql    = neon(process.env.DATABASE_URL!);
+  const postId = req.query.id as string;
+  const postRows = await sql`SELECT id FROM posts WHERE id = ${postId}`;
+  if (postRows.length === 0) return res.status(404).json({ error: 'Post not found' });
+  if (req.method === 'GET') {
+    const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
+    const offset = parseInt(req.query.offset as string) || 0;
+    const [items, countRows] = await Promise.all([
+      sql`SELECT c.id, c.content, c.created_at, u.id AS user_id, u.username, u.display_name, u.avatar_url
+          FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = ${postId}
+          ORDER BY c.created_at ASC LIMIT ${limit} OFFSET ${offset}`,
+      sql`SELECT COUNT(*)::int AS total FROM comments WHERE post_id = ${postId}`,
+    ]);
+    return res.status(200).json({
+      items: items.map((r) => ({
+        id: r.id, content: r.content, createdAt: r.created_at,
+        user: { id: r.user_id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url },
+      })),
+      total: countRows[0].total, limit, offset,
+    });
+  }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = callerRows[0].id as string;
+  const { content } = req.body ?? {};
+  if (!content) return res.status(400).json({ error: 'content is required' });
+  const inserted = await sql`
+    INSERT INTO comments (post_id, user_id, content) VALUES (${postId}, ${userId}, ${content})
+    RETURNING id, post_id, user_id, content, created_at
+  `;
+  const r = inserted[0];
+  return res.status(201).json({
+    id: r.id, postId: r.post_id, userId: r.user_id, content: r.content, createdAt: r.created_at,
+  });
+}
+
+// ─── Comments ──────────────────────────────────────────────────────────────
+
+async function handleCommentsId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'PATCH' && req.method !== 'DELETE') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql = neon(process.env.DATABASE_URL!);
+  const id  = req.query.id as string;
+  const commentRows = await sql`
+    SELECT c.id, c.user_id, c.content, c.post_id, c.created_at, c.updated_at, p.user_id AS post_author_id
+    FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.id = ${id}
+  `;
+  if (commentRows.length === 0) return res.status(404).json({ error: 'Comment not found' });
+  const comment = commentRows[0];
+  const callerRows = await sql`SELECT id, role FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const caller          = callerRows[0];
+  const isCommentAuthor = caller.id === (comment.user_id      as string);
+  const isPostAuthor    = caller.id === (comment.post_author_id as string);
+  const isAdmin         = caller.role === 'admin';
+  if (req.method === 'PATCH') {
+    if (!isCommentAuthor) return res.status(403).json({ error: 'Forbidden: only the comment author can edit' });
+    const { content } = req.body ?? {};
+    if (!content) return res.status(400).json({ error: 'content is required' });
+    const rows = await sql`
+      UPDATE comments SET content = ${content} WHERE id = ${id}
+      RETURNING id, post_id, user_id, content, created_at, updated_at
+    `;
+    const r = rows[0];
+    return res.status(200).json({
+      id: r.id, postId: r.post_id, userId: r.user_id, content: r.content,
+      createdAt: r.created_at, updatedAt: r.updated_at,
+    });
+  }
+  if (!isCommentAuthor && !isPostAuthor && !isAdmin)
+    return res.status(403).json({ error: 'Forbidden: insufficient permissions' });
+  await sql`DELETE FROM comments WHERE id = ${id}`;
+  return res.status(204).end();
+}

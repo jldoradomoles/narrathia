@@ -42,3 +42,6 @@ yarn-error.*
 
 # LibreOffice temp files
 .~lock.*#
+
+.vercel
+.env*
