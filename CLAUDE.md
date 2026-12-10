@@ -33,7 +33,7 @@ No hay ESLint configurado, así que `npx expo lint` (que menciona `AGENTS.md`) n
 
 - Importa `Tabs` desde `expo-router/js-tabs`; el de `expo-router` está obsoleto. La barra personalizada recibe `emitter` y `navigateToTab`, no `navigation`.
 - Los tipos de las rutas (`.expo/types/router.d.ts`) se regeneran al arrancar `npx expo start`. Si `tsc` rechaza una ruta nueva, arranca el servidor un momento y vuelve a comprobar.
-- Las sombras se escriben con `boxShadow`; usa el ayudante `shadow()` de `@/theme`.
+- Las sombras se escriben con `boxShadow`; usa los tokens `Shadows` de `@/theme` (`Shadows.card` para cards, junto a `borderWidth: 1` y `Colors.cardBorder`; `Shadows.raised` para botones granates). Los radios salen de `Radius` (`sm`, `md`, `lg`, `pill`).
 - Las fuentes se cargan en `app/_layout.tsx`, y sus nombres están en `Fonts` (`@/theme`). Para cambiar de peso hay que cambiar de familia (`Fonts.sansSemiBold`), no usar `fontWeight`.
 - Antes de usar cualquier API de Expo, consulta la documentación de la versión 58. Las APIs cambian entre versiones.
 
@@ -43,6 +43,7 @@ No hay ESLint configurado, así que `npx expo lint` (que menciona `AGENTS.md`) n
 - Usa siempre los tokens de `src/theme/` (`Colors`, `Fonts`, `Spacing`) y evita los colores sueltos.
 - Reutiliza las piezas de `src/components/ui.tsx` (`ScreenHeader`, `Card`, `Chip`, `Stars`, `Cover`, `CircleButton`, `ComingSoon`…), `Screen` y `Icon`.
 - Los textos deben tener al menos 10 px.
+- Las comillas decorativas de citas y frases se dibujan siempre con `QuoteMark` de `ui.tsx` (`<QuoteMark />` para abrir, `<QuoteMark close />` para cerrar), nunca con caracteres de texto ni con otros SVG.
 
 ## Datos
 

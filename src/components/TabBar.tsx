@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { Colors, Fonts } from '@/theme';
+import { Colors, Fonts, Radius, Shadows } from '@/theme';
 import { Icon, type IconName } from './Icon';
 
 export const TABS: { name: string; label: string; icon: IconName }[] = [
@@ -15,67 +15,69 @@ export const TABS: { name: string; label: string; icon: IconName }[] = [
 export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
-    <View accessibilityRole="tablist" style={[styles.bar, { paddingBottom: insets.bottom, height: 76 + insets.bottom }]}>
-      {state.routes.map((route, index) => {
-        const tab = TABS.find((t) => t.name === route.name);
-        if (!tab) return null;
-        const active = state.index === index;
-        const onPress = () => {
-          const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (!active && !event.defaultPrevented) navigateToTab(route.key);
-        };
-        return (
-          <Pressable
-            key={route.key}
-            accessibilityRole="tab"
-            accessibilityLabel={tab.label}
-            accessibilityState={{ selected: active }}
-            onPress={onPress}
-            style={[styles.item, active && styles.itemActive]}
-          >
-            {active ? (
-              <View style={styles.pill}>
-                <Icon name={tab.icon} size={17} color={Colors.white} strokeWidth={1.7} filled={tab.icon === 'home'} />
-                <Text numberOfLines={1} style={styles.pillText}>
+    <View style={[styles.wrap, { paddingBottom: insets.bottom + 6 }]}>
+      <View accessibilityRole="tablist" style={styles.bar}>
+        {state.routes.map((route, index) => {
+          const tab = TABS.find((t) => t.name === route.name);
+          if (!tab) return null;
+          const active = state.index === index;
+          const onPress = () => {
+            const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+            if (!active && !event.defaultPrevented) navigateToTab(route.key);
+          };
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityLabel={tab.label}
+              accessibilityState={{ selected: active }}
+              onPress={onPress}
+              style={styles.item}
+            >
+              <View style={[styles.content, active && styles.contentActive]}>
+                <Icon
+                  name={tab.icon}
+                  size={22}
+                  color={active ? Colors.white : Colors.text}
+                  strokeWidth={active ? 2 : 1.7}
+                />
+                <Text numberOfLines={2} style={[styles.label, active && styles.labelActive]}>
                   {tab.label}
                 </Text>
               </View>
-            ) : (
-              <>
-                <Icon name={tab.icon} size={19} color={Colors.textMuted} strokeWidth={1.7} />
-                <Text numberOfLines={2} style={styles.label}>
-                  {tab.label}
-                </Text>
-              </>
-            )}
-          </Pressable>
-        );
-      })}
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
+// Floating white bar, shaped after references/views/new-home.png, with dark outline icons. The active tab sits
+// on a wine pill, with its icon and label in white.
 const styles = StyleSheet.create({
+  wrap: { paddingHorizontal: 8, paddingTop: 6, backgroundColor: Colors.background },
   bar: {
+    height: 68,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
     backgroundColor: Colors.white,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(139,24,56,0.07)',
+    borderRadius: 30,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    boxShadow: Shadows.card,
   },
-  item: { flex: 1, height: 76, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  itemActive: { flex: 2 },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
+  item: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center' },
+  content: { alignItems: 'center', justifyContent: 'center', gap: 3, maxWidth: '100%' },
+  contentActive: {
+    alignSelf: 'stretch',
+    height: 56,
+    marginHorizontal: 2,
+    borderRadius: Radius.pill,
     backgroundColor: Colors.primary,
-    borderRadius: 12,
-    paddingHorizontal: 9,
-    paddingVertical: 8,
-    maxWidth: '100%',
+    boxShadow: Shadows.raised,
   },
-  pillText: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.white, flexShrink: 1 },
-  label: { fontFamily: Fonts.sans, fontSize: 10, lineHeight: 12, color: Colors.textMuted, textAlign: 'center' },
+  label: { fontFamily: Fonts.sansMedium, fontSize: 10.5, lineHeight: 13, color: Colors.textBody, textAlign: 'center' },
+  labelActive: { fontFamily: Fonts.sansSemiBold, color: Colors.white },
 });

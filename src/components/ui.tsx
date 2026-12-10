@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Colors, Fonts, shadow } from '@/theme';
+import Svg, { Path } from 'react-native-svg';
+import { Colors, Fonts, Radius, Shadows } from '@/theme';
 import { Icon, type IconName } from './Icon';
 
 export function CircleButton({
@@ -33,7 +34,7 @@ export function CircleButton({
           height: size,
           borderRadius: size / 2,
           backgroundColor: background,
-          boxShadow: shadow(variant === 'primary' ? 0.3 : 0.12, variant === 'primary' ? 3 : 2, variant === 'primary' ? 12 : 8),
+          boxShadow: variant === 'primary' ? Shadows.raised : Shadows.card,
           opacity: pressed ? 0.8 : 1,
         },
       ]}
@@ -139,6 +140,22 @@ export function Tag({ label, small }: { label: string; small?: boolean }) {
   );
 }
 
+export function QuoteMark({ close, size = 17 }: { close?: boolean; size?: number }) {
+  return (
+    <Svg
+      width={size}
+      height={(size * 18) / 22}
+      viewBox="0 0 22 18"
+      style={close ? { transform: [{ rotate: '180deg' }] } : undefined}
+    >
+      <Path
+        d="M9.5 1.2C5 2.5 1 6.5 0.6 13A4.6 4.6 0 1 0 5.2 8.4C5.4 5.6 7.2 3 9.9 2.1ZM21.5 1.2C17 2.5 13 6.5 12.6 13A4.6 4.6 0 1 0 17.2 8.4C17.4 5.6 19.2 3 21.9 2.1Z"
+        fill={Colors.gold}
+      />
+    </Svg>
+  );
+}
+
 export function Stars({ value, size = 13, gap = 3 }: { value: number; size?: number; gap?: number }) {
   return (
     <View
@@ -216,15 +233,17 @@ const styles = StyleSheet.create({
   headerSpacer: { width: 36 },
   card: {
     backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
     padding: 16,
-    boxShadow: shadow(0.07),
+    boxShadow: Shadows.card,
   },
-  chip: { borderRadius: 20, borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 6 },
+  chip: { borderRadius: Radius.pill, borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 6 },
   chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary, paddingHorizontal: 16 },
   chipText: { fontFamily: Fonts.sansMedium, fontSize: 12 },
-  tag: { backgroundColor: Colors.chip, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
-  tagSmall: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
+  tag: { backgroundColor: Colors.chip, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  tagSmall: { borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
   tagText: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.primary },
   tagTextSmall: { fontSize: 10 },
   sectionRow: {
@@ -244,7 +263,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: shadow(0.12, 2, 14),
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    boxShadow: Shadows.card,
     marginBottom: 6,
   },
   soonTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 22, color: Colors.primary, textAlign: 'center' },
@@ -253,7 +274,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.primary,
     backgroundColor: Colors.chip,
-    borderRadius: 12,
+    borderRadius: Radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 4,
     overflow: 'hidden',

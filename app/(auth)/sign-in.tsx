@@ -65,6 +65,16 @@ export default function SignInScreen() {
     setLoading(true);
     setErrorMsg('');
     try {
+      if (Platform.OS === 'web') {
+        const callbackUrl = Linking.createURL('/sso-callback');
+        const { error } = await signIn.sso({
+          strategy: 'oauth_google',
+          redirectUrl: callbackUrl,
+          redirectCallbackUrl: callbackUrl,
+        });
+        if (error) setErrorMsg(error.longMessage ?? error.message);
+        return;
+      }
       const { createdSessionId, setActive, signUp } = await startSSOFlow({
         strategy: 'oauth_google',
         redirectUrl: Linking.createURL('/'),

@@ -1,7 +1,10 @@
 import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Rect } from 'react-native-svg';
 
-const GOLD = '#C89010';
-const GOLD_LIGHT = '#D4A824';
+const GOLD = '#C6A66B';
+const GOLD_LIGHT = '#D4B87A';
+const PRIMARY = '#7B3548';
+const PRIMARY_LIGHT = '#9B4560';
+const SAGE = '#A3A58A';
 
 function LaurelLeaves() {
   return (
@@ -79,9 +82,9 @@ export function LaurelSprig({ flipped }: { flipped?: boolean }) {
 export function LevelBars() {
   return (
     <Svg width={26} height={24} viewBox="0 0 32 28">
-      <Rect x="1" y="12" width="7" height="15" rx="1" fill="#891838" opacity={0.6} />
-      <Rect x="9" y="7" width="7" height="20" rx="1" fill="#891838" />
-      <Rect x="17" y="10" width="7" height="17" rx="1" fill="#C04070" opacity={0.75} />
+      <Rect x="1" y="12" width="7" height="15" rx="1" fill={PRIMARY} opacity={0.6} />
+      <Rect x="9" y="7" width="7" height="20" rx="1" fill={PRIMARY} />
+      <Rect x="17" y="10" width="7" height="17" rx="1" fill={PRIMARY_LIGHT} opacity={0.75} />
     </Svg>
   );
 }
@@ -90,17 +93,6 @@ export function LevelStar({ on }: { on: boolean }) {
   return (
     <Svg width={11} height={11} viewBox="0 0 14 14">
       <Path d="M7 1l1.4 4.2H13l-3.5 2.6 1.3 4.2L7 9.4l-3.8 2.6 1.3-4.2L1 5.2h4.6z" fill={on ? GOLD : '#E0D8C8'} />
-    </Svg>
-  );
-}
-
-export function QuoteMark() {
-  return (
-    <Svg width={12} height={11} viewBox="0 0 16 14" style={{ opacity: 0.5 }}>
-      <Path
-        d="M5 0Q2 0 1 2 0 4 0 7Q0 11 5 11L4 14Q9 12 9 7 9 4 8 2 7 0 5 0ZM13 0Q10 0 9 2 8 4 8 7Q8 11 13 11L12 14Q17 12 17 7 17 4 16 2 15 0 13 0Z"
-        fill="#891838"
-      />
     </Svg>
   );
 }
@@ -126,8 +118,8 @@ export function FeatherHeart() {
 export function OpenBookStat() {
   return (
     <Svg width={28} height={24} viewBox="0 0 32 28">
-      <Path d="M16 4 Q8 2 2 6 L2 26 Q8 22 16 24 Q24 22 30 26 L30 6 Q24 2 16 4Z" fill="#FAE8F0" stroke="#891838" strokeWidth={1.5} />
-      <Line x1="16" y1="4" x2="16" y2="24" stroke="#891838" strokeWidth={1} opacity={0.6} />
+      <Path d="M16 4 Q8 2 2 6 L2 26 Q8 22 16 24 Q24 22 30 26 L30 6 Q24 2 16 4Z" fill="#EEF0E8" stroke={SAGE} strokeWidth={1.5} />
+      <Line x1="16" y1="4" x2="16" y2="24" stroke={SAGE} strokeWidth={1} opacity={0.6} />
     </Svg>
   );
 }
@@ -135,7 +127,7 @@ export function OpenBookStat() {
 export function BookmarkStat() {
   return (
     <Svg width={20} height={28} viewBox="0 0 22 32">
-      <Path d="M3 2h16a2 2 0 012 2v24l-10-5-10 5V4a2 2 0 012-2z" fill="#FAE8F0" stroke="#891838" strokeWidth={1.5} />
+      <Path d="M3 2h16a2 2 0 012 2v24l-10-5-10 5V4a2 2 0 012-2z" fill="#EEF0E8" stroke={SAGE} strokeWidth={1.5} />
     </Svg>
   );
 }

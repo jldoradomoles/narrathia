@@ -4,7 +4,7 @@ import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { Card, CircleButton, Cover, ScreenHeader, SectionTitle, Stars } from '@/components/ui';
 import { bookById, DIARY } from '@/data/sample';
-import { Colors, Fonts, shadow } from '@/theme';
+import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 export default function DiarioScreen() {
   return (
@@ -87,7 +87,7 @@ function SmallRound({ icon, label }: { icon: 'chevronLeft' | 'chevronRight'; lab
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: 16 },
   flex: { flex: 1 },
-  month: { borderRadius: 18, marginTop: 4, boxShadow: shadow(0.08, 2, 12) },
+  month: { marginTop: 4 },
   monthHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   monthTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 16, color: Colors.text },
   monthNav: { flexDirection: 'row', gap: 6 },
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stats: { flexDirection: 'row', gap: 10 },
-  stat: { flex: 1, backgroundColor: Colors.chip, borderRadius: 12, padding: 12, alignItems: 'center' },
+  stat: { flex: 1, backgroundColor: Colors.chip, borderRadius: Radius.md, padding: 12, alignItems: 'center' },
   statValue: { fontFamily: Fonts.serifBold, fontSize: 24, color: Colors.primary },
   statLabel: {
     fontFamily: Fonts.sans,
@@ -117,9 +117,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 12,
     backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
     padding: 16,
-    boxShadow: shadow(0.07),
+    boxShadow: Shadows.card,
   },
   entryBody: { flex: 1, minWidth: 0 },
   entryHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },

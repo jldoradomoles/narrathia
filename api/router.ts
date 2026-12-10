@@ -11,8 +11,11 @@ const CHALLENGE_TYPES = [
 const NARRA_TIERS = ['bronce', 'plata', 'oro'] as const;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // vercel.json rewrites /api/<path> to this function with ?path=<path>, e.g. "users/me".
   const pathArr = req.query.path;
-  const segments: string[] = Array.isArray(pathArr) ? pathArr : pathArr ? [pathArr] : [];
+  const segments: string[] = (Array.isArray(pathArr) ? pathArr : pathArr ? [pathArr] : [])
+    .flatMap((p) => p.split('/'))
+    .filter(Boolean);
   const len = segments.length;
   const [s0, s1, s2, s3] = segments;
 
@@ -126,7 +129,10 @@ async function handleUsersMe(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'GET') {
     const rows = await sql`
       SELECT u.id, u.clerk_id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.created_at,
-             rl.id AS level_id, rl.slug AS level_slug, rl.name AS level_name
+             rl.id AS level_id, rl.slug AS level_slug, rl.name AS level_name, rl.min_books AS level_min_books,
+             (SELECT MIN(nl.min_books) FROM reader_levels nl WHERE nl.min_books > rl.min_books) AS level_next_min_books,
+             (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'finished') AS books_read,
+             (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'want')     AS to_read
       FROM users u
       LEFT JOIN reader_levels rl ON rl.id = u.level_id
       WHERE u.clerk_id = ${clerkId}
@@ -136,7 +142,11 @@ async function handleUsersMe(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({
       id: r.id, clerkId: r.clerk_id, username: r.username, displayName: r.display_name,
       bio: r.bio, avatarUrl: r.avatar_url, role: r.role,
-      level: r.level_id ? { id: r.level_id, slug: r.level_slug, name: r.level_name } : null,
+      level: r.level_id
+        ? { id: r.level_id, slug: r.level_slug, name: r.level_name,
+            minBooks: r.level_min_books, nextMinBooks: r.level_next_min_books ?? null }
+        : null,
+      stats: { booksRead: r.books_read, toRead: r.to_read },
       createdAt: r.created_at,
     });
   }
