@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 import { requireAuth, type AuthError } from './_auth';
+import { applyCors } from './_cors';
 import { validateEmotions } from './_emotions';
 
 const CHALLENGE_TYPES = [
@@ -11,6 +12,8 @@ const CHALLENGE_TYPES = [
 const NARRA_TIERS = ['bronce', 'plata', 'oro'] as const;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (applyCors(req, res)) return;
+
   // vercel.json rewrites /api/<path> to this function with ?path=<path>, e.g. "users/me".
   const pathArr = req.query.path;
   const segments: string[] = (Array.isArray(pathArr) ? pathArr : pathArr ? [pathArr] : [])
