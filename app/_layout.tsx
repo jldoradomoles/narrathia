@@ -48,6 +48,11 @@ export default function RootLayout() {
     <ClerkProvider
       publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
       tokenCache={tokenCache}
+      // On web, Clerk falls back to its hosted Account Portal for these URLs
+      // (e.g. signOut() would navigate to accounts.dev/sign-in). Keep them in the app.
+      signInUrl="/sign-in"
+      signUpUrl="/sign-up"
+      afterSignOutUrl="/sign-in"
     >
       <ClerkLoaded>
         <StatusBar style="dark" />

@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useSignUp, useSSO } from '@clerk/expo';
+import { SignedOutOnly } from '@/components/SignedOutOnly';
 import { Colors, Fonts, Spacing } from '@/theme';
 
 function FormWrapper({ children, onSubmit, style }: {
@@ -34,7 +35,15 @@ function FormWrapper({ children, onSubmit, style }: {
   return <View style={style}>{children}</View>;
 }
 
-export default function SignUpScreen() {
+export default function SignUpScreenRoute() {
+  return (
+    <SignedOutOnly>
+      <SignUpScreen />
+    </SignedOutOnly>
+  );
+}
+
+function SignUpScreen() {
   const { signUp, errors } = useSignUp();
   const { startSSOFlow } = useSSO();
 

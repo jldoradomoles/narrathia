@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -19,6 +18,7 @@ import { useGenres } from '@/api/genres';
 import { useMe, useUpdateMe, type Me, type UpdateMe } from '@/api/me';
 import { Screen } from '@/components/Screen';
 import { Card, Chip, ScreenHeader } from '@/components/ui';
+import { confirmAction } from '@/lib/confirm';
 import { DEFAULT_AVATAR_KEY, PRESET_AVATARS, isRemoteAvatar, presetAvatarUrl, presetKeyOf } from '@/lib/avatars';
 import { USERNAME_FORMAT_ERROR, isValidUsername } from '@/lib/username';
 import { Colors, Fonts, Radius, Shadows, Spacing } from '@/theme';
@@ -103,18 +103,16 @@ function EditForm({ me }: { me: Me }) {
       current.includes(slug) ? current.filter((s) => s !== slug) : [...current, slug].sort(),
     );
 
-  const disablePrevention = usePreventRemove(hasChanges && !leaving, ({ repeat }) => {
-    Alert.alert('¿Descartar los cambios?', undefined, [
-      { text: 'Seguir editando', style: 'cancel' },
-      {
-        text: 'Descartar',
-        style: 'destructive',
-        onPress: () => {
-          setLeaving(true);
-          repeat();
-        },
-      },
-    ]);
+  const disablePrevention = usePreventRemove(hasChanges && !leaving, async ({ repeat }) => {
+    const discard = await confirmAction({
+      title: '¿Descartar los cambios?',
+      confirmText: 'Descartar',
+      cancelText: 'Seguir editando',
+    });
+    if (discard) {
+      setLeaving(true);
+      repeat();
+    }
   });
 
   /** Leaves the editor on purpose, without the unsaved-changes question. */
@@ -124,18 +122,15 @@ function EditForm({ me }: { me: Me }) {
     go();
   };
 
-  const confirmSignOut = () => {
-    Alert.alert('¿Cerrar sesión?', undefined, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Cerrar sesión',
-        style: 'destructive',
-        onPress: async () => {
-          await signOut();
-          leave(() => router.replace('/(auth)/sign-in'));
-        },
-      },
-    ]);
+  const confirmSignOut = async () => {
+    const confirmed = await confirmAction({
+      title: '¿Cerrar sesión?',
+      confirmText: 'Cerrar sesión',
+      cancelText: 'Cancelar',
+    });
+    if (!confirmed) return;
+    await signOut();
+    leave(() => router.replace('/(auth)/sign-in'));
   };
 
   const handleSave = async () => {
@@ -275,7 +270,7 @@ function EditForm({ me }: { me: Me }) {
 
         <Pressable
           accessibilityRole="button"
-          onPress={confirmSignOut}
+          onPress={() => void confirmSignOut()}
           style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
         >
           <Text style={styles.signOutText}>Cerrar sesión</Text>

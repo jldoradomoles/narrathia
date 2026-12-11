@@ -1,4 +1,4 @@
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, Platform, type AlertButton } from 'react-native';
 import { useAuth } from '@clerk/expo';
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -221,7 +221,7 @@ describe('Editar perfil', () => {
       await fireEvent.changeText(screen.getByDisplayValue('Marta Ruiz'), 'Marta R.');
       await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
 
-      expect(alertSpy).toHaveBeenCalledWith('¿Descartar los cambios?', undefined, expect.any(Array));
+      expect(alertSpy).toHaveBeenCalledWith('¿Descartar los cambios?', undefined, expect.any(Array), expect.anything());
       await pressAlertButton('Seguir editando');
       expect(screen).toHavePathname('/perfil/editar');
       expect(screen.getByDisplayValue('Marta R.')).toBeTruthy();
@@ -255,7 +255,7 @@ describe('Editar perfil', () => {
         await openEditor();
         await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
 
-        expect(alertSpy).toHaveBeenCalledWith('¿Cerrar sesión?', undefined, expect.any(Array));
+        expect(alertSpy).toHaveBeenCalledWith('¿Cerrar sesión?', undefined, expect.any(Array), expect.anything());
         await pressAlertButton('Cancelar');
         expect(signOut()).not.toHaveBeenCalled();
         expect(screen).toHavePathname('/perfil/editar');
@@ -271,6 +271,24 @@ describe('Editar perfil', () => {
         expect(signOut()).toHaveBeenCalledTimes(1);
         await waitFor(() => expect(screen).toHavePathname('/sign-in'));
         expect(alertSpy).toHaveBeenCalledTimes(1); // no "¿Descartar los cambios?" on the way out
+      });
+
+      it('works on the web too, where Alert does nothing, through the browser confirm', async () => {
+        const realOS = Platform.OS;
+        Platform.OS = 'web';
+        const confirm = jest.fn(() => true);
+        (globalThis as { confirm?: (msg: string) => boolean }).confirm = confirm;
+        try {
+          mockApi();
+          await openEditor();
+          await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+
+          expect(confirm).toHaveBeenCalledWith('¿Cerrar sesión?');
+          await waitFor(() => expect(signOut()).toHaveBeenCalledTimes(1));
+          await waitFor(() => expect(screen).toHavePathname('/sign-in'));
+        } finally {
+          Platform.OS = realOS;
+        }
       });
     });
   });
