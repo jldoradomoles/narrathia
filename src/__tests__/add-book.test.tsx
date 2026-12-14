@@ -41,13 +41,17 @@ afterEach(() => {
   global.fetch = originalFetch;
 });
 
-function mockApi({ lookup = { isbn: ISBN, book: null, found: FOUND } as unknown, createStatus = 201 } = {}) {
+function mockApi({
+  lookup = { isbn: ISBN, book: null, found: FOUND } as unknown,
+  createStatus = 201,
+  lookupStatus = 200,
+} = {}) {
   const calls: Call[] = [];
   global.fetch = jest.fn((url: string, init?: { method?: string; body?: string }) => {
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(init.body) : undefined;
     calls.push({ method, url, body });
-    if (url.includes('/api/books/isbn/')) return json(200, lookup);
+    if (url.includes('/api/books/isbn/')) return lookupStatus === 200 ? json(200, lookup) : json(lookupStatus, { error: 'x' });
     if (method === 'POST' && url.endsWith('/api/books')) {
       return createStatus === 201 ? json(201, { id: NEW_ID }) : json(createStatus, { error: 'x' });
     }
@@ -235,5 +239,24 @@ describe('Dar de alta un libro', () => {
     await fireEvent.changeText(screen.getByLabelText('Autor o autora'), 'Julio Cortázar');
     await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
     expect(await screen.findByText('No se pudo dar de alta el libro. Inténtalo de nuevo.')).toBeTruthy();
+  });
+
+  it('says when the person has added too many books today', async () => {
+    mockApi({ createStatus: 429 });
+    await openManual();
+    await fireEvent.changeText(screen.getByLabelText('Título'), 'Rayuela');
+    await fireEvent.changeText(screen.getByLabelText('Autor o autora'), 'Julio Cortázar');
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    expect(await screen.findByText('Has dado de alta muchos libros hoy. Podrás añadir más mañana.')).toBeTruthy();
+  });
+
+  it('says when the person has searched too many ISBN in a short time', async () => {
+    mockApi({ lookupStatus: 429 });
+    await openManual();
+    await fireEvent.changeText(screen.getByLabelText('ISBN'), ISBN);
+    await fireEvent.press(screen.getByRole('button', { name: 'Buscar ISBN' }));
+    expect(
+      await screen.findByText('Has buscado muchos libros en poco tiempo. Espera un rato o rellena los datos a mano.'),
+    ).toBeTruthy();
   });
 });

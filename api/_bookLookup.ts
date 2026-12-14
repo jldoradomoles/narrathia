@@ -14,12 +14,13 @@ export type FoundBook = {
 
 const TIMEOUT_MS = 5000;
 
+/** The JSON answer, or undefined when the catalogue could not be asked (network, timeout, error status). */
 async function getJson(url: string): Promise<any> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    return res.ok ? await res.json() : null;
+    return res.ok ? await res.json() : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -40,8 +41,16 @@ export function dateOf(v: unknown): string | null {
   return year ? `${year[1]}-01-01` : null;
 }
 
-async function fromGoogleBooks(isbn: string): Promise<FoundBook | null> {
-  const data = await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`);
+/** null: the catalogue does not know the ISBN; undefined: it could not be asked. */
+type Answer = FoundBook | null | undefined;
+
+async function fromGoogleBooks(isbn: string): Promise<Answer> {
+  // Without a key Google shares a small daily quota among every caller from the same IPs.
+  const key = process.env.GOOGLE_BOOKS_API_KEY;
+  const data = await getJson(
+    `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}${key ? `&key=${encodeURIComponent(key)}` : ''}`,
+  );
+  if (data === undefined) return undefined;
   const info = data?.items?.[0]?.volumeInfo;
   const title = text(info?.title);
   const authors = Array.isArray(info?.authors) ? info.authors.filter((a: unknown) => text(a)) : [];
@@ -58,8 +67,9 @@ async function fromGoogleBooks(isbn: string): Promise<FoundBook | null> {
   };
 }
 
-async function fromOpenLibrary(isbn: string): Promise<FoundBook | null> {
+async function fromOpenLibrary(isbn: string): Promise<Answer> {
   const data = await getJson(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
+  if (data === undefined) return undefined;
   const info = data?.[`ISBN:${isbn}`];
   const title = text(info?.title);
   const authors = Array.isArray(info?.authors) ? info.authors.map((a: any) => text(a?.name)).filter(Boolean) : [];
@@ -76,6 +86,15 @@ async function fromOpenLibrary(isbn: string): Promise<FoundBook | null> {
   };
 }
 
-export async function lookupIsbn(isbn: string): Promise<FoundBook | null> {
-  return (await fromGoogleBooks(isbn)) ?? (await fromOpenLibrary(isbn));
+/**
+ * What Google Books (or else Open Library) knows about an ISBN.
+ * `certain` is false when a catalogue could not be asked, so a null `found` may be wrong
+ * and should not be remembered.
+ */
+export async function lookupIsbn(isbn: string): Promise<{ found: FoundBook | null; certain: boolean }> {
+  const google = await fromGoogleBooks(isbn);
+  if (google) return { found: google, certain: true };
+  const openLibrary = await fromOpenLibrary(isbn);
+  if (openLibrary) return { found: openLibrary, certain: true };
+  return { found: null, certain: google === null && openLibrary === null };
 }

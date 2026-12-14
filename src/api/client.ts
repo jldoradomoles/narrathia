@@ -79,21 +79,31 @@ export async function apiPost<T>(path: string, body: unknown, token: string | nu
   return (await (await apiSend('POST', path, token, body)).json()) as T;
 }
 
+/** PUTs a JSON body to an API path and returns the JSON answer. Throws ApiError on failure. */
+export async function apiPut<T>(path: string, body: unknown, token: string | null): Promise<T> {
+  return (await (await apiSend('PUT', path, token, body)).json()) as T;
+}
+
 /** DELETEs an API resource. Throws ApiError on failure. */
 export async function apiDelete(path: string, token: string | null): Promise<void> {
   await apiSend('DELETE', path, token);
 }
 
 /**
- * GETs an API path as the signed-in user.
- * `reload` repeats the request from the loading state; `refresh` repeats it while keeping
+ * Loads data as the signed-in user with `load`, again whenever `key` changes.
+ * `reload` repeats it from the loading state; `refresh` repeats it while keeping
  * the current data on screen (a failed refresh leaves the data as it was).
  */
-export function useApiGet<T>(path: string): ApiResult<T> & { reload: () => void; refresh: () => void } {
+export function useApiLoad<T>(
+  key: string,
+  load: (token: string | null) => Promise<T>,
+): ApiResult<T> & { reload: () => void; refresh: () => void } {
   const { getToken } = useAuth();
-  // Keep the latest getToken without re-running the request whenever its identity changes.
+  // Keep the latest getToken and load without re-running the request whenever their identity changes.
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
+  const loadRef = useRef(load);
+  loadRef.current = load;
   const [result, setResult] = useState<ApiResult<T>>({ state: 'loading' });
   const [attempt, setAttempt] = useState({ n: 0, silent: false });
 
@@ -102,10 +112,7 @@ export function useApiGet<T>(path: string): ApiResult<T> & { reload: () => void;
     if (!attempt.silent) setResult({ state: 'loading' });
     (async () => {
       try {
-        const token = await getTokenRef.current();
-        const res = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
-        if (!res.ok) throw new ApiError(res.status);
-        const data = (await res.json()) as T;
+        const data = await loadRef.current(await getTokenRef.current());
         if (!cancelled) setResult({ state: 'ready', data });
       } catch (e) {
         const status = e instanceof ApiError ? e.status : 0;
@@ -115,9 +122,14 @@ export function useApiGet<T>(path: string): ApiResult<T> & { reload: () => void;
     return () => {
       cancelled = true;
     };
-  }, [path, attempt]);
+  }, [key, attempt]);
 
   const reload = useCallback(() => setAttempt((a) => ({ n: a.n + 1, silent: false })), []);
   const refresh = useCallback(() => setAttempt((a) => ({ n: a.n + 1, silent: true })), []);
   return { ...result, reload, refresh };
+}
+
+/** GETs an API path as the signed-in user; see `useApiLoad` for `reload` and `refresh`. */
+export function useApiGet<T>(path: string): ApiResult<T> & { reload: () => void; refresh: () => void } {
+  return useApiLoad<T>(path, (token) => apiGet<T>(path, token));
 }

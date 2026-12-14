@@ -105,12 +105,37 @@ CREATE TABLE books (
   -- valoración agregada; se recalcula con trigger en reviews
   avg_rating     NUMERIC(3,2),
   rating_count   INTEGER     NOT NULL DEFAULT 0,
+  rating_sum     INTEGER     NOT NULL DEFAULT 0,   -- suma de notas; la media es rating_sum / rating_count. Migración 002.
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- Búsqueda de texto completo sobre título
 CREATE INDEX books_title_fts_idx ON books USING gin(to_tsvector('spanish', title));
 CREATE INDEX books_author_idx    ON books (author);
+
+-- Un ISBN no puede repetirse (los libros sin ISBN sí). Migración 001.
+CREATE UNIQUE INDEX books_isbn_key ON books (isbn);
+
+-- Búsqueda por título o autor con ILIKE '%texto%' (trigramas). Migración 001.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX books_title_trgm_idx  ON books USING gin (title gin_trgm_ops);
+CREATE INDEX books_author_trgm_idx ON books USING gin (author gin_trgm_ops);
+
+-- Lo que contestaron Google Books y Open Library para cada ISBN (result NULL: nadie lo conoce). Migración 002.
+CREATE TABLE isbn_lookups (
+  isbn       TEXT        PRIMARY KEY,
+  result     JSONB,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Usos de cada acción limitada por persona y ventana de tiempo. Migración 002.
+CREATE TABLE api_rate_limits (
+  clerk_id     TEXT        NOT NULL,
+  action       TEXT        NOT NULL,
+  window_start TIMESTAMPTZ NOT NULL,
+  count        INTEGER     NOT NULL DEFAULT 0,
+  PRIMARY KEY (clerk_id, action, window_start)
+);
 
 -- Géneros (catálogo normalizado)
 CREATE TABLE genres (
@@ -249,26 +274,42 @@ CREATE TRIGGER trg_reviews_updated_at
   BEFORE UPDATE ON reviews
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- Recalcula avg_rating y rating_count en books tras cada cambio en reviews
+-- Actualiza rating_sum, rating_count y avg_rating de books con cada cambio en reviews,
+-- sumando y restando la nota en lugar de releer todas las reseñas del libro. Migración 002.
 CREATE OR REPLACE FUNCTION sync_book_rating()
 RETURNS TRIGGER AS $$
-DECLARE
-  target_book_id UUID;
 BEGIN
-  target_book_id := COALESCE(NEW.book_id, OLD.book_id);
+  -- Cambio de nota en el mismo libro: una sola actualización.
+  IF TG_OP = 'UPDATE' AND NEW.book_id = OLD.book_id THEN
+    UPDATE books SET
+      rating_sum = rating_sum + NEW.rating - OLD.rating,
+      avg_rating = ROUND((rating_sum + NEW.rating - OLD.rating)::NUMERIC / NULLIF(rating_count, 0), 2)
+    WHERE id = NEW.book_id;
+    RETURN NULL;
+  END IF;
 
-  UPDATE books
-  SET
-    avg_rating   = (SELECT ROUND(AVG(rating)::NUMERIC, 2) FROM reviews WHERE book_id = target_book_id),
-    rating_count = (SELECT COUNT(*) FROM reviews WHERE book_id = target_book_id)
-  WHERE id = target_book_id;
+  IF TG_OP IN ('UPDATE', 'DELETE') THEN
+    UPDATE books SET
+      rating_sum   = rating_sum - OLD.rating,
+      rating_count = rating_count - 1,
+      avg_rating   = ROUND((rating_sum - OLD.rating)::NUMERIC / NULLIF(rating_count - 1, 0), 2)
+    WHERE id = OLD.book_id;
+  END IF;
+
+  IF TG_OP IN ('UPDATE', 'INSERT') THEN
+    UPDATE books SET
+      rating_sum   = rating_sum + NEW.rating,
+      rating_count = rating_count + 1,
+      avg_rating   = ROUND((rating_sum + NEW.rating)::NUMERIC / (rating_count + 1), 2)
+    WHERE id = NEW.book_id;
+  END IF;
 
   RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_sync_book_rating
-  AFTER INSERT OR UPDATE OF rating OR DELETE ON reviews
+  AFTER INSERT OR UPDATE OF rating, book_id OR DELETE ON reviews
   FOR EACH ROW EXECUTE FUNCTION sync_book_rating();
 
 -- Entradas del diario lector (notas durante la lectura, no al terminar)

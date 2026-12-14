@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@clerk/expo';
-import { apiDelete, apiPost, useApiGet } from './client';
+import { apiDelete, apiGet, apiPost, useApiGet, useApiLoad } from './client';
+import { markDataChanged } from '@/lib/dataVersion';
 
 export type ReadingStatus = 'want' | 'reading' | 'finished' | 'abandoned';
 
@@ -11,7 +12,15 @@ export type UserBook = {
   /** DATE columns: an ISO day or timestamp. */
   startDate?: string | null;
   endDate?: string | null;
-  book: { id: string; title?: string; author?: string; type?: string; coverUrl?: string | null };
+  book: {
+    id: string;
+    title?: string;
+    author?: string;
+    type?: string;
+    coverUrl?: string | null;
+    /** Genre slugs; absent from an API that does not send them yet. */
+    genres?: string[];
+  };
   /** The user's own review of the book; absent from an API that does not join it yet. */
   review?: { id: string; rating: number; body: string | null } | null;
 };
@@ -23,9 +32,27 @@ export const STATUS_LABELS: Record<ReadingStatus, string> = {
   abandoned: 'Abandonado',
 };
 
-/** The signed-in user's library (every status), most recently changed first. */
+/** The API's largest page of the library. */
+const PAGE = 50;
+/** Stops after this many pages (2000 books), so a misbehaving API cannot keep the app asking. */
+const MAX_PAGES = 40;
+
+async function loadLibrary(token: string | null): Promise<UserBook[]> {
+  const all: UserBook[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const items = await apiGet<UserBook[]>(`/api/user-books?limit=${PAGE}&offset=${page * PAGE}`, token);
+    all.push(...items);
+    if (items.length < PAGE) break;
+  }
+  return all;
+}
+
+/**
+ * The signed-in user's whole library (every status), most recently changed first.
+ * It is read page by page, so the lists, filters and search on the app side see every book.
+ */
 export function useLibrary() {
-  return useApiGet<UserBook[]>('/api/user-books?limit=50');
+  return useApiLoad<UserBook[]>('library', loadLibrary);
 }
 
 /**
@@ -56,6 +83,7 @@ export function useBookEntry(bookId: string) {
       setFailed(false);
       try {
         setEntry(await action(await getTokenRef.current()));
+        markDataChanged();
       } catch {
         setFailed(true);
         // The list may have changed elsewhere (e.g. 409, already added): read it again.

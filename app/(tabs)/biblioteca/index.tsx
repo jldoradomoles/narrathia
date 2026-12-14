@@ -22,6 +22,21 @@ const GENRES: { key: GenreKey; label: string }[] = [
   { key: 'romantica', label: 'Romántica' },
 ];
 
+const POETRY = { key: 'poesia', label: 'Poesía' } as const;
+
+/** The catalogue genres (slugs of `genres`) that each card of the grid groups. */
+const GENRE_SLUGS: Record<GenreKey, string[]> = {
+  aventuras: ['aventuras'],
+  historica: ['novela-historica'],
+  misterio: ['misterio', 'novela-negra', 'thriller'],
+  cienciaFiccion: ['ciencia-ficcion', 'distopia'],
+  realista: ['contemporanea', 'drama'],
+  romantica: ['romantica'],
+  poesia: ['poesia'],
+};
+
+const labelOf = (key: GenreKey) => (key === POETRY.key ? POETRY.label : GENRES.find((g) => g.key === key)!.label);
+
 const matches = (text: string, query: string) =>
   text.toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'));
 
@@ -36,7 +51,13 @@ function entriesFor(filter: ListFilter, entries: UserBook[]) {
 
 export default function BibliotecaScreen() {
   const [filter, setFilter] = useState<Filter>('Géneros');
+  const [genre, setGenre] = useState<GenreKey | null>(null);
   const [query, setQuery] = useState('');
+
+  const chooseFilter = (f: Filter) => {
+    setFilter(f);
+    setGenre(null);
+  };
 
   return (
     <Screen header={<ScreenHeader title="Mi biblioteca" icon="book" />}>
@@ -75,22 +96,47 @@ export default function BibliotecaScreen() {
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {FILTERS.map((f) => (
-          <Chip key={f} label={f} active={f === filter} onPress={() => setFilter(f)} />
+          <Chip key={f} label={f} active={f === filter} onPress={() => chooseFilter(f)} />
         ))}
       </ScrollView>
 
-      {filter === 'Géneros' ? (
-        <GenreGrid query={query} />
+      {filter !== 'Géneros' ? (
+        <LibraryList
+          select={(entries) => entriesFor(filter, entries)}
+          query={query}
+          emptyText="Todavía no hay libros aquí."
+        />
+      ) : genre ? (
+        <>
+          <View style={styles.genreBar}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Todos los géneros"
+              onPress={() => setGenre(null)}
+              hitSlop={8}
+              style={styles.genreBack}
+            >
+              <Icon name="chevronLeft" size={16} color={Colors.primary} />
+              <Text style={styles.retryText}>Géneros</Text>
+            </Pressable>
+            <Text style={styles.genreTitle}>{labelOf(genre)}</Text>
+          </View>
+          <LibraryList
+            select={(entries) => entries.filter((e) => e.book.genres?.some((s) => GENRE_SLUGS[genre].includes(s)))}
+            query={query}
+            emptyText="No tienes libros de este género."
+          />
+        </>
       ) : (
-        <LibraryList filter={filter} query={query} />
+        <GenreGrid query={query} onSelect={setGenre} />
       )}
     </Screen>
   );
 }
 
-function GenreGrid({ query }: { query: string }) {
+function GenreGrid({ query, onSelect }: { query: string; onSelect: (genre: GenreKey) => void }) {
   const genres = GENRES.filter((g) => matches(g.label, query));
-  const showPoetry = matches('Poesía', query);
+  const showPoetry = matches(POETRY.label, query);
   const rows: (typeof GENRES)[] = [];
   for (let i = 0; i < genres.length; i += 2) rows.push(genres.slice(i, i + 2));
 
@@ -101,33 +147,52 @@ function GenreGrid({ query }: { query: string }) {
       {rows.map((row) => (
         <View key={row[0].key} style={styles.row}>
           {row.map((g) => (
-            <View key={g.key} style={[styles.card, styles.flex]}>
+            <Pressable
+              key={g.key}
+              accessibilityRole="button"
+              accessibilityLabel={g.label}
+              onPress={() => onSelect(g.key)}
+              style={({ pressed }) => [styles.card, styles.flex, pressed && { opacity: 0.85 }]}
+            >
               <GenreArt genre={g.key} height={106} />
               <View style={styles.genreFooter}>
                 <Icon name="book" size={13} color={Colors.primary} />
                 <Text style={styles.genreLabel}>{g.label}</Text>
               </View>
-            </View>
+            </Pressable>
           ))}
           {row.length === 1 ? <View style={styles.flex} /> : null}
         </View>
       ))}
       {showPoetry ? (
-        <View style={[styles.card, styles.poetry]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={POETRY.label}
+          onPress={() => onSelect(POETRY.key)}
+          style={({ pressed }) => [styles.card, styles.poetry, pressed && { opacity: 0.85 }]}
+        >
           <View style={styles.flex}>
-            <GenreArt genre="poesia" height={70} />
+            <GenreArt genre={POETRY.key} height={70} />
           </View>
           <View style={styles.poetryLabel}>
             <Icon name="book" size={13} color={Colors.primary} />
-            <Text style={[styles.genreLabel, styles.poetryText]}>Poesía</Text>
+            <Text style={[styles.genreLabel, styles.poetryText]}>{POETRY.label}</Text>
           </View>
-        </View>
+        </Pressable>
       ) : null}
     </View>
   );
 }
 
-function LibraryList({ filter, query }: { filter: ListFilter; query: string }) {
+function LibraryList({
+  select,
+  query,
+  emptyText,
+}: {
+  select: (entries: UserBook[]) => UserBook[];
+  query: string;
+  emptyText: string;
+}) {
   const library = useLibrary();
   useRefreshOnFocus(library.refresh);
 
@@ -143,10 +208,10 @@ function LibraryList({ filter, query }: { filter: ListFilter; query: string }) {
     );
   }
 
-  const entries = entriesFor(filter, library.data).filter((e) =>
+  const entries = select(library.data).filter((e) =>
     matches(`${e.book.title ?? ''} ${e.book.author ?? ''}`, query),
   );
-  if (!entries.length) return <Empty text="Todavía no hay libros aquí." />;
+  if (!entries.length) return <Empty text={emptyText} />;
   return (
     <View style={styles.list}>
       {entries.map((e) => (
@@ -213,6 +278,9 @@ const styles = StyleSheet.create({
     borderLeftColor: 'rgba(200,150,100,0.15)',
   },
   poetryText: { fontSize: 12 },
+  genreBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 12 },
+  genreBack: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  genreTitle: { flex: 1, fontFamily: Fonts.serifBold, fontSize: 17, color: Colors.text, textAlign: 'right' },
   list: { paddingHorizontal: 16, gap: 10 },
   bookRow: {
     flexDirection: 'row',

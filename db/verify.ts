@@ -30,6 +30,9 @@ const EXPECTED_TABLES = [
   'post_likes',
   'comments',
   'user_follows',
+  // Migración 002
+  'isbn_lookups',
+  'api_rate_limits',
 ];
 
 async function verify() {

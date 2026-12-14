@@ -128,8 +128,11 @@ export default function NewBookScreen() {
           : 'No hemos encontrado este ISBN. Rellena los datos a mano.',
       );
       setMode('manual');
-    } catch {
-      const text = 'No se pudo buscar el libro. Comprueba tu conexión e inténtalo de nuevo.';
+    } catch (e) {
+      const text =
+        e instanceof ApiError && e.status === 429
+          ? 'Has buscado muchos libros en poco tiempo. Espera un rato o rellena los datos a mano.'
+          : 'No se pudo buscar el libro. Comprueba tu conexión e inténtalo de nuevo.';
       if (mode === 'scan') setScanMessage(text);
       else setError(text);
     } finally {
@@ -161,7 +164,11 @@ export default function NewBookScreen() {
           // Fall through to the generic message.
         }
       }
-      setError('No se pudo dar de alta el libro. Inténtalo de nuevo.');
+      setError(
+        e instanceof ApiError && e.status === 429
+          ? 'Has dado de alta muchos libros hoy. Podrás añadir más mañana.'
+          : 'No se pudo dar de alta el libro. Inténtalo de nuevo.',
+      );
     } finally {
       setSaving(false);
     }

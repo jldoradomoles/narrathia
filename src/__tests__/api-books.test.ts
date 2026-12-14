@@ -187,4 +187,30 @@ describe('GET /api/user-books review', () => {
     expect(body[0].review).toEqual({ id: 'r1', rating: 4, body: 'Bien' });
     expect(body[1].review).toBeNull();
   });
+
+  it('lists the genre slugs of each book', async () => {
+    mockSql.mockReset();
+    mockSql.mockResolvedValueOnce([
+      {
+        id: 'ub1', status: 'finished', current_page: null, start_date: null, end_date: null,
+        is_favorite: false, created_at: 'c', updated_at: 'u', book_id: 'b1', book_title: 'T', book_author: 'A',
+        book_type: 'book', book_cover_url: null, review_id: null, review_rating: null, review_body: null,
+        book_genres: ['aventuras', 'novela-historica'],
+      },
+      {
+        id: 'ub2', status: 'want', current_page: null, start_date: null, end_date: null,
+        is_favorite: false, created_at: 'c', updated_at: 'u', book_id: 'b2', book_title: 'T2', book_author: 'A2',
+        book_type: 'book', book_cover_url: null, review_id: null, review_rating: null, review_body: null,
+        book_genres: null,
+      },
+    ]);
+    const req = { method: 'GET', headers: {}, query: { path: 'user-books' } } as unknown as VercelRequest;
+    const res = fakeRes();
+    await handler(req, res as unknown as VercelResponse);
+    const [strings] = mockSql.mock.calls[0] as [TemplateStringsArray];
+    expect(strings.join('?')).toMatch(/FROM book_genres bg JOIN genres g ON g\.id = bg\.genre_id/);
+    const body = res.body as { book: { genres: string[] } }[];
+    expect(body[0].book.genres).toEqual(['aventuras', 'novela-historica']);
+    expect(body[1].book.genres).toEqual([]);
+  });
 });

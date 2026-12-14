@@ -1,9 +1,9 @@
 import { useAuth } from '@clerk/expo';
 import { useCallback, useRef, useState } from 'react';
-import type { Review, ReviewPage } from './books';
-import { apiPatch, apiPost, useApiGet } from './client';
+import type { ReviewPage } from './books';
+import { apiPut, useApiGet } from './client';
+import { markDataChanged } from '@/lib/dataVersion';
 import { useMe } from './me';
-import type { ReadingStatus, UserBook } from './userBooks';
 
 /**
  * The signed-in user's review of a book: `review` is null when they have none, undefined while loading.
@@ -34,9 +34,10 @@ export type ReadingLog = {
 };
 
 /**
- * Saves a reading log: puts the book in the user's library (finished if it has an end date,
- * otherwise reading) with its dates, then creates or updates the user's review when there is a rating.
- * `save` rejects with an ApiError when a request fails.
+ * Saves a reading log with one request (PUT /api/reading/:bookId): the API puts the book in the
+ * user's library (finished if it has an end date, otherwise reading) with its dates and, when there
+ * is a rating, creates or updates the user's own review, all in one transaction.
+ * `save` rejects with an ApiError when the request fails.
  */
 export function useSaveReading(bookId: string) {
   const { getToken } = useAuth();
@@ -45,28 +46,16 @@ export function useSaveReading(bookId: string) {
   const [saving, setSaving] = useState(false);
 
   const save = useCallback(
-    async (log: ReadingLog, entry: UserBook | null, review: Review | null) => {
+    async (log: ReadingLog) => {
       setSaving(true);
       try {
         const token = await getTokenRef.current();
-        const status: ReadingStatus = log.endDate ? 'finished' : 'reading';
-        const dates = { startDate: log.startDate, endDate: log.endDate };
-
-        let entryId = entry?.id;
-        if (!entryId) {
-          // POST takes only the book and the status; the dates go in the PATCH below.
-          entryId = (await apiPost<{ id: string }>('/api/user-books', { bookId, status }, token)).id;
-        }
-        await apiPatch(`/api/user-books/${encodeURIComponent(entryId)}`, { status, ...dates }, token);
-
-        if (log.rating !== null) {
-          const body = log.body.trim() || null;
-          if (review) {
-            await apiPatch(`/api/reviews/${encodeURIComponent(review.id)}`, { rating: log.rating, body, ...dates }, token);
-          } else {
-            await apiPost('/api/reviews', { bookId, rating: log.rating, body, ...dates }, token);
-          }
-        }
+        await apiPut(
+          `/api/reading/${encodeURIComponent(bookId)}`,
+          { startDate: log.startDate, endDate: log.endDate, rating: log.rating, body: log.body.trim() || null },
+          token,
+        );
+        markDataChanged();
       } finally {
         setSaving(false);
       }

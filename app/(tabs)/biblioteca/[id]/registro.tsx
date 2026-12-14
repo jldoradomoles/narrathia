@@ -92,7 +92,7 @@ function ReadingForm({ book, entry, review }: { book: BookDetail; entry: UserBoo
     }
     setError(null);
     try {
-      await save({ startDate, endDate, body, rating }, entry, review);
+      await save({ startDate, endDate, body, rating });
       close(book.id, from);
     } catch {
       setError('No se pudo guardar el registro. Inténtalo de nuevo.');

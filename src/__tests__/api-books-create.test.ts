@@ -92,14 +92,14 @@ describe('POST /api/books', () => {
   });
 
   it('answers 409 with the existing book when the ISBN is already in the catalogue', async () => {
-    mockSql.mockResolvedValueOnce([{ id: 'b-old' }]);
+    mockSql.mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([{ id: 'b-old' }]);
     const res = await call('POST', 'books', { ...valid, isbn: '978-84-376-0494-7' });
     expect(res.statusCode).toBe(409);
     expect(res.body).toMatchObject({ id: 'b-old' });
   });
 
   it('creates the book with its genres in one statement', async () => {
-    mockSql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'b-new' }]);
+    mockSql.mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'b-new' }]);
     const res = await call('POST', 'books', {
       ...valid,
       isbn: '84-376-0494-X',
@@ -113,7 +113,7 @@ describe('POST /api/books', () => {
     });
     expect(res.statusCode).toBe(201);
     expect(res.body).toEqual({ id: 'b-new' });
-    const [strings, ...values] = mockSql.mock.calls[1] as [TemplateStringsArray, ...unknown[]];
+    const [strings, ...values] = mockSql.mock.calls[2] as [TemplateStringsArray, ...unknown[]];
     const text = strings.join('?');
     expect(text).toMatch(/INSERT INTO books/);
     expect(text).toMatch(/INSERT INTO book_genres/);
@@ -140,7 +140,7 @@ describe('GET /api/books/isbn/:isbn', () => {
 
   it('returns the catalogue book when it is already there, without asking outside', async () => {
     global.fetch = jest.fn() as unknown as typeof fetch;
-    mockSql.mockResolvedValueOnce([{ id: 'b1', title: 'T', author: 'A' }]);
+    mockSql.mockResolvedValueOnce([{ book: { id: 'b1', title: 'T', author: 'A' }, cached: null }]);
     const res = await call('GET', 'books/isbn/9788437604947');
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ isbn: '9788437604947', book: { id: 'b1', title: 'T', author: 'A' }, found: null });
@@ -148,7 +148,7 @@ describe('GET /api/books/isbn/:isbn', () => {
   });
 
   it('finds the data in Google Books', async () => {
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ book: null, cached: null }]).mockResolvedValueOnce([{ count: 1 }]);
     const urls: string[] = [];
     global.fetch = jest.fn((url: string) => {
       urls.push(url);
@@ -189,7 +189,7 @@ describe('GET /api/books/isbn/:isbn', () => {
   });
 
   it('falls back to Open Library when Google Books has nothing', async () => {
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ book: null, cached: null }]).mockResolvedValueOnce([{ count: 1 }]);
     global.fetch = jest.fn((url: string) =>
       url.includes('googleapis')
         ? json({ totalItems: 0 })
@@ -219,7 +219,7 @@ describe('GET /api/books/isbn/:isbn', () => {
   });
 
   it('answers found: null when nobody knows the ISBN or the services fail', async () => {
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ book: null, cached: null }]).mockResolvedValueOnce([{ count: 1 }]);
     global.fetch = jest.fn(() => Promise.reject(new Error('offline'))) as unknown as typeof fetch;
     const res = await call('GET', 'books/isbn/9788437604947');
     expect(res.statusCode).toBe(200);

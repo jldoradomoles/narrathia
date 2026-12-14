@@ -50,6 +50,13 @@ function mockApi({
       writes.push({ method, url, body });
       if (failWrites) return Promise.reject(new Error('offline'));
     }
+    const reading = url.match(/\/api\/reading\/([^/?]+)$/);
+    if (method === 'PUT' && reading) {
+      const status = body.endDate ? 'finished' : 'reading';
+      state.entry = { id: 'ub-new', ...state.entry, status, startDate: body.startDate, endDate: body.endDate, book: { id: ID } };
+      if (body.rating !== null) state.review = { ...MY_REVIEW, ...state.review, rating: body.rating, body: body.body };
+      return json(200, { entryId: state.entry.id, reviewId: body.rating !== null ? 'r' : null });
+    }
     if (method === 'POST' && url.endsWith('/api/user-books')) {
       state.entry = { id: 'ub-new', status: body.status, startDate: null, endDate: null, book: { id: ID } };
       return json(201, { id: 'ub-new', bookId: ID, status: body.status });
@@ -156,16 +163,10 @@ describe('Registro de lectura', () => {
     expect(await screen.findByRole('button', { name: 'Leído' })).toBeTruthy();
     expect(screen).toHavePathname(`/biblioteca/${ID}`);
     expect(writes).toEqual([
-      { method: 'POST', url: expect.stringMatching(/\/api\/user-books$/), body: { bookId: ID, status: 'finished' } },
       {
-        method: 'PATCH',
-        url: expect.stringMatching(/\/api\/user-books\/ub-new$/),
-        body: { status: 'finished', startDate: '2026-11-02', endDate: '2026-11-20' },
-      },
-      {
-        method: 'POST',
-        url: expect.stringMatching(/\/api\/reviews$/),
-        body: { bookId: ID, rating: 5, body: 'Una joya.', startDate: '2026-11-02', endDate: '2026-11-20' },
+        method: 'PUT',
+        url: expect.stringMatching(new RegExp(`/api/reading/${ID}$`)),
+        body: { startDate: '2026-11-02', endDate: '2026-11-20', rating: 5, body: 'Una joya.' },
       },
     ]);
   });
@@ -200,14 +201,9 @@ describe('Registro de lectura', () => {
     expect(await screen.findByRole('button', { name: 'Leyendo' })).toBeTruthy();
     expect(writes).toEqual([
       {
-        method: 'PATCH',
-        url: expect.stringMatching(/\/api\/user-books\/ub-1$/),
-        body: { status: 'reading', startDate: '2026-11-02', endDate: null },
-      },
-      {
-        method: 'PATCH',
-        url: expect.stringMatching(/\/api\/reviews\/r-1$/),
-        body: { rating: 4, body: 'Me hizo pensar mucho.', startDate: '2026-11-02', endDate: null },
+        method: 'PUT',
+        url: expect.stringMatching(new RegExp(`/api/reading/${ID}$`)),
+        body: { startDate: '2026-11-02', endDate: null, rating: 4, body: 'Me hizo pensar mucho.' },
       },
     ]);
   });
@@ -233,11 +229,8 @@ describe('Registro de lectura', () => {
     await fireEvent.press(screen.getByRole('radio', { name: /^Me gustó/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar registro' }));
     await screen.findByRole('button', { name: 'Leyendo' });
-    expect(writes.map((w) => `${w.method} ${w.url.replace(/^.*\/api/, '/api')}`)).toEqual([
-      'POST /api/user-books',
-      'PATCH /api/user-books/ub-new',
-      'POST /api/reviews',
-    ]);
+    // One request: the API saves the review of whoever is signed in, never someone else's.
+    expect(writes.map((w) => `${w.method} ${w.url.replace(/^.*\/api/, '/api')}`)).toEqual([`PUT /api/reading/${ID}`]);
   });
 
   it('asks for a rating before saving a written review', async () => {

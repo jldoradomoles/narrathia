@@ -1,4 +1,5 @@
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { router } from 'expo-router';
 
 jest.setTimeout(20000);
 
@@ -10,7 +11,14 @@ jest.mock('@react-native-community/datetimepicker', () => {
 
 const id = (n: number) => `6f1c0f7e-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
 
-function entry(n: number, title: string, author: string, status: string, extra: Record<string, unknown> = {}) {
+function entry(
+  n: number,
+  title: string,
+  author: string,
+  status: string,
+  extra: Record<string, unknown> = {},
+  genres: string[] = [],
+) {
   return {
     id: `ub${n}`,
     status,
@@ -18,7 +26,7 @@ function entry(n: number, title: string, author: string, status: string, extra: 
     startDate: null,
     endDate: null,
     isFavorite: false,
-    book: { id: id(n), title, author, type: 'book', coverUrl: null },
+    book: { id: id(n), title, author, type: 'book', coverUrl: null, genres },
     review: null,
     ...extra,
   };
@@ -29,9 +37,10 @@ const LIBRARY = [
     startDate: '2026-11-01T00:00:00.000Z',
     endDate: '2026-11-20T00:00:00.000Z',
     review: { id: 'r1', rating: 4, body: 'Me hizo pensar mucho.' },
-  }),
-  entry(2, 'Dune', 'Frank Herbert', 'reading', { startDate: '2026-12-01T00:00:00.000Z' }),
-  entry(3, 'Rayuela', 'Julio Cortázar', 'want'),
+  }, ['aventuras', 'infantil']),
+  entry(2, 'Dune', 'Frank Herbert', 'reading', { startDate: '2026-12-01T00:00:00.000Z' }, ['ciencia-ficcion']),
+  entry(3, 'Rayuela', 'Julio Cortázar', 'want', {}, ['contemporanea']),
+  entry(4, 'El nombre de la rosa', 'Umberto Eco', 'want', {}, ['novela-historica', 'misterio']),
 ];
 
 const json = (status: number, body?: unknown) =>
@@ -78,7 +87,7 @@ describe('Mi biblioteca', () => {
     expect(screen.getByText('Rayuela')).toBeTruthy();
     expect(screen.getByText('Leído')).toBeTruthy();
     expect(screen.getByText('Leyendo')).toBeTruthy();
-    expect(screen.getByText('Quiero leerlo')).toBeTruthy();
+    expect(screen.getAllByText('Quiero leerlo')).toHaveLength(2);
     expect(urls.some((u) => u.includes('/api/user-books'))).toBe(true);
     // The sample books are gone.
     expect(screen.queryByText('La sombra del viento')).toBeNull();
@@ -164,5 +173,132 @@ describe('Mis registros de lectura', () => {
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Cancelar' }));
     expect(screen).toHavePathname('/biblioteca/registros');
+  });
+});
+
+describe('Mi biblioteca: géneros', () => {
+  it('tapping a genre lists only the books of that genre', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/biblioteca' });
+    await fireEvent.press(screen.getByLabelText('Novela histórica'));
+
+    expect(await screen.findByText('El nombre de la rosa')).toBeTruthy();
+    expect(screen.queryByText('El principito')).toBeNull();
+    expect(screen.queryByText('Dune')).toBeNull();
+  });
+
+  it('a grid genre groups several genres of the catalogue', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/biblioteca' });
+    await fireEvent.press(screen.getByLabelText('Misterio y suspense'));
+    expect(await screen.findByText('El nombre de la rosa')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Todos los géneros'));
+    await fireEvent.press(screen.getByLabelText('Novela realista'));
+    expect(await screen.findByText('Rayuela')).toBeTruthy();
+    expect(screen.queryByText('El nombre de la rosa')).toBeNull();
+  });
+
+  it("'Todos los géneros' goes back to the grid", async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/biblioteca' });
+    await fireEvent.press(screen.getByLabelText('Aventuras'));
+    expect(await screen.findByText('El principito')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Todos los géneros'));
+    expect(screen.queryByText('El principito')).toBeNull();
+    expect(screen.getByLabelText('Poesía')).toBeTruthy();
+  });
+
+  it('says so when no book of the library has that genre', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/biblioteca' });
+    await fireEvent.press(screen.getByLabelText('Poesía'));
+    expect(await screen.findByText('No tienes libros de este género.')).toBeTruthy();
+  });
+
+  it('searches within the chosen genre', async () => {
+    mockApi([
+      ...LIBRARY,
+      entry(5, 'La isla del tesoro', 'Robert Louis Stevenson', 'want', {}, ['aventuras']),
+    ]);
+    await renderRouter('./app', { initialUrl: '/biblioteca' });
+    await fireEvent.press(screen.getByLabelText('Aventuras'));
+    await screen.findByText('El principito');
+    await fireEvent.changeText(screen.getByLabelText('Buscar en mi biblioteca'), 'stevenson');
+    expect(screen.getByText('La isla del tesoro')).toBeTruthy();
+    expect(screen.queryByText('El principito')).toBeNull();
+  });
+});
+
+describe('Mi biblioteca: sin tope de 50 libros', () => {
+  it('loads every page of the library', async () => {
+    const all = Array.from({ length: 120 }, (_, i) => entry(i + 10, `Libro ${i + 1}`, 'Autor', 'want'));
+    const pages: string[] = [];
+    global.fetch = jest.fn((url: string) => {
+      if (url.includes('/api/user-books?')) {
+        const q = new URL(url, 'https://x').searchParams;
+        const limit = Number(q.get('limit'));
+        const offset = Number(q.get('offset') ?? 0);
+        pages.push(`${offset}+${limit}`);
+        return json(200, all.slice(offset, offset + limit));
+      }
+      return new Promise(() => {});
+    }) as unknown as typeof fetch;
+    await openList('Mis libros');
+
+    expect(await screen.findByText('Libro 120')).toBeTruthy();
+    expect(screen.getByText('Libro 1')).toBeTruthy();
+    expect(pages).toEqual(['0+50', '50+50', '100+50']);
+  });
+});
+
+describe('Mi biblioteca: recarga al volver', () => {
+  const libraryRequests = (urls: string[]) => urls.filter((u) => /\/api\/user-books\?limit=/.test(u)).length;
+
+  async function openAndComeBack() {
+    await fireEvent.press(await screen.findByText('Dune'));
+    expect(screen).toHavePathname(`/biblioteca/${id(2)}`);
+    await act(async () => router.back());
+    expect(screen).toHavePathname('/biblioteca');
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('does not ask again when coming back right away with nothing changed', async () => {
+    const urls = mockApi();
+    await openList('Mis libros');
+    await screen.findByText('Dune');
+    const before = libraryRequests(urls);
+
+    await openAndComeBack();
+    expect(libraryRequests(urls)).toBe(before);
+  });
+
+  it('asks again when something changed meanwhile', async () => {
+    const urls = mockApi();
+    await openList('Mis libros');
+    await fireEvent.press(await screen.findByText('Dune'));
+    await screen.findByRole('button', { name: /Quiero leerlo|En mi lista|Leyendo/ });
+    const before = libraryRequests(urls);
+    // A change made elsewhere in the app, like saving a reading log.
+    const { markDataChanged } = jest.requireActual('@/lib/dataVersion') as typeof import('@/lib/dataVersion');
+    markDataChanged();
+
+    await act(async () => router.back());
+    expect(libraryRequests(urls)).toBe(before + 1);
+  });
+
+  it('asks again after a minute away', async () => {
+    const urls = mockApi();
+    await openList('Mis libros');
+    await screen.findByText('Dune');
+    const before = libraryRequests(urls);
+    const now = Date.now();
+    await fireEvent.press(screen.getByText('Dune'));
+    jest.spyOn(Date, 'now').mockReturnValue(now + 61_000);
+
+    await act(async () => router.back());
+    expect(libraryRequests(urls)).toBe(before + 1);
   });
 });

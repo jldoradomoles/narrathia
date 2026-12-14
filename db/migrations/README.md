@@ -1,0 +1,41 @@
+# Migraciones de la base de datos
+
+`db/schema.sql` crea la base de datos desde cero y no se puede volver a aplicar sobre una que ya existe.
+Los cambios en una base de datos existente van aquí, numerados, y también en `schema.sql`.
+
+Cada migración se puede aplicar más de una vez sin romper nada (`IF NOT EXISTS`, `CREATE OR REPLACE`).
+
+## Cómo aplicar una migración
+
+El script usa el `DATABASE_URL` de `.env.local`, así que se aplica a la rama de Neon a la que apunte:
+
+```bash
+npx tsx db/apply-migration.ts db/migrations/001-catalogue-indexes.sql
+npx tsx db/apply-migration.ts db/migrations/002-scale.sql
+```
+
+Aplícalas **en orden**.
+
+## Estado en cada rama de Neon
+
+| Migración | Qué hace | `dev` | `main` (producción) |
+|---|---|---|---|
+| `001-catalogue-indexes.sql` | ISBN único (`books_isbn_key`) e índices de trigramas (`pg_trgm`) para buscar por título o autor/a | Aplicada | Aplicada (2026-12-14) |
+| `002-scale.sql` | Tablas `isbn_lookups` (caché de búsquedas por ISBN) y `api_rate_limits` (límites de uso); columna `books.rating_sum` y trigger `sync_book_rating` incremental | Aplicada | Aplicada (2026-12-14) |
+
+## Antes de desplegar la API en producción
+
+Una migración nueva se aplica en `main` **antes** de desplegar en producción la API que la usa. Si no se hace así, las partes de la API que dependen de ella fallan. Por ejemplo, sin la `002`, la búsqueda por ISBN y el alta de libros fallarían porque usan `isbn_lookups` y `api_rate_limits`.
+
+Pasos para `main` (también se puede pegar cada archivo entero, en orden, en el SQL Editor de Neon con la rama `main` seleccionada):
+
+1. Busca ISBN repetidos, que impedirían crear el índice único de la `001`:
+   ```sql
+   SELECT isbn, COUNT(*) FROM books WHERE isbn IS NOT NULL GROUP BY isbn HAVING COUNT(*) > 1;
+   ```
+   Si sale alguno, decide qué libro se queda antes de seguir.
+2. Cambia temporalmente `DATABASE_URL` en `.env.local` por la cadena de conexión de la rama `main` (y `NEON_BRANCH=main`), o exporta esas variables solo para el comando.
+3. Aplica las migraciones pendientes, en orden, con los comandos de arriba.
+4. Comprueba las tablas con `npx tsx db/verify.ts`.
+5. Vuelve a dejar `.env.local` apuntando a `dev`.
+6. Actualiza la tabla de estado de este archivo.

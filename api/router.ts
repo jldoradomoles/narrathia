@@ -7,6 +7,7 @@ import { isValidUsername } from './_username';
 import { isValidAvatarUrl } from './_avatars';
 import { normalizeIsbn } from './_isbn';
 import { dateOf, lookupIsbn } from './_bookLookup';
+import { overRateLimit } from './_rateLimit';
 
 const CHALLENGE_TYPES = [
   'books_count', 'pages_count', 'genre_variety',
@@ -45,6 +46,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (s0 === 'users' && s1 === 'me') return handleUsersMe(req, res);
       if (s0 === 'users')           { req.query.id = s1; return handleUsersId(req, res); }
       if (s0 === 'books')           { req.query.id = s1; return handleBooksId(req, res); }
+      if (s0 === 'reading')         { req.query.bookId = s1; return handleReading(req, res); }
       if (s0 === 'user-books')      { req.query.id = s1; return handleUserBooksId(req, res); }
       if (s0 === 'reviews')         { req.query.id = s1; return handleReviewsId(req, res); }
       if (s0 === 'diary')           { req.query.id = s1; return handleDiaryId(req, res); }
@@ -80,10 +82,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
 // ─── Genres ────────────────────────────────────────────────────────────────
 
+// Public catalogue answers, the same for every user, so Vercel's CDN may share them.
+// Never set these on an answer that depends on who asks.
+const CACHE_GENRES = 'public, s-maxage=86400, stale-while-revalidate=604800';
+const CACHE_CATALOGUE = 'public, s-maxage=60, stale-while-revalidate=300';
+
 async function handleGenres(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   const sql = neon(process.env.DATABASE_URL!);
   const rows = await sql`SELECT id, slug, name FROM genres ORDER BY name`;
+  res.setHeader('Cache-Control', CACHE_GENRES);
   return res.status(200).json(rows);
 }
 
@@ -376,17 +384,21 @@ function parseNewBook(body: any): NewBook | string {
 
 /** POST /api/books: any signed-in user adds a book to the shared catalogue. */
 async function createBook(req: VercelRequest, res: VercelResponse) {
-  try { await requireAuth(req); }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
   const book = parseNewBook(req.body);
   if (typeof book === 'string') return res.status(400).json({ error: book });
   const sql = neon(process.env.DATABASE_URL!);
+  if (await overRateLimit(sql, clerkId, 'book-create')) return res.status(429).json({ error: 'Too many requests' });
   if (book.isbn) {
     const existing = await sql`SELECT id FROM books WHERE isbn = ${book.isbn} LIMIT 1`;
     if (existing.length) return res.status(409).json({ error: 'Book already in catalogue', id: existing[0].id });
   }
   // One statement, so the book never exists without its genres. Unknown genre slugs are skipped.
-  const rows = await sql`
+  let rows: Record<string, any>[];
+  try {
+    rows = await sql`
     WITH new_book AS (
       INSERT INTO books (title, author, type, isbn, synopsis, cover_url, page_count, published_date, publisher, language)
       VALUES (${book.title}, ${book.author}, ${book.type}, ${book.isbn}, ${book.synopsis}, ${book.coverUrl},
@@ -398,23 +410,114 @@ async function createBook(req: VercelRequest, res: VercelResponse) {
     )
     SELECT id FROM new_book
   `;
+  } catch (err: any) {
+    // Someone added the same ISBN between the check above and this insert: books_isbn_key rejects it.
+    if (err?.code !== '23505' || !book.isbn) throw err;
+    const existing = await sql`SELECT id FROM books WHERE isbn = ${book.isbn} LIMIT 1`;
+    return res.status(409).json({ error: 'Book already in catalogue', id: existing[0]?.id });
+  }
   return res.status(201).json({ id: rows[0].id });
 }
 
 /** GET /api/books/isbn/:isbn: the catalogue book with that ISBN, or what public catalogues know about it. */
 async function handleBooksIsbn(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-  try { await requireAuth(req); }
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
   const isbn = normalizeIsbn(req.query.isbn);
   if (!isbn) return res.status(400).json({ error: 'Invalid ISBN' });
   const sql = neon(process.env.DATABASE_URL!);
-  const rows = await sql`SELECT id, title, author FROM books WHERE isbn = ${isbn} LIMIT 1`;
-  if (rows.length) {
-    const r = rows[0];
-    return res.status(200).json({ isbn, book: { id: r.id, title: r.title, author: r.author }, found: null });
+  // The catalogue book and, if there is none, a fresh answer of the outside catalogues, in one round trip.
+  // What they knew is kept 30 days; that they did not know it, one day.
+  const [{ book, cached }] = await sql`
+    SELECT
+      (SELECT json_build_object('id', id, 'title', title, 'author', author)
+         FROM books WHERE isbn = ${isbn} LIMIT 1) AS book,
+      (SELECT json_build_object('result', result) FROM isbn_lookups
+         WHERE isbn = ${isbn}
+           AND fetched_at > now() - CASE WHEN result IS NULL THEN interval '1 day' ELSE interval '30 days' END) AS cached
+  `;
+  if (book) return res.status(200).json({ isbn, book, found: null });
+  if (cached) return res.status(200).json({ isbn, book: null, found: cached.result });
+  if (await overRateLimit(sql, clerkId, 'isbn-lookup')) return res.status(429).json({ error: 'Too many requests' });
+  const { found, certain } = await lookupIsbn(isbn);
+  if (certain) {
+    await sql`
+      INSERT INTO isbn_lookups (isbn, result, fetched_at) VALUES (${isbn}, ${found ? JSON.stringify(found) : null}::jsonb, now())
+      ON CONFLICT (isbn) DO UPDATE SET result = EXCLUDED.result, fetched_at = EXCLUDED.fetched_at
+    `;
   }
-  return res.status(200).json({ isbn, book: null, found: await lookupIsbn(isbn) });
+  return res.status(200).json({ isbn, book: null, found });
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_REVIEW = 5000;
+
+/** A real day as 'YYYY-MM-DD', or null; undefined when the value is not valid. */
+function dayOrNull(v: unknown): string | null | undefined {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v !== 'string' || !DAY.test(v)) return undefined;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v) ? v : undefined;
+}
+
+/**
+ * PUT /api/reading/:bookId: saves a reading log in one transaction. The book goes into the user's
+ * library (finished with an end date, reading without one) with its dates, and with a rating the
+ * user's review of the book is created or updated. Without a rating the review is left as it was.
+ */
+async function handleReading(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'PUT') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const bookId = req.query.bookId as string;
+  const b = req.body ?? {};
+  const startDate = dayOrNull(b.startDate);
+  const endDate = dayOrNull(b.endDate);
+  if (startDate === undefined || endDate === undefined) return res.status(400).json({ error: 'Invalid date' });
+  if (startDate && endDate && endDate < startDate) return res.status(400).json({ error: 'endDate is before startDate' });
+  const rating = b.rating ?? null;
+  if (rating !== null && !(Number.isInteger(rating) && rating >= 1 && rating <= 5))
+    return res.status(400).json({ error: 'rating must be an integer from 1 to 5' });
+  if (b.body !== undefined && b.body !== null && typeof b.body !== 'string')
+    return res.status(400).json({ error: 'body must be text' });
+  const body = typeof b.body === 'string' && b.body.trim() ? b.body.trim() : null;
+  if (body && body.length > MAX_REVIEW) return res.status(400).json({ error: 'body is too long' });
+  if (!/^[0-9a-f-]{36}$/i.test(bookId)) return res.status(404).json({ error: 'Book not found' });
+
+  const sql = neon(process.env.DATABASE_URL!);
+  const userRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (userRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = userRows[0].id;
+  const status = endDate ? 'finished' : 'reading';
+  const queries = [
+    sql`
+      INSERT INTO user_books (user_id, book_id, status, start_date, end_date)
+      VALUES (${userId}, ${bookId}, ${status}, ${startDate}, ${endDate})
+      ON CONFLICT (user_id, book_id) DO UPDATE
+        SET status = EXCLUDED.status, start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date
+      RETURNING id
+    `,
+  ];
+  if (rating !== null) {
+    queries.push(sql`
+      INSERT INTO reviews (user_id, book_id, rating, body, start_date, end_date)
+      VALUES (${userId}, ${bookId}, ${rating}, ${body}, ${startDate}, ${endDate})
+      ON CONFLICT (user_id, book_id) DO UPDATE
+        SET rating = EXCLUDED.rating, body = EXCLUDED.body,
+            start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date
+      RETURNING id
+    `);
+  }
+  try {
+    const [entry, review] = (await sql.transaction(queries)) as Record<string, any>[][];
+    return res.status(200).json({ entryId: entry[0].id, reviewId: review?.[0]?.id ?? null });
+  } catch (err: any) {
+    if (err?.code === '23503') return res.status(404).json({ error: 'Book not found' });
+    throw err;
+  }
 }
 
 async function handleBooks(req: VercelRequest, res: VercelResponse) {
@@ -430,9 +533,9 @@ async function handleBooks(req: VercelRequest, res: VercelResponse) {
   if (!Object.hasOwn(BOOK_SORTS, sortKey)) return res.status(400).json({ error: 'Unknown sort' });
   const sql = neon(process.env.DATABASE_URL!);
   const orderBy = sql.unsafe(BOOK_SORTS[sortKey]);
-  const [items, countRows] = await Promise.all([
-    sql`
+  const items = await sql`
       SELECT b.id, b.title, b.author, b.type, b.cover_url, b.avg_rating, b.rating_count,
+        COUNT(*) OVER ()::int AS total,
         COALESCE(json_agg(json_build_object('slug', g.slug, 'name', g.name)) FILTER (WHERE g.id IS NOT NULL), '[]') AS genres
       FROM books b LEFT JOIN book_genres bg ON bg.book_id = b.id LEFT JOIN genres g ON g.id = bg.genre_id
       WHERE (${qPattern}::text IS NULL OR b.title ILIKE ${qPattern} OR b.author ILIKE ${qPattern})
@@ -441,22 +544,28 @@ async function handleBooks(req: VercelRequest, res: VercelResponse) {
           WHERE bg2.book_id = b.id AND g2.slug = ${genre}))
         AND (${typeFilter}::text IS NULL OR b.type::text = ${typeFilter})
       GROUP BY b.id ORDER BY ${orderBy} LIMIT ${limit} OFFSET ${offset}
-    `,
-    sql`
-      SELECT COUNT(*)::int AS total FROM books b
-      WHERE (${qPattern}::text IS NULL OR b.title ILIKE ${qPattern} OR b.author ILIKE ${qPattern})
-        AND (${genre}::text IS NULL OR EXISTS (
-          SELECT 1 FROM book_genres bg2 JOIN genres g2 ON g2.id = bg2.genre_id
-          WHERE bg2.book_id = b.id AND g2.slug = ${genre}))
-        AND (${typeFilter}::text IS NULL OR b.type::text = ${typeFilter})
-    `,
-  ]);
+    `;
+  // COUNT(*) OVER () counts every match before LIMIT. A page past the end has no row to read it
+  // from, so only then is it counted apart.
+  const total: number = items.length
+    ? items[0].total
+    : offset === 0
+      ? 0
+      : (await sql`
+          SELECT COUNT(*)::int AS total FROM books b
+          WHERE (${qPattern}::text IS NULL OR b.title ILIKE ${qPattern} OR b.author ILIKE ${qPattern})
+            AND (${genre}::text IS NULL OR EXISTS (
+              SELECT 1 FROM book_genres bg2 JOIN genres g2 ON g2.id = bg2.genre_id
+              WHERE bg2.book_id = b.id AND g2.slug = ${genre}))
+            AND (${typeFilter}::text IS NULL OR b.type::text = ${typeFilter})
+        `)[0].total;
+  res.setHeader('Cache-Control', CACHE_CATALOGUE);
   return res.status(200).json({
     items: items.map((r) => ({
       id: r.id, title: r.title, author: r.author, type: r.type,
       coverUrl: r.cover_url, avgRating: r.avg_rating, ratingCount: r.rating_count, genres: r.genres,
     })),
-    total: countRows[0].total, limit, offset,
+    total, limit, offset,
   });
 }
 
@@ -499,7 +608,9 @@ async function handleUserBooks(req: VercelRequest, res: VercelResponse) {
              ub.created_at, ub.updated_at,
              b.id AS book_id, b.title AS book_title, b.author AS book_author,
              b.type AS book_type, b.cover_url AS book_cover_url,
-             r.id AS review_id, r.rating AS review_rating, r.body AS review_body
+             r.id AS review_id, r.rating AS review_rating, r.body AS review_body,
+             ARRAY(SELECT g.slug FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
+                   WHERE bg.book_id = b.id ORDER BY g.slug) AS book_genres
       FROM user_books ub JOIN users u ON u.id = ub.user_id JOIN books b ON b.id = ub.book_id
       LEFT JOIN reviews r ON r.user_id = ub.user_id AND r.book_id = ub.book_id
       WHERE u.clerk_id = ${clerkId} AND (${status}::text IS NULL OR ub.status::text = ${status})
@@ -509,7 +620,8 @@ async function handleUserBooks(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json(rows.map((r) => ({
       id: r.id, status: r.status, currentPage: r.current_page, startDate: r.start_date,
       endDate: r.end_date, isFavorite: r.is_favorite, createdAt: r.created_at, updatedAt: r.updated_at,
-      book: { id: r.book_id, title: r.book_title, author: r.book_author, type: r.book_type, coverUrl: r.book_cover_url },
+      book: { id: r.book_id, title: r.book_title, author: r.book_author, type: r.book_type, coverUrl: r.book_cover_url,
+              genres: r.book_genres ?? [] },
       review: r.review_id ? { id: r.review_id, rating: r.review_rating, body: r.review_body } : null,
     })));
   }
