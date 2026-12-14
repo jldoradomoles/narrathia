@@ -37,6 +37,7 @@
       [
         "expo-camera",
         {
+          "cameraPermission": "Narrathia usa la cámara para leer el código de barras de tus libros.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -60,7 +61,8 @@
       "expo-image",
       "@clerk/expo",
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true

@@ -1,0 +1,239 @@
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+
+jest.setTimeout(20000);
+
+// No camera in Jest: a View that keeps the scanner callbacks as props, and a permission the test sets.
+const mockRequestPermission = jest.fn();
+let mockPermission: { granted: boolean; canAskAgain: boolean } | null = { granted: true, canAskAgain: true };
+jest.mock('expo-camera', () => {
+  const { View } = jest.requireActual('react-native');
+  return {
+    CameraView: (props: Record<string, unknown>) => <View testID="camera" {...props} />,
+    useCameraPermissions: () => [mockPermission, mockRequestPermission],
+  };
+});
+
+const ISBN = '9788437604947';
+const NEW_ID = '6f1c0f7e-0000-4000-8000-0000000000bb';
+
+const FOUND = {
+  title: 'Cien años de soledad',
+  author: 'Gabriel García Márquez',
+  synopsis: 'Macondo.',
+  pageCount: 471,
+  publishedDate: '2007-03-01',
+  publisher: 'Cátedra',
+  language: 'es',
+  coverUrl: 'https://covers.example/c.jpg',
+};
+
+type Call = { method: string; url: string; body?: any };
+
+const json = (status: number, body?: unknown) =>
+  Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
+
+const originalFetch = global.fetch;
+beforeEach(() => {
+  mockPermission = { granted: true, canAskAgain: true };
+  mockRequestPermission.mockReset();
+});
+afterEach(() => {
+  global.fetch = originalFetch;
+});
+
+function mockApi({ lookup = { isbn: ISBN, book: null, found: FOUND } as unknown, createStatus = 201 } = {}) {
+  const calls: Call[] = [];
+  global.fetch = jest.fn((url: string, init?: { method?: string; body?: string }) => {
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(init.body) : undefined;
+    calls.push({ method, url, body });
+    if (url.includes('/api/books/isbn/')) return json(200, lookup);
+    if (method === 'POST' && url.endsWith('/api/books')) {
+      return createStatus === 201 ? json(201, { id: NEW_ID }) : json(createStatus, { error: 'x' });
+    }
+    if (url.endsWith('/api/genres')) {
+      return json(200, [
+        { id: 1, slug: 'clasicos', name: 'Clásicos' },
+        { id: 2, slug: 'realismo-magico', name: 'Realismo mágico' },
+      ]);
+    }
+    // Descubrir's sections and the book page: never answer, they are not under test.
+    return new Promise(() => {});
+  }) as unknown as typeof fetch;
+  return calls;
+}
+
+async function openAddBook() {
+  await renderRouter('./app', { initialUrl: '/inicio/nuevo-libro' });
+}
+
+async function openManual() {
+  await openAddBook();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Introducir a mano' }));
+}
+
+async function scan(data: string) {
+  const camera = await screen.findByTestId('camera');
+  await act(async () => {
+    (camera.props.onBarcodeScanned as (r: { type: string; data: string }) => void)({ type: 'ean13', data });
+  });
+}
+
+const valueOf = (label: string) => screen.getByLabelText(label).props.value;
+
+describe('Dar de alta un libro', () => {
+  it('opens from Descubrir', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/inicio/descubrir' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta un libro' }));
+    expect(screen).toHavePathname('/inicio/nuevo-libro');
+  });
+
+  it('creates a book typed by hand and opens its page', async () => {
+    const calls = mockApi();
+    await openManual();
+    await fireEvent.changeText(screen.getByLabelText('Título'), '  Rayuela ');
+    await fireEvent.changeText(screen.getByLabelText('Autor o autora'), 'Julio Cortázar');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Novela gráfica' }));
+    await fireEvent.changeText(screen.getByLabelText('Páginas'), '600');
+    await fireEvent.changeText(screen.getByLabelText('Año de publicación'), '1963');
+    await fireEvent.changeText(screen.getByLabelText('Editorial'), 'Sudamericana');
+    await fireEvent.press(await screen.findByRole('checkbox', { name: 'Clásicos' }));
+    await fireEvent.changeText(screen.getByLabelText('Sinopsis'), 'Una rayuela.');
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+
+    const post = calls.find((c) => c.method === 'POST');
+    expect(post?.body).toEqual({
+      title: 'Rayuela',
+      author: 'Julio Cortázar',
+      type: 'graphic_novel',
+      isbn: null,
+      pageCount: 600,
+      publishedDate: '1963',
+      publisher: 'Sudamericana',
+      synopsis: 'Una rayuela.',
+      coverUrl: null,
+      genres: ['clasicos'],
+    });
+    expect(screen).toHavePathname(`/biblioteca/${NEW_ID}`);
+  });
+
+  it('asks for a title and an author before saving', async () => {
+    const calls = mockApi();
+    await openManual();
+    await fireEvent.changeText(screen.getByLabelText('Título'), 'Rayuela');
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    expect(screen.getByText('Escribe el título y el autor o autora.')).toBeTruthy();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('checks the ISBN, pages and year before saving', async () => {
+    const calls = mockApi();
+    await openManual();
+    await fireEvent.changeText(screen.getByLabelText('Título'), 'Rayuela');
+    await fireEvent.changeText(screen.getByLabelText('Autor o autora'), 'Julio Cortázar');
+
+    await fireEvent.changeText(screen.getByLabelText('ISBN'), '9788437604948');
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    expect(screen.getByText('El ISBN no es válido.')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('ISBN'), '');
+    await fireEvent.changeText(screen.getByLabelText('Páginas'), '0');
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    expect(screen.getByText('Las páginas deben ser un número mayor que 0.')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('Páginas'), '');
+    await fireEvent.changeText(screen.getByLabelText('Año de publicación'), '63');
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    expect(screen.getByText('Escribe el año con cuatro cifras.')).toBeTruthy();
+
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('fills the form from a scanned barcode and saves what was found', async () => {
+    const calls = mockApi();
+    await openAddBook();
+    await scan(ISBN);
+
+    expect(calls.some((c) => c.url.endsWith(`/api/books/isbn/${ISBN}`))).toBe(true);
+    expect(await screen.findByText('Hemos rellenado los datos que encontramos. Revísalos antes de guardar.')).toBeTruthy();
+    expect(valueOf('Título')).toBe('Cien años de soledad');
+    expect(valueOf('Autor o autora')).toBe('Gabriel García Márquez');
+    expect(valueOf('ISBN')).toBe(ISBN);
+    expect(valueOf('Páginas')).toBe('471');
+    expect(valueOf('Año de publicación')).toBe('2007');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    const post = calls.find((c) => c.method === 'POST');
+    expect(post?.body).toMatchObject({
+      isbn: ISBN,
+      publishedDate: '2007-03-01',
+      coverUrl: FOUND.coverUrl,
+      synopsis: 'Macondo.',
+      publisher: 'Cátedra',
+    });
+  });
+
+  it('points to the book when the scanned one is already in Narrathia', async () => {
+    mockApi({ lookup: { isbn: ISBN, book: { id: 'b1', title: 'Cien años de soledad', author: 'GGM' }, found: null } });
+    await openAddBook();
+    await scan(ISBN);
+    expect(await screen.findByText('Este libro ya está en Narrathia')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver ficha' }));
+    expect(screen).toHavePathname('/biblioteca/b1');
+  });
+
+  it('keeps the ISBN and asks for the rest when nobody knows the book', async () => {
+    mockApi({ lookup: { isbn: ISBN, book: null, found: null } });
+    await openAddBook();
+    await scan(ISBN);
+    expect(await screen.findByText('No hemos encontrado este ISBN. Rellena los datos a mano.')).toBeTruthy();
+    expect(valueOf('ISBN')).toBe(ISBN);
+    expect(valueOf('Título')).toBe('');
+  });
+
+  it('ignores barcodes that are not a book ISBN', async () => {
+    const calls = mockApi();
+    await openAddBook();
+    await scan('5901234123457');
+    expect(screen.getByText('Ese código no es el ISBN de un libro.')).toBeTruthy();
+    expect(calls.some((c) => c.url.includes('/api/books/isbn/'))).toBe(false);
+  });
+
+  it('asks for the camera permission', async () => {
+    mockApi();
+    mockPermission = { granted: false, canAskAgain: true };
+    await openAddBook();
+    expect(screen.queryByTestId('camera')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Permitir cámara' }));
+    expect(mockRequestPermission).toHaveBeenCalled();
+  });
+
+  it('looks up an ISBN typed by hand', async () => {
+    const calls = mockApi();
+    await openManual();
+    await fireEvent.changeText(screen.getByLabelText('ISBN'), '978-84-376-0494-7');
+    await fireEvent.press(screen.getByRole('button', { name: 'Buscar ISBN' }));
+    expect(calls.some((c) => c.url.endsWith(`/api/books/isbn/${ISBN}`))).toBe(true);
+    expect(await screen.findByDisplayValue('Cien años de soledad')).toBeTruthy();
+  });
+
+  it('says when the book was added by someone else meanwhile', async () => {
+    mockApi({ createStatus: 409, lookup: { isbn: ISBN, book: { id: 'b1', title: 'T', author: 'A' }, found: null } });
+    await openManual();
+    await fireEvent.changeText(screen.getByLabelText('Título'), 'Cien años de soledad');
+    await fireEvent.changeText(screen.getByLabelText('Autor o autora'), 'GGM');
+    await fireEvent.changeText(screen.getByLabelText('ISBN'), ISBN);
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    expect(await screen.findByText('Este libro ya está en Narrathia')).toBeTruthy();
+  });
+
+  it('says when saving fails', async () => {
+    mockApi({ createStatus: 500 });
+    await openManual();
+    await fireEvent.changeText(screen.getByLabelText('Título'), 'Rayuela');
+    await fireEvent.changeText(screen.getByLabelText('Autor o autora'), 'Julio Cortázar');
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    expect(await screen.findByText('No se pudo dar de alta el libro. Inténtalo de nuevo.')).toBeTruthy();
+  });
+});

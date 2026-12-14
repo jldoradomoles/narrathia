@@ -55,6 +55,24 @@ export default function DescubrirScreen() {
         </View>
       </View>
 
+      <View style={styles.addWrap}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Dar de alta un libro"
+          onPress={() => router.push('/inicio/nuevo-libro')}
+          style={({ pressed }) => [styles.add, pressed && { opacity: 0.85 }]}
+        >
+          <View style={styles.addIcon}>
+            <Icon name="barcode" size={18} color={Colors.primary} />
+          </View>
+          <View style={styles.addBody}>
+            <Text style={styles.addTitle}>¿Falta algún libro?</Text>
+            <Text style={styles.addText}>Dalo de alta escaneando su código de barras o a mano</Text>
+          </View>
+          <Icon name="plus" size={18} color={Colors.primary} />
+        </Pressable>
+      </View>
+
       {search ? (
         <SearchResults query={search} />
       ) : (
@@ -211,6 +229,30 @@ function RowCard({ book, style }: { book: BookSummary; style?: object }) {
 }
 
 const styles = StyleSheet.create({
+  addWrap: { paddingHorizontal: 16, paddingBottom: 6 },
+  add: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: Colors.card,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    boxShadow: Shadows.card,
+  },
+  addIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.chip,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addBody: { flex: 1 },
+  addTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.text },
+  addText: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.textMuted, marginTop: 2 },
   header: { height: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { flex: 1, fontFamily: Fonts.serifSemiBold, fontSize: 20, color: Colors.primary },
   searchWrap: { paddingHorizontal: 16, paddingBottom: 14 },

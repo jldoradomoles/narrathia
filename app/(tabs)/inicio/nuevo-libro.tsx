@@ -1,0 +1,673 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
+import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
+import { coverColors, type BookType, type IsbnLookup, type NewBook } from '@/api/books';
+import { ApiError } from '@/api/client';
+import { useGenres } from '@/api/genres';
+import { useNewBook } from '@/api/newBook';
+import { Icon, type IconName } from '@/components/Icon';
+import { Screen } from '@/components/Screen';
+import { Card, Cover, ScreenHeader, SectionBanner } from '@/components/ui';
+import { normalizeIsbn } from '@/lib/isbn';
+import { Colors, Fonts, Radius, Shadows } from '@/theme';
+
+type Mode = 'scan' | 'manual';
+type Existing = NonNullable<IsbnLookup['book']>;
+
+const TYPES: { value: BookType; label: string }[] = [
+  { value: 'book', label: 'Libro' },
+  { value: 'comic', label: 'Cómic' },
+  { value: 'manga', label: 'Manga' },
+  { value: 'graphic_novel', label: 'Novela gráfica' },
+];
+
+const MAX_GENRES = 5;
+
+type Form = {
+  isbn: string;
+  title: string;
+  author: string;
+  type: BookType;
+  pages: string;
+  year: string;
+  publisher: string;
+  synopsis: string;
+  genres: string[];
+  /** From a lookup: kept as they came, the form has no field for them. */
+  coverUrl: string | null;
+  publishedDate: string | null;
+};
+
+const EMPTY: Form = {
+  isbn: '',
+  title: '',
+  author: '',
+  type: 'book',
+  pages: '',
+  year: '',
+  publisher: '',
+  synopsis: '',
+  genres: [],
+  coverUrl: null,
+  publishedDate: null,
+};
+
+const orNull = (value: string) => value.trim() || null;
+
+/** The book to send, or the message that explains what to fix. */
+function toNewBook(form: Form): NewBook | string {
+  const title = form.title.trim();
+  const author = form.author.trim();
+  if (!title || !author) return 'Escribe el título y el autor o autora.';
+  const isbn = form.isbn.trim() ? normalizeIsbn(form.isbn) : null;
+  if (form.isbn.trim() && !isbn) return 'El ISBN no es válido.';
+  const pages = form.pages.trim();
+  if (pages && !(/^\d+$/.test(pages) && Number(pages) > 0)) return 'Las páginas deben ser un número mayor que 0.';
+  const year = form.year.trim();
+  if (year && !/^\d{4}$/.test(year)) return 'Escribe el año con cuatro cifras.';
+  return {
+    title,
+    author,
+    type: form.type,
+    isbn,
+    pageCount: pages ? Number(pages) : null,
+    // The full date found by the lookup, unless the year was changed.
+    publishedDate: !year ? null : form.publishedDate?.startsWith(year) ? form.publishedDate : year,
+    publisher: orNull(form.publisher),
+    synopsis: orNull(form.synopsis),
+    coverUrl: form.coverUrl,
+    genres: form.genres,
+  };
+}
+
+export default function NewBookScreen() {
+  const { lookup, create } = useNewBook();
+  const [mode, setMode] = useState<Mode>('scan');
+  const [form, setForm] = useState<Form>(EMPTY);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [existing, setExisting] = useState<Existing | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  /** Looks an ISBN up: points to the catalogue book, or fills the form with what was found. */
+  const search = async (isbn: string) => {
+    setSearching(true);
+    setScanMessage(null);
+    setError(null);
+    try {
+      const result = await lookup(isbn);
+      if (result.book) {
+        setExisting(result.book);
+        return;
+      }
+      const found = result.found;
+      setForm((f) => ({
+        ...(found ? EMPTY : f),
+        isbn: result.isbn,
+        ...(found
+          ? {
+              title: found.title,
+              author: found.author,
+              pages: found.pageCount ? String(found.pageCount) : '',
+              year: found.publishedDate?.slice(0, 4) ?? '',
+              publisher: found.publisher ?? '',
+              synopsis: found.synopsis ?? '',
+              coverUrl: found.coverUrl,
+              publishedDate: found.publishedDate,
+            }
+          : {}),
+      }));
+      setNotice(
+        found
+          ? 'Hemos rellenado los datos que encontramos. Revísalos antes de guardar.'
+          : 'No hemos encontrado este ISBN. Rellena los datos a mano.',
+      );
+      setMode('manual');
+    } catch {
+      const text = 'No se pudo buscar el libro. Comprueba tu conexión e inténtalo de nuevo.';
+      if (mode === 'scan') setScanMessage(text);
+      else setError(text);
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const onSave = async () => {
+    const book = toNewBook(form);
+    if (typeof book === 'string') {
+      setError(book);
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      const id = await create(book);
+      router.replace(`/biblioteca/${id}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && book.isbn) {
+        // Someone added it meanwhile: show that book instead.
+        try {
+          const result = await lookup(book.isbn);
+          if (result.book) {
+            setExisting(result.book);
+            return;
+          }
+        } catch {
+          // Fall through to the generic message.
+        }
+      }
+      setError('No se pudo dar de alta el libro. Inténtalo de nuevo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const startOver = () => {
+    setExisting(null);
+    setForm(EMPTY);
+    setNotice(null);
+    setError(null);
+    setScanMessage(null);
+  };
+
+  return (
+    <Screen header={<ScreenHeader title="Dar de alta un libro" icon="plus" />}>
+      <View style={styles.pad}>
+        <View accessibilityRole="tablist" style={styles.tabs}>
+          <ModeTab icon="barcode" label="Escanear código" active={mode === 'scan'} onPress={() => setMode('scan')} />
+          <ModeTab icon="edit" label="Introducir a mano" active={mode === 'manual'} onPress={() => setMode('manual')} />
+        </View>
+
+        {existing ? (
+          <ExistingBook book={existing} onAnother={startOver} />
+        ) : mode === 'scan' ? (
+          <Scanner searching={searching} message={scanMessage} onMessage={setScanMessage} onIsbn={search} />
+        ) : (
+          <>
+            {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+            <BookForm
+              form={form}
+              set={set}
+              searching={searching}
+              onSearch={() => {
+                const isbn = normalizeIsbn(form.isbn);
+                if (isbn) search(isbn);
+                else setError('El ISBN no es válido.');
+              }}
+            />
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dar de alta"
+              accessibilityState={{ busy: saving, disabled: saving }}
+              onPress={onSave}
+              disabled={saving}
+              style={({ pressed }) => [styles.save, (pressed || saving) && { opacity: 0.9 }]}
+            >
+              {saving ? (
+                <ActivityIndicator color={Colors.white} />
+              ) : (
+                <Icon name="check" size={18} color={Colors.white} strokeWidth={2.4} />
+              )}
+              <Text style={styles.saveText}>Dar de alta</Text>
+            </Pressable>
+          </>
+        )}
+      </View>
+    </Screen>
+  );
+}
+
+function ModeTab({ icon, label, active, onPress }: { icon: IconName; label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={[styles.tab, active && styles.tabActive]}
+    >
+      <Icon name={icon} size={16} color={active ? Colors.white : Colors.primary} />
+      <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** The camera, reading EAN-13 barcodes until one is a book's ISBN. */
+function Scanner({
+  searching,
+  message,
+  onMessage,
+  onIsbn,
+}: {
+  searching: boolean;
+  message: string | null;
+  onMessage: (text: string | null) => void;
+  onIsbn: (isbn: string) => void;
+}) {
+  const [permission, requestPermission] = useCameraPermissions();
+  // The camera reports the same code many times a second: handle each one once.
+  const last = useRef<string | null>(null);
+
+  if (!permission) {
+    return (
+      <Card style={styles.block}>
+        <ActivityIndicator color={Colors.primary} />
+      </Card>
+    );
+  }
+
+  if (!permission.granted) {
+    return (
+      <Card style={[styles.block, styles.center]}>
+        <Icon name="barcode" size={34} color={Colors.primary} />
+        <Text style={styles.centerText}>
+          {permission.canAskAgain
+            ? 'Necesitamos la cámara para leer el código de barras del libro.'
+            : 'Activa el permiso de cámara de Narrathia en los ajustes del móvil para escanear libros.'}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => (permission.canAskAgain ? requestPermission() : Linking.openSettings())}
+          style={({ pressed }) => [styles.secondary, pressed && { opacity: 0.85 }]}
+        >
+          <Text style={styles.secondaryText}>{permission.canAskAgain ? 'Permitir cámara' : 'Abrir ajustes'}</Text>
+        </Pressable>
+      </Card>
+    );
+  }
+
+  const onScanned = ({ data }: BarcodeScanningResult) => {
+    if (data === last.current) return;
+    last.current = data;
+    const isbn = normalizeIsbn(data);
+    if (!isbn) {
+      onMessage('Ese código no es el ISBN de un libro.');
+      return;
+    }
+    // Allow the same code again if this search fails.
+    last.current = null;
+    onIsbn(isbn);
+  };
+
+  return (
+    <View style={styles.block}>
+      <View style={styles.cameraFrame}>
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          barcodeScannerSettings={{ barcodeTypes: ['ean13'] }}
+          onBarcodeScanned={searching ? undefined : onScanned}
+        />
+        <View pointerEvents="none" style={styles.aim} />
+        {searching ? (
+          <View style={styles.searching}>
+            <ActivityIndicator color={Colors.white} />
+            <Text style={styles.searchingText}>Buscando el libro…</Text>
+          </View>
+        ) : null}
+      </View>
+      <Text style={styles.hint}>Apunta al código de barras de la contraportada.</Text>
+      {message ? <Text style={styles.error}>{message}</Text> : null}
+    </View>
+  );
+}
+
+function ExistingBook({ book, onAnother }: { book: Existing; onAnother: () => void }) {
+  return (
+    <Card style={[styles.block, styles.center]}>
+      <Cover colors={coverColors(book.id)} width={70} height={96} />
+      <Text style={styles.existingTitle}>Este libro ya está en Narrathia</Text>
+      <Text style={styles.centerText}>
+        {book.title} · {book.author}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Ver ficha"
+        onPress={() => router.replace(`/biblioteca/${book.id}`)}
+        style={({ pressed }) => [styles.save, styles.full, pressed && { opacity: 0.9 }]}
+      >
+        <Icon name="book" size={18} color={Colors.white} />
+        <Text style={styles.saveText}>Ver ficha</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={onAnother} hitSlop={8}>
+        <Text style={styles.link}>Dar de alta otro libro</Text>
+      </Pressable>
+    </Card>
+  );
+}
+
+function BookForm({
+  form,
+  set,
+  searching,
+  onSearch,
+}: {
+  form: Form;
+  set: <K extends keyof Form>(key: K, value: Form[K]) => void;
+  searching: boolean;
+  onSearch: () => void;
+}) {
+  const genres = useGenres();
+  const toggleGenre = (slug: string) =>
+    set('genres', form.genres.includes(slug) ? form.genres.filter((g) => g !== slug) : [...form.genres, slug]);
+
+  return (
+    <>
+      <Card style={styles.block}>
+        <SectionBanner icon="book" title="Datos del libro" />
+        {form.coverUrl ? (
+          <View style={styles.coverRow}>
+            <Cover colors={coverColors(form.isbn || form.title)} uri={form.coverUrl} width={70} height={96} />
+          </View>
+        ) : null}
+
+        <Field label="ISBN">
+          <View style={styles.isbnRow}>
+            <Input
+              label="ISBN"
+              value={form.isbn}
+              onChangeText={(v) => set('isbn', v)}
+              keyboardType="numeric"
+              placeholder="978…"
+              style={styles.flex}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buscar ISBN"
+              accessibilityState={{ busy: searching, disabled: searching }}
+              disabled={searching}
+              onPress={onSearch}
+              style={({ pressed }) => [styles.searchButton, pressed && { opacity: 0.85 }]}
+            >
+              {searching ? (
+                <ActivityIndicator color={Colors.primary} />
+              ) : (
+                <Icon name="search" size={17} color={Colors.primary} />
+              )}
+            </Pressable>
+          </View>
+        </Field>
+        <Field label="Título *">
+          <Input label="Título" value={form.title} onChangeText={(v) => set('title', v)} />
+        </Field>
+        <Field label="Autor o autora *">
+          <Input label="Autor o autora" value={form.author} onChangeText={(v) => set('author', v)} />
+        </Field>
+
+        <Field label="Tipo">
+          <View accessibilityRole="radiogroup" style={styles.options}>
+            {TYPES.map((t) => (
+              <Option
+                key={t.value}
+                role="radio"
+                label={t.label}
+                selected={form.type === t.value}
+                onPress={() => set('type', t.value)}
+              />
+            ))}
+          </View>
+        </Field>
+
+        <View style={styles.pair}>
+          <Field label="Páginas" style={styles.flex}>
+            <Input label="Páginas" value={form.pages} onChangeText={(v) => set('pages', v)} keyboardType="numeric" />
+          </Field>
+          <Field label="Año de publicación" style={styles.flex}>
+            <Input
+              label="Año de publicación"
+              value={form.year}
+              onChangeText={(v) => set('year', v)}
+              keyboardType="numeric"
+              maxLength={4}
+              placeholder="aaaa"
+            />
+          </Field>
+        </View>
+        <Field label="Editorial">
+          <Input label="Editorial" value={form.publisher} onChangeText={(v) => set('publisher', v)} />
+        </Field>
+      </Card>
+
+      <Card style={styles.block}>
+        <SectionBanner icon="bookmark" title="Géneros" />
+        <Text style={styles.hint}>Elige hasta {MAX_GENRES}.</Text>
+        {genres.state === 'ready' ? (
+          <View style={styles.options}>
+            {genres.data.map((g) => {
+              const selected = form.genres.includes(g.slug);
+              return (
+                <Option
+                  key={g.slug}
+                  role="checkbox"
+                  label={g.name}
+                  selected={selected}
+                  disabled={!selected && form.genres.length >= MAX_GENRES}
+                  onPress={() => toggleGenre(g.slug)}
+                />
+              );
+            })}
+          </View>
+        ) : genres.state === 'loading' ? (
+          <ActivityIndicator color={Colors.primary} />
+        ) : (
+          <Pressable accessibilityRole="button" onPress={genres.reload} hitSlop={8}>
+            <Text style={styles.link}>No se pudieron cargar los géneros. Reintentar</Text>
+          </Pressable>
+        )}
+      </Card>
+
+      <Card style={styles.block}>
+        <SectionBanner icon="fileText" title="Sinopsis" />
+        <Input
+          label="Sinopsis"
+          value={form.synopsis}
+          onChangeText={(v) => set('synopsis', v)}
+          multiline
+          style={styles.synopsis}
+        />
+      </Card>
+    </>
+  );
+}
+
+function Field({ label, children, style }: { label: string; children: ReactNode; style?: object }) {
+  return (
+    <View style={[styles.field, style]}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      {children}
+    </View>
+  );
+}
+
+function Input({
+  label,
+  style,
+  ...props
+}: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  keyboardType?: 'numeric';
+  placeholder?: string;
+  maxLength?: number;
+  multiline?: boolean;
+  style?: object;
+}) {
+  return (
+    <TextInput
+      accessibilityLabel={label}
+      placeholderTextColor={Colors.placeholder}
+      textAlignVertical={props.multiline ? 'top' : 'center'}
+      style={[styles.input, style]}
+      {...props}
+    />
+  );
+}
+
+function Option({
+  role,
+  label,
+  selected,
+  disabled = false,
+  onPress,
+}: {
+  role: 'radio' | 'checkbox';
+  label: string;
+  selected: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityLabel={label}
+      accessibilityState={role === 'radio' ? { selected, disabled } : { checked: selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.option, selected && styles.optionActive, disabled && styles.optionDisabled]}
+    >
+      <Text style={[styles.optionText, selected && styles.optionTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  pad: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
+  block: { marginTop: 14 },
+  tabs: {
+    flexDirection: 'row',
+    gap: 6,
+    padding: 4,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.chip,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+  },
+  tab: {
+    flex: 1,
+    height: 40,
+    borderRadius: Radius.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  tabActive: { backgroundColor: Colors.primary, boxShadow: Shadows.raised },
+  tabText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.primary },
+  tabTextActive: { color: Colors.white },
+  cameraFrame: {
+    height: 280,
+    borderRadius: Radius.lg,
+    overflow: 'hidden',
+    backgroundColor: Colors.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  aim: {
+    width: '78%',
+    height: 110,
+    borderRadius: Radius.md,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.85)',
+  },
+  searching: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(42,18,24,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  searchingText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.white },
+  hint: { marginTop: 8, fontFamily: Fonts.sansItalic, fontSize: 12, color: Colors.textMuted, textAlign: 'center' },
+  center: { alignItems: 'center', gap: 12 },
+  centerText: { fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20, color: Colors.textBody, textAlign: 'center' },
+  existingTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 18, color: Colors.primary, textAlign: 'center' },
+  notice: {
+    marginTop: 14,
+    padding: 12,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.chip,
+    fontFamily: Fonts.sansMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.textSecondary,
+  },
+  coverRow: { alignItems: 'center', marginBottom: 12 },
+  field: { marginBottom: 12, gap: 6 },
+  fieldLabel: { fontFamily: Fonts.sansSemiBold, fontSize: 12.5, color: Colors.text },
+  input: {
+    minHeight: 42,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.chipBorder,
+    backgroundColor: Colors.white,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    color: Colors.text,
+  },
+  synopsis: { minHeight: 120 },
+  isbnRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    borderColor: Colors.chipBorderStrong,
+    backgroundColor: Colors.chip,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pair: { flexDirection: 'row', gap: 10 },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  option: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.chipBorder,
+    backgroundColor: Colors.card,
+  },
+  optionActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  optionDisabled: { opacity: 0.45 },
+  optionText: { fontFamily: Fonts.sansMedium, fontSize: 12.5, color: Colors.textSecondary },
+  optionTextActive: { color: Colors.white, fontFamily: Fonts.sansSemiBold },
+  error: { marginTop: 12, fontFamily: Fonts.sansMedium, fontSize: 13, color: Colors.primary, textAlign: 'center' },
+  save: {
+    marginTop: 16,
+    height: 50,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    boxShadow: Shadows.raised,
+  },
+  full: { alignSelf: 'stretch', marginTop: 4 },
+  saveText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.white },
+  secondary: {
+    height: 44,
+    paddingHorizontal: 22,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.chipBorderStrong,
+    backgroundColor: Colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
+  link: { fontFamily: Fonts.sansSemiBold, fontSize: 13.5, color: Colors.primary, textAlign: 'center' },
+});

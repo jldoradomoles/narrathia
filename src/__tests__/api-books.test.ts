@@ -136,3 +136,55 @@ describe('GET /api/user-books bookId', () => {
     expect(values).not.toContain('b1');
   });
 });
+
+describe('GET /api/reviews mine', () => {
+  async function reviews(query: Record<string, string>) {
+    const req = { method: 'GET', headers: {}, query: { path: 'reviews', ...query } } as unknown as VercelRequest;
+    const res = fakeRes();
+    await handler(req, res as unknown as VercelResponse);
+    return res;
+  }
+
+  it('keeps only the signed-in user review with mine=true', async () => {
+    const res = await reviews({ bookId: 'b1', mine: 'true' });
+    expect(res.statusCode).toBe(200);
+    for (const call of mockSql.mock.calls) {
+      const [strings, ...values] = call as [TemplateStringsArray, ...unknown[]];
+      expect(strings.join('?')).toMatch(/u\.clerk_id = \?|clerk_id = \?/);
+      expect(values).toContain('clerk_1');
+    }
+  });
+
+  it('answers 401 to mine=true without a session', async () => {
+    const { requireAuth } = jest.requireMock('../../api/_auth') as { requireAuth: jest.Mock };
+    requireAuth.mockRejectedValueOnce({ status: 401, error: 'Unauthorized' });
+    const res = await reviews({ bookId: 'b1', mine: 'true' });
+    expect(res.statusCode).toBe(401);
+  });
+});
+
+describe('GET /api/user-books review', () => {
+  it("joins the user's own review of each book", async () => {
+    mockSql.mockReset();
+    mockSql.mockResolvedValueOnce([
+      {
+        id: 'ub1', status: 'finished', current_page: null, start_date: '2026-11-01', end_date: '2026-11-20',
+        is_favorite: false, created_at: 'c', updated_at: 'u', book_id: 'b1', book_title: 'T', book_author: 'A',
+        book_type: 'book', book_cover_url: null, review_id: 'r1', review_rating: 4, review_body: 'Bien',
+      },
+      {
+        id: 'ub2', status: 'want', current_page: null, start_date: null, end_date: null,
+        is_favorite: false, created_at: 'c', updated_at: 'u', book_id: 'b2', book_title: 'T2', book_author: 'A2',
+        book_type: 'book', book_cover_url: null, review_id: null, review_rating: null, review_body: null,
+      },
+    ]);
+    const req = { method: 'GET', headers: {}, query: { path: 'user-books' } } as unknown as VercelRequest;
+    const res = fakeRes();
+    await handler(req, res as unknown as VercelResponse);
+    const [strings] = mockSql.mock.calls[0] as [TemplateStringsArray];
+    expect(strings.join('?')).toMatch(/LEFT JOIN reviews r ON r\.user_id = ub\.user_id AND r\.book_id = ub\.book_id/);
+    const body = res.body as { review: unknown }[];
+    expect(body[0].review).toEqual({ id: 'r1', rating: 4, body: 'Bien' });
+    expect(body[1].review).toBeNull();
+  });
+});

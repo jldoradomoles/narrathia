@@ -174,6 +174,16 @@ export function Stars({ value, size = 13, gap = 3 }: { value: number; size?: num
   );
 }
 
+/** The ribbon that titles a card section (Ficha del libro, Registro de lectura). */
+export function SectionBanner({ icon, title }: { icon: IconName; title: string }) {
+  return (
+    <View style={styles.banner}>
+      <Icon name={icon} size={15} color={Colors.white} />
+      <Text style={styles.bannerText}>{title}</Text>
+    </View>
+  );
+}
+
 export function SectionTitle({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return (
     <View style={styles.sectionRow}>
@@ -235,6 +245,19 @@ export function ComingSoon({ title, icon, description }: { title: string; icon: 
 
 const styles = StyleSheet.create({
   circle: { alignItems: 'center', justifyContent: 'center' },
+  banner: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginBottom: 10,
+    boxShadow: Shadows.raised,
+  },
+  bannerText: { fontFamily: Fonts.serifSemiBold, fontSize: 15, color: Colors.white },
   header: { height: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerCentered: { justifyContent: 'space-between' },
   headerTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 20, color: Colors.primary },

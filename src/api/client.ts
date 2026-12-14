@@ -64,6 +64,11 @@ async function apiSend(method: string, path: string, token: string | null, body?
   return res;
 }
 
+/** GETs an API path once (outside a screen's data hooks) and returns the JSON answer. Throws ApiError on failure. */
+export async function apiGet<T>(path: string, token: string | null): Promise<T> {
+  return (await (await apiSend('GET', path, token)).json()) as T;
+}
+
 /** PATCHes an API path with a JSON body and returns the JSON answer. Throws ApiError on failure. */
 export async function apiPatch<T>(path: string, body: unknown, token: string | null): Promise<T> {
   return (await (await apiSend('PATCH', path, token, body)).json()) as T;

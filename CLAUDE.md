@@ -28,7 +28,7 @@ No hay ESLint configurado, así que `npx expo lint` (que menciona `AGENTS.md`) n
 - `app/_layout.tsx` envuelve la app en `ClerkProvider` (con la caché de tokens en `expo-secure-store`) y carga las fuentes.
 - `app/(auth)/` tiene `sign-in`, `sign-up`, `sso-callback` y `onboarding`. `app/(tabs)/_layout.tsx` manda a `/(auth)/sign-in` a quien no ha iniciado sesión, y a `/(auth)/onboarding` a quien sí la tiene pero aún no tiene perfil en la API (`GET /api/users/me` → 404; lo hace `useOnboardingRedirect`).
 - `app/(tabs)/_layout.tsx` define las cinco pestañas, en este orden: `inicio`, `biblioteca`, `retos`, `comunidad` y `perfil`. Su lista está en `TABS`, dentro de `src/components/TabBar.tsx`.
-- Cada pestaña tiene su propio `_layout.tsx` con una pila (`SectionStack`), así que las pantallas internas se apilan dentro de la pestaña. Diario y Descubrir cuelgan de `inicio`, y la ficha del libro, de `biblioteca/[id]`.
+- Cada pestaña tiene su propio `_layout.tsx` con una pila (`SectionStack`), así que las pantallas internas se apilan dentro de la pestaña. Diario, Descubrir y el alta de libros (`inicio/nuevo-libro`, enlazada desde Descubrir) cuelgan de `inicio`; la ficha del libro es `biblioteca/[id]` (`[id]/index.tsx`) y su registro de lectura, `biblioteca/[id]/registro` (con `from=registros` vuelve a la lista de registros en lugar de a la ficha). Para volver del registro a la ficha se usa `router.dismissTo`: `router.back()` puede acabar en la lista de Biblioteca, que es la ruta inicial de la pila.
 - Usa el alias `@/` para importar desde `src/` (por ejemplo `@/theme`).
 
 ## Particularidades de esta versión de Expo (SDK 58)
@@ -49,9 +49,11 @@ No hay ESLint configurado, así que `npx expo lint` (que menciona `AGENTS.md`) n
 
 ## Datos
 
-- Las pantallas están pasando de los datos de ejemplo a la API. Perfil ya lee el usuario real con `useMe()` (`src/api/me.ts`), y Descubrir lee géneros y libros del catálogo con `useGenres()` y `useBooks()` (`src/api/books.ts`). El resto sigue sacando su contenido de `src/data/sample.ts`.
+- Las pantallas están pasando de los datos de ejemplo a la API. Perfil ya lee el usuario real con `useMe()` (`src/api/me.ts`), Descubrir lee géneros y libros del catálogo con `useGenres()` y `useBooks()` (`src/api/books.ts`), y Biblioteca (listas «Mis libros», «En lectura», «Leídos») y «Mis registros de lectura» (`biblioteca/registros`) leen la biblioteca del usuario con `useLibrary()` (`src/api/userBooks.ts`); cada entrada trae la reseña del propio usuario. La cuadrícula de géneros de Biblioteca es ilustración del diseño, no datos. El resto sigue sacando su contenido de `src/data/sample.ts`.
+- El registro de lectura guarda con `useSaveReading` (`src/api/reading.ts`): pone el libro en la biblioteca del usuario (`finished` si tiene fecha de fin, `reading` si no) y crea o actualiza su reseña si eligió valoración. Los cinco niveles de «Mi valoración» son las notas 1–5 de `reviews` (`src/lib/ratingLevels.ts`). Las fechas se eligen con `DateField` (`@react-native-community/datetimepicker`); en las pruebas hay que simular ese módulo, como en `reading-log.test.tsx`.
 - La ficha del libro (`biblioteca/[id]`) es mixta: si el id es de un libro de ejemplo usa `sample.ts` (Biblioteca y Diario aún enlazan a esos ids); si no, lo carga con `useBook(id)`. Quita esa rama cuando esas pantallas pasen a la API.
 - Para leer de la API desde la app, usa `useApiGet<T>(path)` de `src/api/client.ts`: añade el token de Clerk, usa `EXPO_PUBLIC_API_URL` como base y devuelve `{ state: 'loading' | 'error' | 'ready', data?, reload }`. Crea un hook por recurso en `src/api/` (como `useMe`) en lugar de llamar a `fetch` desde las pantallas.
+- El alta de libros (`inicio/nuevo-libro`) usa `useNewBook()` (`src/api/newBook.ts`): `POST /api/books` crea el libro con sus géneros, y `GET /api/books/isbn/:isbn` devuelve el libro del catálogo con ese ISBN o, si no está, lo que saben Google Books y Open Library (`api/_bookLookup.ts`; solo sale del servidor el ISBN). Los ISBN se guardan como ISBN-13; las reglas están en `api/_isbn.ts` y la app las reutiliza desde `src/lib/isbn.ts`. El escáner usa `CameraView` de `expo-camera`; en las pruebas hay que simular ese módulo, como en `add-book.test.tsx`.
 - Las stores de Zustand (`src/store/`) existen, pero las pantallas aún no las usan.
 
 ## Backend

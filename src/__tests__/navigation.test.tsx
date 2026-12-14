@@ -54,7 +54,7 @@ describe('Navigation', () => {
     const tabs = find((screen as unknown as { getRouterState(): Nav }).getRouterState());
     expect(tabs?.routeNames).toEqual(TABS);
     const inicio = tabs?.routes?.find((r) => r.name === 'inicio');
-    expect(inicio?.state?.routeNames).toEqual(['index', 'diario', 'descubrir']);
+    expect(inicio?.state?.routeNames).toEqual(['index', 'diario', 'descubrir', 'nuevo-libro']);
     expect(inicio?.state?.routes?.map((r) => r.name)).toEqual(['index', 'diario']);
   });
 

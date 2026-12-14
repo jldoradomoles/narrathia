@@ -13,6 +13,12 @@ describe('app.json', () => {
     });
   });
 
+  it('explains in Spanish why the camera is needed', () => {
+    expect(optionsOf('expo-camera')).toMatchObject({
+      cameraPermission: 'Narrathia usa la cámara para leer el código de barras de tus libros.',
+    });
+  });
+
   it('requires Android 10 (API 29) or later', () => {
     expect(optionsOf('expo-build-properties')).toMatchObject({
       android: { minSdkVersion: 29 },

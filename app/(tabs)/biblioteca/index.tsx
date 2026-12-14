@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
+import { coverColors } from '@/api/books';
+import { STATUS_LABELS, useLibrary, type UserBook } from '@/api/userBooks';
 import { GenreArt, type GenreKey } from '@/components/art/GenreArt';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { Chip, Cover, ScreenHeader } from '@/components/ui';
-import { BOOKS, type SampleBook } from '@/data/sample';
+import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 const FILTERS = ['Géneros', 'Mis libros', 'En lectura', 'Leídos'] as const;
@@ -23,10 +25,13 @@ const GENRES: { key: GenreKey; label: string }[] = [
 const matches = (text: string, query: string) =>
   text.toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'));
 
-function booksFor(filter: Exclude<Filter, 'Géneros'>) {
-  if (filter === 'En lectura') return BOOKS.filter((b) => b.status === 'reading');
-  if (filter === 'Leídos') return BOOKS.filter((b) => b.status === 'finished');
-  return BOOKS.filter((b) => b.status);
+type ListFilter = Exclude<Filter, 'Géneros'>;
+
+/** Filters on the app side too: an older API ignores the status filter. */
+function entriesFor(filter: ListFilter, entries: UserBook[]) {
+  if (filter === 'En lectura') return entries.filter((e) => e.status === 'reading');
+  if (filter === 'Leídos') return entries.filter((e) => e.status === 'finished');
+  return entries;
 }
 
 export default function BibliotecaScreen() {
@@ -50,6 +55,24 @@ export default function BibliotecaScreen() {
         </View>
       </View>
 
+      <View style={styles.linkWrap}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Mis registros de lectura"
+          onPress={() => router.push('/biblioteca/registros')}
+          style={({ pressed }) => [styles.logLink, pressed && { opacity: 0.85 }]}
+        >
+          <View style={styles.logIcon}>
+            <Icon name="edit" size={16} color={Colors.primary} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.bookTitle}>Mis registros de lectura</Text>
+            <Text style={styles.bookAuthor}>Tus fechas, reseñas y valoraciones</Text>
+          </View>
+          <Icon name="chevronRight" size={16} color={Colors.textMuted} />
+        </Pressable>
+      </View>
+
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {FILTERS.map((f) => (
           <Chip key={f} label={f} active={f === filter} onPress={() => setFilter(f)} />
@@ -59,7 +82,7 @@ export default function BibliotecaScreen() {
       {filter === 'Géneros' ? (
         <GenreGrid query={query} />
       ) : (
-        <BookList books={booksFor(filter).filter((b) => matches(`${b.title} ${b.author}`, query))} />
+        <LibraryList filter={filter} query={query} />
       )}
     </Screen>
   );
@@ -104,21 +127,40 @@ function GenreGrid({ query }: { query: string }) {
   );
 }
 
-function BookList({ books }: { books: SampleBook[] }) {
-  if (!books.length) return <Empty text="Todavía no hay libros aquí." />;
+function LibraryList({ filter, query }: { filter: ListFilter; query: string }) {
+  const library = useLibrary();
+  useRefreshOnFocus(library.refresh);
+
+  if (library.state === 'loading') return <ActivityIndicator color={Colors.primary} style={styles.loading} />;
+  if (library.state === 'error') {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.centerTitle}>No se pudo cargar tu biblioteca</Text>
+        <Pressable accessibilityRole="button" onPress={library.reload} hitSlop={8}>
+          <Text style={styles.retryText}>Reintentar</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const entries = entriesFor(filter, library.data).filter((e) =>
+    matches(`${e.book.title ?? ''} ${e.book.author ?? ''}`, query),
+  );
+  if (!entries.length) return <Empty text="Todavía no hay libros aquí." />;
   return (
     <View style={styles.list}>
-      {books.map((book) => (
+      {entries.map((e) => (
         <Pressable
-          key={book.id}
+          key={e.id}
           accessibilityRole="button"
-          onPress={() => router.push(`/biblioteca/${book.id}`)}
+          onPress={() => router.push(`/biblioteca/${e.book.id}`)}
           style={({ pressed }) => [styles.bookRow, pressed && { opacity: 0.85 }]}
         >
-          <Cover colors={book.cover} width={48} height={66} />
+          <Cover colors={coverColors(e.book.id)} uri={e.book.coverUrl ?? undefined} width={48} height={66} />
           <View style={styles.flex}>
-            <Text style={styles.bookTitle}>{book.title}</Text>
-            <Text style={styles.bookAuthor}>{book.author}</Text>
+            <Text style={styles.bookTitle}>{e.book.title}</Text>
+            <Text style={styles.bookAuthor}>{e.book.author}</Text>
+            <Text style={styles.status}>{STATUS_LABELS[e.status]}</Text>
           </View>
           <Icon name="chevronRight" size={16} color={Colors.textMuted} />
         </Pressable>
@@ -185,6 +227,32 @@ const styles = StyleSheet.create({
   },
   bookTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.text },
   bookAuthor: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.textMuted, marginTop: 2 },
+  status: { fontFamily: Fonts.sansMedium, fontSize: 11, color: Colors.primary, marginTop: 4 },
+  linkWrap: { paddingHorizontal: 16, paddingBottom: 12 },
+  logLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: Colors.card,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    boxShadow: Shadows.card,
+  },
+  logIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.chip,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loading: { paddingVertical: 40 },
+  center: { alignItems: 'center', gap: 10, paddingHorizontal: 32, paddingVertical: 40 },
+  centerTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.text, textAlign: 'center' },
+  retryText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
   empty: {
     fontFamily: Fonts.sans,
     fontSize: 14,

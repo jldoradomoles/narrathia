@@ -93,3 +93,37 @@ export function useBookReviews(bookId: string, { limit, withText }: { limit: num
   const text = withText ? '&withText=true' : '';
   return useApiGet<ReviewPage>(`/api/reviews?bookId=${encodeURIComponent(bookId)}${text}&limit=${limit}`);
 }
+
+/** What a public catalogue knows about an ISBN (GET /api/books/isbn/:isbn). */
+export type FoundBook = {
+  title: string;
+  author: string;
+  synopsis: string | null;
+  pageCount: number | null;
+  /** 'YYYY-MM-DD'. */
+  publishedDate: string | null;
+  publisher: string | null;
+  language: string | null;
+  coverUrl: string | null;
+};
+
+/** The catalogue book with an ISBN (`book`), or else what public catalogues know about it (`found`). */
+export type IsbnLookup = {
+  isbn: string;
+  book: { id: string; title: string; author: string } | null;
+  found: FoundBook | null;
+};
+
+export type NewBook = {
+  title: string;
+  author: string;
+  type: BookType;
+  isbn: string | null;
+  pageCount: number | null;
+  /** 'YYYY' or 'YYYY-MM-DD'. */
+  publishedDate: string | null;
+  publisher: string | null;
+  synopsis: string | null;
+  coverUrl: string | null;
+  genres: string[];
+};

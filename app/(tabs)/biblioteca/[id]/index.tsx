@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Image as RNImage, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   coverColors,
   ratingOf,
@@ -11,13 +11,14 @@ import {
   type BookDetail,
   type Review,
 } from '@/api/books';
-import { useBookEntry, type ReadingStatus } from '@/api/userBooks';
+import { STATUS_LABELS, useBookEntry } from '@/api/userBooks';
 import { Icon, type IconName } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
-import { Card, CircleButton, ScreenHeader, Stars } from '@/components/ui';
+import { Card, CircleButton, ScreenHeader, SectionBanner, Stars } from '@/components/ui';
 import { bookById, type SampleBook } from '@/data/sample';
 import { avatarSource, isRemoteAvatar } from '@/lib/avatars';
 import { compactCount, formatCount, formatRating } from '@/lib/format';
+import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 /** Everything the ficha shows about a book, whether it comes from the API or the sample data. */
@@ -49,12 +50,15 @@ export default function BookDetailScreen() {
 /** A catalogue book, loaded from the API. */
 function CatalogueBook({ id }: { id: string }) {
   const book = useBook(id);
+  // Back from the reading log: the rating and the reviews may have changed.
+  useRefreshOnFocus(book.refresh);
   if (book.state === 'ready') {
     return (
       <BookView
         book={fromApi(book.data)}
         community={<Community book={book.data} />}
         wishlist={<WishlistButton bookId={book.data.id} />}
+        onLog={() => router.push(`/biblioteca/${book.data.id}/registro`)}
       />
     );
   }
@@ -143,9 +147,12 @@ function BookView({
   book,
   community,
   wishlist,
+  onLog,
 }: {
   book: BookInfo | undefined;
   community?: ReactNode;
+  /** Opens the reading log; sample books have none. */
+  onLog?: () => void;
   /** The connected "Quiero leerlo" button; sample books get an inert one. */
   wishlist?: ReactNode;
 }) {
@@ -220,6 +227,7 @@ function BookView({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Registrar mi lectura"
+            onPress={onLog}
             style={({ pressed }) => [styles.primary, pressed && { opacity: 0.9 }]}
           >
             <Icon name="book" size={18} color={Colors.white} />
@@ -236,15 +244,10 @@ function BookView({
   );
 }
 
-const STATUS_LABELS: Record<Exclude<ReadingStatus, 'want'>, string> = {
-  reading: 'Leyendo',
-  finished: 'Leído',
-  abandoned: 'Abandonado',
-};
-
 /** Adds the book to the user's "want to read" list, or takes it out. */
 function WishlistButton({ bookId }: { bookId: string }) {
-  const { entry, busy, failed, add, remove } = useBookEntry(bookId);
+  const { entry, busy, failed, add, remove, refresh } = useBookEntry(bookId);
+  useRefreshOnFocus(refresh);
   const loading = entry === undefined && !failed;
 
   let button: ReactNode;
@@ -343,20 +346,14 @@ function Fact({ icon, text }: { icon: IconName; text: string }) {
   );
 }
 
-/** The ribbon that titles each card of the ficha. */
-function SectionBanner({ icon, title }: { icon: IconName; title: string }) {
-  return (
-    <View style={styles.banner}>
-      <Icon name={icon} size={15} color={Colors.white} />
-      <Text style={styles.bannerText}>{title}</Text>
-    </View>
-  );
-}
-
 /** Rating and opinions of the Narrathia community, for a catalogue book. */
 function Community({ book }: { book: BookDetail }) {
   const raters = useBookReviews(book.id, { limit: RATER_AVATARS });
   const opinions = useBookReviews(book.id, { limit: 1, withText: true });
+  useRefreshOnFocus(() => {
+    raters.refresh();
+    opinions.refresh();
+  });
   const latest = opinions.state === 'ready' ? opinions.data.items[0] : undefined;
   const ratingCount = book.ratingCount;
 
@@ -509,19 +506,6 @@ const styles = StyleSheet.create({
   },
   factText: { flex: 1, fontFamily: Fonts.sans, fontSize: 13, color: Colors.textBody },
   block: { marginTop: 14 },
-  banner: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    marginBottom: 10,
-    boxShadow: Shadows.raised,
-  },
-  bannerText: { fontFamily: Fonts.serifSemiBold, fontSize: 15, color: Colors.white },
   synopsis: { fontFamily: Fonts.sans, fontSize: 13.5, lineHeight: 21, color: Colors.textBody },
   progressHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   progressLabel: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.text },

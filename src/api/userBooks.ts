@@ -5,7 +5,28 @@ import { apiDelete, apiPost, useApiGet } from './client';
 export type ReadingStatus = 'want' | 'reading' | 'finished' | 'abandoned';
 
 /** A book in the signed-in user's library (a row of user_books). */
-export type UserBook = { id: string; status: ReadingStatus; book: { id: string } };
+export type UserBook = {
+  id: string;
+  status: ReadingStatus;
+  /** DATE columns: an ISO day or timestamp. */
+  startDate?: string | null;
+  endDate?: string | null;
+  book: { id: string; title?: string; author?: string; type?: string; coverUrl?: string | null };
+  /** The user's own review of the book; absent from an API that does not join it yet. */
+  review?: { id: string; rating: number; body: string | null } | null;
+};
+
+export const STATUS_LABELS: Record<ReadingStatus, string> = {
+  want: 'Quiero leerlo',
+  reading: 'Leyendo',
+  finished: 'Leído',
+  abandoned: 'Abandonado',
+};
+
+/** The signed-in user's library (every status), most recently changed first. */
+export function useLibrary() {
+  return useApiGet<UserBook[]>('/api/user-books?limit=50');
+}
 
 /**
  * The signed-in user's library entry for one book, and the actions of the "Quiero leerlo" button.
@@ -68,5 +89,5 @@ export function useBookEntry(bookId: string) {
     [run],
   );
 
-  return { entry, loadFailed: loaded.state === 'error', busy, failed, add, remove };
+  return { entry, loadFailed: loaded.state === 'error', loading: loaded.state === 'loading', busy, failed, add, remove, refresh };
 }
