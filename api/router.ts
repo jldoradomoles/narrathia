@@ -320,6 +320,13 @@ async function handleUsersIdFollowing(req: VercelRequest, res: VercelResponse) {
 
 // ─── Books ─────────────────────────────────────────────────────────────────
 
+/** ORDER BY clauses accepted by GET /api/books?sort=… (fixed text: never built from the request). */
+const BOOK_SORTS: Record<string, string> = {
+  title: 'b.title',
+  rating: 'b.avg_rating DESC NULLS LAST, b.rating_count DESC, b.title',
+  recent: 'b.created_at DESC, b.title',
+};
+
 async function handleBooks(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   const q          = typeof req.query.q      === 'string' ? req.query.q.trim()      : null;
@@ -328,7 +335,10 @@ async function handleBooks(req: VercelRequest, res: VercelResponse) {
   const limit      = Math.min(parseInt(req.query.limit  as string) || 20, 50);
   const offset     = parseInt(req.query.offset as string) || 0;
   const qPattern   = q ? `%${q}%` : null;
+  const sortKey    = typeof req.query.sort === 'string' ? req.query.sort : 'title';
+  if (!Object.hasOwn(BOOK_SORTS, sortKey)) return res.status(400).json({ error: 'Unknown sort' });
   const sql = neon(process.env.DATABASE_URL!);
+  const orderBy = sql.unsafe(BOOK_SORTS[sortKey]);
   const [items, countRows] = await Promise.all([
     sql`
       SELECT b.id, b.title, b.author, b.type, b.cover_url, b.avg_rating, b.rating_count,
@@ -339,7 +349,7 @@ async function handleBooks(req: VercelRequest, res: VercelResponse) {
           SELECT 1 FROM book_genres bg2 JOIN genres g2 ON g2.id = bg2.genre_id
           WHERE bg2.book_id = b.id AND g2.slug = ${genre}))
         AND (${typeFilter}::text IS NULL OR b.type::text = ${typeFilter})
-      GROUP BY b.id ORDER BY b.title LIMIT ${limit} OFFSET ${offset}
+      GROUP BY b.id ORDER BY ${orderBy} LIMIT ${limit} OFFSET ${offset}
     `,
     sql`
       SELECT COUNT(*)::int AS total FROM books b
@@ -390,6 +400,7 @@ async function handleUserBooks(req: VercelRequest, res: VercelResponse) {
   const sql = neon(process.env.DATABASE_URL!);
   if (req.method === 'GET') {
     const status = typeof req.query.status === 'string' ? req.query.status.trim() : null;
+    const bookId = typeof req.query.bookId === 'string' ? req.query.bookId.trim() : null;
     const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
     const offset = parseInt(req.query.offset as string) || 0;
     const rows = await sql`
@@ -399,6 +410,7 @@ async function handleUserBooks(req: VercelRequest, res: VercelResponse) {
              b.type AS book_type, b.cover_url AS book_cover_url
       FROM user_books ub JOIN users u ON u.id = ub.user_id JOIN books b ON b.id = ub.book_id
       WHERE u.clerk_id = ${clerkId} AND (${status}::text IS NULL OR ub.status::text = ${status})
+        AND (${bookId}::uuid IS NULL OR ub.book_id = ${bookId})
       ORDER BY ub.updated_at DESC LIMIT ${limit} OFFSET ${offset}
     `;
     return res.status(200).json(rows.map((r) => ({
@@ -480,14 +492,16 @@ async function handleReviews(req: VercelRequest, res: VercelResponse) {
     if (!bookId) return res.status(400).json({ error: 'bookId is required' });
     const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
     const offset = parseInt(req.query.offset as string) || 0;
+    // withText=true keeps only the reviews with a written opinion, not just a star rating.
+    const textFilter = sql.unsafe(req.query.withText === 'true' ? "AND btrim(r.body) <> ''" : '');
     const [items, countRows] = await Promise.all([
       sql`
         SELECT r.id, r.rating, r.body, r.start_date, r.end_date, r.created_at,
                u.id AS user_id, u.username AS user_username, u.display_name AS user_display_name, u.avatar_url AS user_avatar_url
         FROM reviews r JOIN users u ON u.id = r.user_id
-        WHERE r.book_id = ${bookId} ORDER BY r.created_at DESC LIMIT ${limit} OFFSET ${offset}
+        WHERE r.book_id = ${bookId} ${textFilter} ORDER BY r.created_at DESC LIMIT ${limit} OFFSET ${offset}
       `,
-      sql`SELECT COUNT(*)::int AS total FROM reviews WHERE book_id = ${bookId}`,
+      sql`SELECT COUNT(*)::int AS total FROM reviews r WHERE r.book_id = ${bookId} ${textFilter}`,
     ]);
     return res.status(200).json({
       items: items.map((r) => ({

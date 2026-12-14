@@ -49,7 +49,8 @@ No hay ESLint configurado, así que `npx expo lint` (que menciona `AGENTS.md`) n
 
 ## Datos
 
-- Las pantallas están pasando de los datos de ejemplo a la API. Perfil ya lee el usuario real con `useMe()` (`src/api/me.ts`); el resto sigue sacando su contenido de `src/data/sample.ts`.
+- Las pantallas están pasando de los datos de ejemplo a la API. Perfil ya lee el usuario real con `useMe()` (`src/api/me.ts`), y Descubrir lee géneros y libros del catálogo con `useGenres()` y `useBooks()` (`src/api/books.ts`). El resto sigue sacando su contenido de `src/data/sample.ts`.
+- La ficha del libro (`biblioteca/[id]`) es mixta: si el id es de un libro de ejemplo usa `sample.ts` (Biblioteca y Diario aún enlazan a esos ids); si no, lo carga con `useBook(id)`. Quita esa rama cuando esas pantallas pasen a la API.
 - Para leer de la API desde la app, usa `useApiGet<T>(path)` de `src/api/client.ts`: añade el token de Clerk, usa `EXPO_PUBLIC_API_URL` como base y devuelve `{ state: 'loading' | 'error' | 'ready', data?, reload }`. Crea un hook por recurso en `src/api/` (como `useMe`) en lugar de llamar a `fetch` desde las pantallas.
 - Las stores de Zustand (`src/store/`) existen, pero las pantallas aún no las usan.
 

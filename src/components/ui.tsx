@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
@@ -194,6 +194,7 @@ export function Cover({
   radius = 8,
   icon = 'book',
   iconSize = 22,
+  uri,
 }: {
   colors: readonly [string, string, ...string[]];
   width?: number;
@@ -201,7 +202,12 @@ export function Cover({
   radius?: number;
   icon?: IconName;
   iconSize?: number;
+  /** Cover image; without one the gradient and icon stand in for it. */
+  uri?: string | null;
 }) {
+  if (uri) {
+    return <Image source={{ uri }} resizeMode="cover" style={{ width, height, borderRadius: radius }} />;
+  }
   return (
     <LinearGradient
       colors={colors}

@@ -5,7 +5,7 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL ?? '';
 
 export type ApiResult<T> =
   | { state: 'loading' }
-  | { state: 'error' }
+  | { state: 'error'; /** HTTP status of the answer, or 0 when the request failed. */ status: number }
   | { state: 'ready'; data: T };
 
 /**
@@ -45,20 +45,38 @@ export class ApiError extends Error {
   }
 }
 
-/** PATCHes an API path with a JSON body and returns the JSON answer. Throws ApiError on failure. */
-export async function apiPatch<T>(path: string, body: unknown, token: string | null): Promise<T> {
+/** Sends a request as the signed-in user. Throws ApiError when it fails or answers outside 2xx. */
+async function apiSend(method: string, path: string, token: string | null, body?: unknown): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      method,
+      headers:
+        body === undefined
+          ? { Authorization: `Bearer ${token}` }
+          : { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0);
   }
   if (!res.ok) throw new ApiError(res.status);
-  return (await res.json()) as T;
+  return res;
+}
+
+/** PATCHes an API path with a JSON body and returns the JSON answer. Throws ApiError on failure. */
+export async function apiPatch<T>(path: string, body: unknown, token: string | null): Promise<T> {
+  return (await (await apiSend('PATCH', path, token, body)).json()) as T;
+}
+
+/** POSTs a JSON body to an API path and returns the JSON answer. Throws ApiError on failure. */
+export async function apiPost<T>(path: string, body: unknown, token: string | null): Promise<T> {
+  return (await (await apiSend('POST', path, token, body)).json()) as T;
+}
+
+/** DELETEs an API resource. Throws ApiError on failure. */
+export async function apiDelete(path: string, token: string | null): Promise<void> {
+  await apiSend('DELETE', path, token);
 }
 
 /**
@@ -81,11 +99,12 @@ export function useApiGet<T>(path: string): ApiResult<T> & { reload: () => void;
       try {
         const token = await getTokenRef.current();
         const res = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw new ApiError(res.status);
         const data = (await res.json()) as T;
         if (!cancelled) setResult({ state: 'ready', data });
-      } catch {
-        if (!cancelled) setResult((prev) => (attempt.silent && prev.state === 'ready' ? prev : { state: 'error' }));
+      } catch (e) {
+        const status = e instanceof ApiError ? e.status : 0;
+        if (!cancelled) setResult((prev) => (attempt.silent && prev.state === 'ready' ? prev : { state: 'error', status }));
       }
     })();
     return () => {

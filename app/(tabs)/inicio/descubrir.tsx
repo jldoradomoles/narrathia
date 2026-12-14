@@ -1,17 +1,30 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
+import { coverColors, ratingOf, useBooks, type BookPage, type BookSummary } from '@/api/books';
+import type { ApiResult } from '@/api/client';
+import { useGenres } from '@/api/genres';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { BackButton, Chip, CircleButton, Cover, SectionTitle, Stars, Tag } from '@/components/ui';
-import { bookById, COMIC_IDS, FEATURED_IDS, POPULAR_GENRES, type SampleBook } from '@/data/sample';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
-const featured = FEATURED_IDS.map(bookById).filter((b): b is SampleBook => !!b);
-const comics = COMIC_IDS.map(bookById).filter((b): b is SampleBook => !!b);
+const SECTION_SIZE = 10;
 
 export default function DescubrirScreen() {
-  const [genre, setGenre] = useState(POPULAR_GENRES[0]);
+  const [text, setText] = useState('');
+  const [search, setSearch] = useState('');
+  const [genre, setGenre] = useState<string | undefined>(undefined);
+
+  const genres = useGenres();
+  const featured = useBooks({ sort: 'rating', genre, limit: SECTION_SIZE });
+  const comics = useBooks({ type: 'comic', sort: 'recent', limit: SECTION_SIZE });
+
+  const onChangeText = (value: string) => {
+    setText(value);
+    if (value.trim() === '') setSearch('');
+  };
+
   return (
     <Screen
       header={
@@ -33,65 +46,167 @@ export default function DescubrirScreen() {
             placeholderTextColor="#C09098"
             style={styles.searchInput}
             returnKeyType="search"
+            value={text}
+            onChangeText={onChangeText}
+            onSubmitEditing={() => setSearch(text.trim())}
           />
           <View style={styles.searchDivider} />
           <Icon name="funnel" size={17} color={Colors.primary} />
         </View>
       </View>
 
-      <SectionTitle title="Géneros populares" action="Ver todos" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
-        {POPULAR_GENRES.map((g) => (
-          <Chip key={g} label={g} tone="soft" active={g === genre} onPress={() => setGenre(g)} />
-        ))}
-      </ScrollView>
+      {search ? (
+        <SearchResults query={search} />
+      ) : (
+        <>
+          <SectionTitle title="Géneros populares" action="Ver todos" />
+          {genres.state === 'ready' ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
+              {genres.data.map((g) => (
+                <Chip
+                  key={g.slug}
+                  label={g.name}
+                  tone="soft"
+                  active={g.slug === genre}
+                  onPress={() => setGenre((current) => (current === g.slug ? undefined : g.slug))}
+                />
+              ))}
+            </ScrollView>
+          ) : (
+            <SectionState result={genres} errorText="No se pudieron cargar los géneros" />
+          )}
 
-      <SectionTitle title="Destacados esta semana" action="Más" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.hRow, styles.cards]}>
-        {featured.map((book) => (
-          <Pressable
-            key={book.id}
-            accessibilityRole="button"
-            onPress={() => router.push(`/biblioteca/${book.id}`)}
-            style={styles.bookCard}
-          >
-            <Cover colors={book.cover} height={100} radius={0} iconSize={34} />
-            <View style={styles.bookBody}>
-              <Text style={styles.bookTitle}>{book.title}</Text>
-              <Text style={styles.bookAuthor}>{book.author}</Text>
-              {book.rating ? (
-                <View style={styles.bookStars}>
-                  <Stars value={book.rating} size={11} gap={2} />
-                </View>
-              ) : null}
-            </View>
-          </Pressable>
-        ))}
-      </ScrollView>
+          <SectionTitle title="Destacados esta semana" action="Más" />
+          <BookSection result={featured} empty="Todavía no hay libros de este género">
+            {(books) => (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={[styles.hRow, styles.cards]}
+              >
+                {books.map((book) => (
+                  <FeaturedCard key={book.id} book={book} />
+                ))}
+              </ScrollView>
+            )}
+          </BookSection>
 
-      <SectionTitle title="Novedades en cómics" action="Más" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
-        {comics.map((book) => (
-          <Pressable
-            key={book.id}
-            accessibilityRole="button"
-            onPress={() => router.push(`/biblioteca/${book.id}`)}
-            style={styles.comicCard}
-          >
-            <Cover colors={book.cover} width={70} height={92} radius={0} icon="comic" iconSize={28} />
-            <View style={styles.comicBody}>
-              <Text style={styles.comicTitle}>{book.title}</Text>
-              <Text numberOfLines={1} style={styles.comicAuthor}>
-                {book.author}
-              </Text>
-              <View style={styles.comicTag}>
-                <Tag label={book.genre} small />
-              </View>
-            </View>
-          </Pressable>
-        ))}
-      </ScrollView>
+          <SectionTitle title="Novedades en cómics" action="Más" />
+          <BookSection result={comics} empty="Todavía no hay cómics">
+            {(books) => (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
+                {books.map((book) => (
+                  <RowCard key={book.id} book={book} style={styles.comicCard} />
+                ))}
+              </ScrollView>
+            )}
+          </BookSection>
+        </>
+      )}
     </Screen>
+  );
+}
+
+function SearchResults({ query }: { query: string }) {
+  const results = useBooks({ q: query, limit: 30 });
+  return (
+    <>
+      <SectionTitle title="Resultados" />
+      <BookSection result={results} empty="No hemos encontrado libros">
+        {(books) => (
+          <View style={styles.results}>
+            {books.map((book) => (
+              <RowCard key={book.id} book={book} />
+            ))}
+          </View>
+        )}
+      </BookSection>
+    </>
+  );
+}
+
+type Loaded<T> = ApiResult<T> & { reload: () => void };
+
+/** A section of books: its loading, error and empty states, or the books themselves. */
+function BookSection({
+  result,
+  empty,
+  children,
+}: {
+  result: Loaded<BookPage>;
+  empty: string;
+  children: (books: BookSummary[]) => ReactNode;
+}) {
+  if (result.state !== 'ready') {
+    return <SectionState result={result} errorText="No se pudieron cargar los libros" />;
+  }
+  if (result.data.items.length === 0) return <Text style={styles.stateText}>{empty}</Text>;
+  return <>{children(result.data.items)}</>;
+}
+
+function SectionState({ result, errorText }: { result: Loaded<unknown>; errorText: string }) {
+  if (result.state === 'loading') {
+    return (
+      <View style={styles.state}>
+        <ActivityIndicator color={Colors.primary} />
+      </View>
+    );
+  }
+  return (
+    <View style={styles.state}>
+      <Text style={styles.stateText}>{errorText}</Text>
+      <Pressable accessibilityRole="button" onPress={result.reload} hitSlop={8}>
+        <Text style={styles.retry}>Reintentar</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const openBook = (id: string) => router.push(`/biblioteca/${id}`);
+
+function FeaturedCard({ book }: { book: BookSummary }) {
+  const rating = ratingOf(book.avgRating);
+  return (
+    <Pressable accessibilityRole="button" onPress={() => openBook(book.id)} style={styles.bookCard}>
+      <Cover colors={coverColors(book.id)} uri={book.coverUrl} height={100} radius={0} iconSize={34} />
+      <View style={styles.bookBody}>
+        <Text style={styles.bookTitle}>{book.title}</Text>
+        <Text style={styles.bookAuthor}>{book.author}</Text>
+        {rating ? (
+          <View style={styles.bookStars}>
+            <Stars value={rating} size={11} gap={2} />
+          </View>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+function RowCard({ book, style }: { book: BookSummary; style?: object }) {
+  const genre = book.genres[0];
+  return (
+    <Pressable accessibilityRole="button" onPress={() => openBook(book.id)} style={[styles.rowCard, style]}>
+      <Cover
+        colors={coverColors(book.id)}
+        uri={book.coverUrl}
+        width={70}
+        height={92}
+        radius={0}
+        icon={book.type === 'book' ? 'book' : 'comic'}
+        iconSize={28}
+      />
+      <View style={styles.rowBody}>
+        <Text style={styles.rowTitle}>{book.title}</Text>
+        <Text numberOfLines={1} style={styles.rowAuthor}>
+          {book.author}
+        </Text>
+        {genre ? (
+          <View style={styles.rowTag}>
+            <Tag label={genre.name} small />
+          </View>
+        ) : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -115,6 +230,10 @@ const styles = StyleSheet.create({
   searchDivider: { width: 1, height: 24, backgroundColor: Colors.divider },
   hRow: { paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
   cards: { gap: 12, paddingBottom: 16 },
+  results: { paddingHorizontal: 16, paddingBottom: 16, gap: 10 },
+  state: { minHeight: 48, paddingHorizontal: 16, paddingBottom: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stateText: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted, paddingHorizontal: 16, paddingBottom: 14 },
+  retry: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.primary },
   bookCard: {
     width: 130,
     backgroundColor: Colors.card,
@@ -128,8 +247,7 @@ const styles = StyleSheet.create({
   bookTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 11.5, lineHeight: 15, color: Colors.text, marginBottom: 3 },
   bookAuthor: { fontFamily: Fonts.sans, fontSize: 10.5, color: Colors.textMuted },
   bookStars: { marginTop: 6 },
-  comicCard: {
-    width: 160,
+  rowCard: {
     flexDirection: 'row',
     backgroundColor: Colors.card,
     borderRadius: Radius.lg,
@@ -138,8 +256,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     boxShadow: Shadows.card,
   },
-  comicBody: { flex: 1, padding: 10 },
-  comicTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.text },
-  comicAuthor: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted, marginTop: 2 },
-  comicTag: { marginTop: 6 },
+  comicCard: { width: 160 },
+  rowBody: { flex: 1, padding: 10 },
+  rowTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.text },
+  rowAuthor: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted, marginTop: 2 },
+  rowTag: { marginTop: 6 },
 });

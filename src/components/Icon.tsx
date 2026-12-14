@@ -21,7 +21,9 @@ export type IconName =
   | 'funnel'
   | 'sliders'
   | 'comic'
-  | 'heart';
+  | 'heart'
+  | 'share'
+  | 'more';
 
 type Props = {
   name: IconName;
@@ -187,6 +189,24 @@ function renderShape(name: IconName, color: string, fill: string) {
           d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"
           fill={fill}
         />
+      );
+    case 'share':
+      return (
+        <>
+          <Circle cx="18" cy="5" r="3" />
+          <Circle cx="6" cy="12" r="3" />
+          <Circle cx="18" cy="19" r="3" />
+          <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+          <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+        </>
+      );
+    case 'more':
+      return (
+        <>
+          <Circle cx="5" cy="12" r="1.2" fill={color} />
+          <Circle cx="12" cy="12" r="1.2" fill={color} />
+          <Circle cx="19" cy="12" r="1.2" fill={color} />
+        </>
       );
   }
 }

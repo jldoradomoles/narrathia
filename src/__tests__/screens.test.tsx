@@ -42,17 +42,15 @@ describe('Screens', () => {
 
   it('book detail shows rating, progress and actions', async () => {
     await open('/biblioteca/la-sombra-del-viento');
-    expect(screen.getByText('Detalle del libro')).toBeTruthy();
+    expect(screen.getByText('Ficha del libro')).toBeTruthy();
     expect(screen.getByText('Carlos Ruiz Zafón')).toBeTruthy();
-    expect(screen.getByText('4.0 · 1248 reseñas')).toBeTruthy();
+    expect(screen.getByText('4,0')).toBeTruthy();
+    expect(screen.getByText('(1.248 valoraciones)')).toBeTruthy();
+    expect(screen.getByText('544 páginas')).toBeTruthy();
     expect(screen.getByText('62%')).toBeTruthy();
     expect(screen.getByText('Página 335 de 544')).toBeTruthy();
-    expect(screen.getByText('Continuar leyendo')).toBeTruthy();
-  });
-
-  it('book detail handles an unknown book', async () => {
-    await open('/biblioteca/no-existe');
-    expect(screen.getByText('No encontramos este libro')).toBeTruthy();
+    expect(screen.getByText('Registrar mi lectura')).toBeTruthy();
+    expect(screen.getByText('Quiero leerlo')).toBeTruthy();
   });
 
   it('Mi diario shows monthly stats and recent entries', async () => {
@@ -62,15 +60,6 @@ describe('Screens', () => {
     expect(screen.getByText('Entradas recientes')).toBeTruthy();
     expect(screen.getByText('Cien años de soledad')).toBeTruthy();
     expect(screen.getByText('Ficciones')).toBeTruthy();
-  });
-
-  it('Descubrir shows search, featured books and comics', async () => {
-    await open('/inicio/descubrir');
-    expect(screen.getByPlaceholderText('¿Qué quieres leer hoy?')).toBeTruthy();
-    expect(screen.getByText('Destacados esta semana')).toBeTruthy();
-    expect(screen.getByText('El alquimista')).toBeTruthy();
-    expect(screen.getByText('Novedades en cómics')).toBeTruthy();
-    expect(screen.getByText('Maus')).toBeTruthy();
   });
 
   describe('Mi perfil', () => {

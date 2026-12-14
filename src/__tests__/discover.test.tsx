@@ -1,0 +1,172 @@
+import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+
+jest.setTimeout(15000);
+
+const GENRES = [
+  { id: 1, slug: 'misterio', name: 'Misterio' },
+  { id: 2, slug: 'romantica', name: 'Romántica' },
+];
+
+const ALQUIMISTA = {
+  id: '6f1c0f7e-0000-4000-8000-000000000001',
+  title: 'El alquimista',
+  author: 'Paulo Coelho',
+  type: 'book',
+  coverUrl: null,
+  avgRating: '4.50',
+  ratingCount: 12,
+  genres: [{ slug: 'aventuras', name: 'Aventuras' }],
+};
+const SOMBRA = {
+  id: '6f1c0f7e-0000-4000-8000-000000000002',
+  title: 'La sombra del viento',
+  author: 'Carlos Ruiz Zafón',
+  type: 'book',
+  coverUrl: null,
+  avgRating: null,
+  ratingCount: 0,
+  genres: [{ slug: 'misterio', name: 'Misterio' }],
+};
+const MAUS = {
+  id: '6f1c0f7e-0000-4000-8000-000000000003',
+  title: 'Maus',
+  author: 'Art Spiegelman',
+  type: 'comic',
+  coverUrl: null,
+  avgRating: null,
+  ratingCount: 0,
+  genres: [{ slug: 'historia', name: 'Historia' }],
+};
+
+const page = (items: unknown[]) => ({ items, total: items.length, limit: 10, offset: 0 });
+const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+const status = (code: number) => Promise.resolve({ ok: false, status: code, json: () => Promise.resolve({}) });
+
+const originalFetch = global.fetch;
+afterEach(() => {
+  global.fetch = originalFetch;
+});
+
+/** Answers the Descubrir requests; `override` can answer any URL first. */
+function mockApi(override?: (url: string) => Promise<unknown> | undefined) {
+  const fetchMock = jest.fn((url: string) => {
+    const custom = override?.(url);
+    if (custom) return custom;
+    if (url.includes('/api/genres')) return ok(GENRES);
+    if (url.includes('/api/books?') && url.includes('type=comic')) return ok(page([MAUS]));
+    if (url.includes('/api/books?') && url.includes('genre=misterio')) return ok(page([SOMBRA]));
+    if (url.includes('/api/books?') && url.includes('q=')) return ok(page([SOMBRA]));
+    if (url.includes('/api/books?')) return ok(page([ALQUIMISTA]));
+    if (url.includes('/api/reviews?')) return ok({ items: [], total: 0, limit: 4, offset: 0 });
+    if (url.endsWith(`/api/books/${ALQUIMISTA.id}`)) {
+      return ok({ ...ALQUIMISTA, synopsis: 'Un pastor andaluz viaja hasta Egipto.', pageCount: 208 });
+    }
+    return Promise.reject(new Error(`Unexpected request: ${url}`));
+  });
+  global.fetch = fetchMock as unknown as typeof fetch;
+  return fetchMock;
+}
+
+const requested = (fetchMock: jest.Mock) => fetchMock.mock.calls.map((c) => c[0] as string);
+
+async function open(path: string) {
+  await renderRouter('./app', { initialUrl: path });
+}
+
+describe('Descubrir', () => {
+  it('shows genres, the best rated books and the newest comics from the API', async () => {
+    const fetchMock = mockApi();
+    await open('/inicio/descubrir');
+
+    expect(await screen.findByText('El alquimista')).toBeTruthy();
+    expect(await screen.findByText('Maus')).toBeTruthy();
+    expect(await screen.findByText('Misterio')).toBeTruthy();
+    expect(screen.getByText('Romántica')).toBeTruthy();
+    expect(screen.getByLabelText('4.5 de 5 estrellas')).toBeTruthy();
+    expect(screen.getByText('Historia')).toBeTruthy();
+
+    const urls = requested(fetchMock);
+    expect(urls).toContainEqual(expect.stringContaining('/api/books?sort=rating'));
+    expect(urls).toContainEqual(expect.stringMatching(/\/api\/books\?.*type=comic.*sort=recent|sort=recent.*type=comic/));
+  });
+
+  it('filters the featured books by the chosen genre', async () => {
+    const fetchMock = mockApi();
+    await open('/inicio/descubrir');
+
+    await fireEvent.press(await screen.findByText('Misterio'));
+    expect(await screen.findByText('La sombra del viento')).toBeTruthy();
+    expect(screen.queryByText('El alquimista')).toBeNull();
+    expect(requested(fetchMock)).toContainEqual(expect.stringContaining('genre=misterio'));
+  });
+
+  it('searches the catalogue by title or author', async () => {
+    const fetchMock = mockApi();
+    await open('/inicio/descubrir');
+    await screen.findByText('El alquimista');
+
+    const input = screen.getByPlaceholderText('¿Qué quieres leer hoy?');
+    await fireEvent.changeText(input, 'zafón');
+    await fireEvent(input, 'submitEditing');
+
+    expect(await screen.findByText('Resultados')).toBeTruthy();
+    expect(await screen.findByText('La sombra del viento')).toBeTruthy();
+    expect(screen.queryByText('Destacados esta semana')).toBeNull();
+    expect(requested(fetchMock)).toContainEqual(expect.stringContaining(`q=${encodeURIComponent('zafón')}`));
+  });
+
+  it('says so when a search finds nothing', async () => {
+    mockApi((url) => (url.includes('q=') ? ok(page([])) : undefined));
+    await open('/inicio/descubrir');
+    await screen.findByText('El alquimista');
+
+    const input = screen.getByPlaceholderText('¿Qué quieres leer hoy?');
+    await fireEvent.changeText(input, 'xyz');
+    await fireEvent(input, 'submitEditing');
+
+    expect(await screen.findByText('No hemos encontrado libros')).toBeTruthy();
+  });
+
+  it('offers a retry when a section cannot be loaded', async () => {
+    let fail = true;
+    mockApi((url) => (url.includes('type=comic') && fail ? Promise.reject(new Error('offline')) : undefined));
+    await open('/inicio/descubrir');
+
+    expect(await screen.findByText('No se pudieron cargar los libros')).toBeTruthy();
+    fail = false;
+    await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Maus')).toBeTruthy();
+  });
+
+  it('opens the book loaded from the API', async () => {
+    mockApi();
+    await open('/inicio/descubrir');
+
+    await fireEvent.press(await screen.findByText('El alquimista'));
+    expect(screen).toHavePathname(`/biblioteca/${ALQUIMISTA.id}`);
+    expect(await screen.findByText('Un pastor andaluz viaja hasta Egipto.')).toBeTruthy();
+    expect(screen.getByText('Paulo Coelho')).toBeTruthy();
+    expect(screen.getByText('4,5')).toBeTruthy();
+    expect(screen.getByText('Aventuras')).toBeTruthy();
+  });
+});
+
+describe('Book detail from the API', () => {
+  it('says the book does not exist when the API answers 404', async () => {
+    mockApi((url) => (url.includes('/api/books/') ? status(404) : undefined));
+    await open('/biblioteca/6f1c0f7e-0000-4000-8000-00000000ffff');
+
+    expect(await screen.findByText('No encontramos este libro')).toBeTruthy();
+  });
+
+  it('offers a retry when the book cannot be loaded', async () => {
+    let fail = true;
+    mockApi((url) => (url.includes('/api/books/') && fail ? Promise.reject(new Error('offline')) : undefined));
+    await open(`/biblioteca/${ALQUIMISTA.id}`);
+
+    expect(await screen.findByText('No se pudo cargar el libro')).toBeTruthy();
+    fail = false;
+    await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Un pastor andaluz viaja hasta Egipto.')).toBeTruthy();
+  });
+});
