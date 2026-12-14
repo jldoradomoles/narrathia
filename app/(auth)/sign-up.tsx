@@ -15,6 +15,8 @@ import { router } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useSignUp, useSSO } from '@clerk/expo';
 import { SignedOutOnly } from '@/components/SignedOutOnly';
+import { clerkErrorMessage } from '@/lib/clerkErrors';
+import { useFreshAttempt } from '@/lib/useFreshAttempt';
 import { Colors, Fonts, Spacing } from '@/theme';
 
 function FormWrapper({ children, onSubmit, style }: {
@@ -46,6 +48,7 @@ export default function SignUpScreenRoute() {
 function SignUpScreen() {
   const { signUp, errors } = useSignUp();
   const { startSSOFlow } = useSSO();
+  const withFreshSignUp = useFreshAttempt(signUp);
 
   const [step, setStep] = useState<'form' | 'verify'>('form');
   const [email, setEmail] = useState('');
@@ -54,20 +57,20 @@ function SignUpScreen() {
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const globalError = errors.global?.[0]?.longMessage ?? errors.global?.[0]?.message;
+  const globalError = errors.global?.[0] ? clerkErrorMessage(errors.global[0]) : '';
 
   const handleSignUp = async () => {
     setLoading(true);
     setErrorMsg('');
     const { error: err1 } = await signUp.password({ emailAddress: email.trim(), password });
     if (err1) {
-      setErrorMsg(err1.longMessage ?? err1.message);
+      setErrorMsg(clerkErrorMessage(err1));
       setLoading(false);
       return;
     }
     const { error: err2 } = await signUp.verifications.sendEmailCode();
     if (err2) {
-      setErrorMsg(err2.longMessage ?? err2.message);
+      setErrorMsg(clerkErrorMessage(err2));
       setLoading(false);
       return;
     }
@@ -80,7 +83,7 @@ function SignUpScreen() {
     setErrorMsg('');
     const { error } = await signUp.verifications.verifyEmailCode({ code });
     if (error) {
-      setErrorMsg(error.longMessage ?? error.message);
+      setErrorMsg(clerkErrorMessage(error));
       setLoading(false);
       return;
     }
@@ -94,17 +97,21 @@ function SignUpScreen() {
   const handleGoogleSignUp = async () => {
     setLoading(true);
     setErrorMsg('');
-    try {
-      if (Platform.OS === 'web') {
+    if (Platform.OS === 'web') {
+      // A leftover attempt (say, a failed password one) makes sso() do nothing.
+      await withFreshSignUp(async (fresh) => {
         const callbackUrl = Linking.createURL('/sso-callback');
-        const { error } = await signUp.sso({
+        const { error } = await fresh.sso({
           strategy: 'oauth_google',
           redirectUrl: callbackUrl,
           redirectCallbackUrl: callbackUrl,
         });
-        if (error) setErrorMsg(error.longMessage ?? error.message);
-        return;
-      }
+        if (error) setErrorMsg(clerkErrorMessage(error, 'Error al registrarse con Google'));
+        setLoading(false);
+      });
+      return;
+    }
+    try {
       const { createdSessionId, setActive, signUp: oauthSignUp } = await startSSOFlow({
         strategy: 'oauth_google',
         redirectUrl: Linking.createURL('/'),
@@ -118,7 +125,7 @@ function SignUpScreen() {
         }
       }
     } catch (err: any) {
-      setErrorMsg(err?.errors?.[0]?.message ?? 'Error al registrarse con Google');
+      setErrorMsg(clerkErrorMessage(err, 'Error al registrarse con Google'));
     } finally {
       setLoading(false);
     }

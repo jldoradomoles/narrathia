@@ -15,6 +15,8 @@ import { router } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useSignIn, useSSO } from '@clerk/expo';
 import { SignedOutOnly } from '@/components/SignedOutOnly';
+import { clerkErrorMessage } from '@/lib/clerkErrors';
+import { useFreshAttempt } from '@/lib/useFreshAttempt';
 import { Colors, Fonts, Spacing } from '@/theme';
 
 function FormWrapper({ children, onSubmit, style }: {
@@ -46,20 +48,21 @@ export default function SignInScreenRoute() {
 function SignInScreen() {
   const { signIn, errors } = useSignIn();
   const { startSSOFlow } = useSSO();
+  const withFreshSignIn = useFreshAttempt(signIn);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const globalError = errors.global?.[0]?.longMessage ?? errors.global?.[0]?.message;
+  const globalError = errors.global?.[0] ? clerkErrorMessage(errors.global[0]) : '';
 
   const handleSignIn = async () => {
     setLoading(true);
     setErrorMsg('');
     const { error } = await signIn.password({ emailAddress: email.trim(), password });
     if (error) {
-      setErrorMsg(error.longMessage ?? error.message);
+      setErrorMsg(clerkErrorMessage(error));
       setLoading(false);
       return;
     }
@@ -73,17 +76,21 @@ function SignInScreen() {
   const handleGoogleSignIn = async () => {
     setLoading(true);
     setErrorMsg('');
-    try {
-      if (Platform.OS === 'web') {
+    if (Platform.OS === 'web') {
+      // A leftover attempt (say, a failed password one) makes sso() do nothing.
+      await withFreshSignIn(async (fresh) => {
         const callbackUrl = Linking.createURL('/sso-callback');
-        const { error } = await signIn.sso({
+        const { error } = await fresh.sso({
           strategy: 'oauth_google',
           redirectUrl: callbackUrl,
           redirectCallbackUrl: callbackUrl,
         });
-        if (error) setErrorMsg(error.longMessage ?? error.message);
-        return;
-      }
+        if (error) setErrorMsg(clerkErrorMessage(error, 'Error al iniciar sesión con Google'));
+        setLoading(false);
+      });
+      return;
+    }
+    try {
       const { createdSessionId, setActive, signUp } = await startSSOFlow({
         strategy: 'oauth_google',
         redirectUrl: Linking.createURL('/'),
@@ -97,7 +104,7 @@ function SignInScreen() {
         }
       }
     } catch (err: any) {
-      setErrorMsg(err?.errors?.[0]?.message ?? 'Error al iniciar sesión con Google');
+      setErrorMsg(clerkErrorMessage(err, 'Error al iniciar sesión con Google'));
     } finally {
       setLoading(false);
     }
