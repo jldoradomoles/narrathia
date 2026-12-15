@@ -1,4 +1,5 @@
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { toIsoDay } from '@/lib/dates';
 import { currentMonthKey, formatDiaryMonth, shiftMonth } from '@/lib/diaryMonth';
 
 jest.setTimeout(20000);
@@ -69,6 +70,14 @@ describe('Mi diario lector', () => {
     expect(screen.getByText(`3 ${formatDiaryMonth(THIS_MONTH).slice(0, 3).toLowerCase()}`)).toBeTruthy();
     expect(screen.queryByLabelText('Nueva entrada')).toBeNull();
     expect(screen.queryByText('Ver todas')).toBeNull();
+  });
+
+  it("sends the app's day so the server counts up to it", async () => {
+    const urls = mockApi();
+    await open();
+    await screen.findByText('512');
+    const today = toIsoDay(new Date());
+    expect(urls.some((u) => u.includes(`month=${THIS_MONTH}&today=${today}`))).toBe(true);
   });
 
   it('cannot go past the current month', async () => {

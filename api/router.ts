@@ -859,6 +859,11 @@ async function handleDiarySummary(req: VercelRequest, res: VercelResponse) {
   const month = typeof req.query.month === 'string' ? req.query.month : '';
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'month must be YYYY-MM' });
   const start = `${month}-01`;
+  // The app sends its own day, so "today" follows the reader's time zone, not the database's (UTC).
+  const todayParam = req.query.today;
+  if (todayParam !== undefined && (typeof todayParam !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(todayParam)))
+    return res.status(400).json({ error: 'today must be YYYY-MM-DD' });
+  const today = typeof todayParam === 'string' ? todayParam : null;
 
   const sql = neon(process.env.DATABASE_URL!);
   const userRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
@@ -869,7 +874,8 @@ async function handleDiarySummary(req: VercelRequest, res: VercelResponse) {
     sql`
       WITH bounds AS (
         SELECT ${start}::date AS first_day,
-               (${start}::date + interval '1 month - 1 day')::date AS last_day
+               (${start}::date + interval '1 month - 1 day')::date AS last_day,
+               COALESCE(${today}::date, CURRENT_DATE) AS today
       ),
       finished AS (
         SELECT ub.end_date, COALESCE(b.page_count, 0) AS pages
@@ -878,9 +884,9 @@ async function handleDiarySummary(req: VercelRequest, res: VercelResponse) {
       ),
       reading_days AS (
         SELECT DISTINCT d::date AS d
-        FROM user_books ub,
+        FROM bounds, user_books ub,
              generate_series(ub.start_date,
-                             CASE WHEN ub.status = 'finished' THEN ub.end_date ELSE CURRENT_DATE END,
+                             CASE WHEN ub.status = 'finished' THEN ub.end_date ELSE bounds.today END,
                              interval '1 day') AS d
         WHERE ub.user_id = ${userId} AND ub.start_date IS NOT NULL
           AND ((ub.status = 'finished' AND ub.end_date IS NOT NULL) OR ub.status = 'reading')
@@ -891,8 +897,8 @@ async function handleDiarySummary(req: VercelRequest, res: VercelResponse) {
         (SELECT COALESCE(SUM(pages), 0) FROM finished, bounds WHERE end_date BETWEEN first_day AND last_day)::int AS pages_month,
         (SELECT COALESCE(SUM(pages), 0) FROM finished, bounds WHERE end_date <= last_day)::int AS pages_total,
         (SELECT COUNT(*) FROM reading_days, bounds
-          WHERE d BETWEEN first_day AND LEAST(last_day, CURRENT_DATE))::int AS days_month,
-        (SELECT COUNT(*) FROM reading_days, bounds WHERE d <= LEAST(last_day, CURRENT_DATE))::int AS days_total
+          WHERE d BETWEEN first_day AND LEAST(last_day, today))::int AS days_month,
+        (SELECT COUNT(*) FROM reading_days, bounds WHERE d <= LEAST(last_day, today))::int AS days_total
     `,
     sql`
       SELECT x.*, to_char(review_day, 'YYYY-MM-DD') AS day FROM (

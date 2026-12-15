@@ -6,15 +6,17 @@ import { useDiaryMonth, type DiaryFigure, type DiaryReview } from '@/api/diary';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { Card, Cover, ScreenHeader, SectionTitle, Stars } from '@/components/ui';
+import { toIsoDay } from '@/lib/dates';
 import { currentMonthKey, formatDiaryMonth, formatShortDay, shiftMonth } from '@/lib/diaryMonth';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 /** The user's reading month by month: books, pages and reading days (with running totals) and their reviews. */
 export default function DiarioScreen() {
-  const thisMonth = currentMonthKey();
+  const now = new Date();
+  const thisMonth = currentMonthKey(now);
   const [month, setMonth] = useState(thisMonth);
-  const diary = useDiaryMonth(month);
+  const diary = useDiaryMonth(month, toIsoDay(now));
   useRefreshOnFocus(diary.refresh);
   const isCurrent = month >= thisMonth;
 

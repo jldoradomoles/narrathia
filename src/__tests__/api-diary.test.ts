@@ -127,6 +127,23 @@ describe('GET /api/diary/summary', () => {
     });
   });
 
+  it("reads only the signed-in user's data", async () => {
+    await call('GET', { month: '2026-11' });
+    const queries = calls.filter((c) => /FROM user_books|FROM reviews/.test(c.text));
+    expect(queries.length).toBe(2);
+    for (const q of queries) expect(q.values).toContain('u1');
+  });
+
+  it("counts up to the app's day when it sends one", async () => {
+    await call('GET', { month: '2026-12', today: '2026-12-16' });
+    expect(calls.some((c) => /FROM user_books/.test(c.text) && c.values.includes('2026-12-16'))).toBe(true);
+  });
+
+  it('rejects an invalid day', async () => {
+    const res = await call('GET', { month: '2026-12', today: '16/12/2026' });
+    expect(res.statusCode).toBe(400);
+  });
+
   it('passes the month bounds to SQL', async () => {
     await call('GET', { month: '2026-11' });
     expect(calls.some((c) => c.values.includes('2026-11-01'))).toBe(true);

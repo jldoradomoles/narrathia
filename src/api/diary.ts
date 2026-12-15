@@ -22,7 +22,7 @@ export type DiaryMonth = {
   reviews: DiaryReview[];
 };
 
-/** The signed-in user's reading diary for one 'YYYY-MM' month. */
-export function useDiaryMonth(month: string) {
-  return useApiGet<DiaryMonth>(`/api/diary/summary?month=${month}`);
+/** The signed-in user's reading diary for one 'YYYY-MM' month, counting reading days up to `today` ('YYYY-MM-DD'). */
+export function useDiaryMonth(month: string, today: string) {
+  return useApiGet<DiaryMonth>(`/api/diary/summary?month=${month}&today=${today}`);
 }
