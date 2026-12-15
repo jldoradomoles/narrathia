@@ -65,6 +65,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (s0 === 'users' && s2 === 'following') { req.query.id = s1; return handleUsersIdFollowing(req, res); }
       if (s0 === 'clubs' && s2 === 'members')   { req.query.id = s1; return handleClubsIdMembers(req, res); }
       if (s0 === 'clubs' && s2 === 'books')     { req.query.id = s1; return handleClubsIdBooks(req, res); }
+      if (s0 === 'clubs' && s2 === 'current-book') { req.query.id = s1; return handleClubsIdCurrentBook(req, res); }
       if (s0 === 'posts' && s2 === 'like')      { req.query.id = s1; return handlePostsIdLike(req, res); }
       if (s0 === 'posts' && s2 === 'comments')  { req.query.id = s1; return handlePostsIdComments(req, res); }
     }
@@ -1182,6 +1183,13 @@ async function clubDetail(sql: NeonQueryFunction<false, false>, id: string, view
   return { ...clubJson(r), creatorId: r.creator_id, updatedAt: r.updated_at, myRole: r.my_role ?? null };
 }
 
+/** Whether `userId` may manage a club: its creator or one of its admins. */
+async function isClubAdmin(sql: NeonQueryFunction<false, false>, clubId: string, creatorId: string, userId: string) {
+  if (userId === creatorId) return true;
+  const rows = await sql`SELECT role FROM club_members WHERE club_id = ${clubId} AND user_id = ${userId}`;
+  return rows.length > 0 && rows[0].role === 'admin';
+}
+
 async function handleClubs(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const sql = neon(process.env.DATABASE_URL!);
@@ -1258,12 +1266,8 @@ async function handleClubsId(req: VercelRequest, res: VercelResponse) {
   const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
   const userId = callerRows[0].id as string;
-  const isCreator = userId === (club.creator_id as string);
-  if (!isCreator) {
-    const memberRows = await sql`SELECT role FROM club_members WHERE club_id = ${id} AND user_id = ${userId}`;
-    if (memberRows.length === 0 || memberRows[0].role !== 'admin')
-      return res.status(403).json({ error: 'Forbidden: club admin required' });
-  }
+  if (!(await isClubAdmin(sql, id, club.creator_id as string, userId)))
+    return res.status(403).json({ error: 'Forbidden: club admin required' });
   if (req.method === 'DELETE') {
     await sql`DELETE FROM clubs WHERE id = ${id}`;
     return res.status(204).end();
@@ -1366,7 +1370,7 @@ async function handleClubsIdBooks(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const sql    = neon(process.env.DATABASE_URL!);
   const clubId = req.query.id as string;
-  const clubRows = await sql`SELECT id FROM clubs WHERE id = ${clubId}`;
+  const clubRows = await sql`SELECT id, creator_id FROM clubs WHERE id = ${clubId}`;
   if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
   if (req.method === 'GET') {
     if (!(await canSeeClub(sql, clubId, await viewerClerkId(req)))) return res.status(404).json({ error: 'Club not found' });
@@ -1394,8 +1398,8 @@ async function handleClubsIdBooks(req: VercelRequest, res: VercelResponse) {
   const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
   const userId = callerRows[0].id as string;
-  const memberRows = await sql`SELECT 1 FROM club_members WHERE club_id = ${clubId} AND user_id = ${userId}`;
-  if (memberRows.length === 0) return res.status(403).json({ error: 'Forbidden: must be a member of this club' });
+  if (!(await isClubAdmin(sql, clubId, clubRows[0].creator_id as string, userId)))
+    return res.status(403).json({ error: 'Forbidden: club admin required' });
   const { bookId, startDate, endDate, isCurrent } = req.body ?? {};
   if (!bookId) return res.status(400).json({ error: 'bookId is required' });
   const bookRows = await sql`SELECT id FROM books WHERE id = ${bookId}`;
@@ -1410,6 +1414,42 @@ async function handleClubsIdBooks(req: VercelRequest, res: VercelResponse) {
     id: r.id, clubId: r.club_id, bookId: r.book_id, addedBy: r.added_by,
     startDate: r.start_date, endDate: r.end_date, isCurrent: r.is_current, createdAt: r.created_at,
   });
+}
+
+/** PUT {bookId}: the club's current book (null = none). Closes the current entry and opens the new one together. */
+async function handleClubsIdCurrentBook(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'PUT') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const sql    = neon(process.env.DATABASE_URL!);
+  const clubId = req.query.id as string;
+  const { bookId } = req.body ?? {};
+  if (bookId !== null && typeof bookId !== 'string') return res.status(400).json({ error: 'bookId must be a book id or null' });
+  const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = callerRows[0].id as string;
+  const clubRows = await sql`SELECT id, creator_id FROM clubs WHERE id = ${clubId}`;
+  if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
+  if (!(await isClubAdmin(sql, clubId, clubRows[0].creator_id as string, userId)))
+    return res.status(403).json({ error: 'Forbidden: club admin required' });
+  const currentRows = await sql`SELECT book_id FROM club_books WHERE club_id = ${clubId} AND is_current`;
+  const unchanged = bookId === null ? currentRows.length === 0 : currentRows.some((r) => r.book_id === bookId);
+  if (!unchanged) {
+    if (bookId !== null) {
+      const bookRows = await sql`SELECT id FROM books WHERE id = ${bookId}`;
+      if (bookRows.length === 0) return res.status(404).json({ error: 'Book not found' });
+    }
+    await sql.transaction([
+      sql`UPDATE club_books SET is_current = false, end_date = COALESCE(end_date, CURRENT_DATE)
+          WHERE club_id = ${clubId} AND is_current`,
+      ...(bookId !== null
+        ? [sql`INSERT INTO club_books (club_id, book_id, added_by, start_date, is_current)
+               VALUES (${clubId}, ${bookId}, ${userId}, CURRENT_DATE, true)`]
+        : []),
+    ]);
+  }
+  return res.status(200).json(await clubDetail(sql, clubId, clerkId));
 }
 
 async function handleClubsIdBooksBookId(req: VercelRequest, res: VercelResponse) {

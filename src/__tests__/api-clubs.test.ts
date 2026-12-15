@@ -254,3 +254,73 @@ describe('club emblems and editing', () => {
     expect(sent(/UPDATE clubs SET/)).toHaveLength(0);
   });
 });
+
+describe('PUT /api/clubs/:id/current-book', () => {
+  const DETAIL = { ...CLUB_ROW, creator_id: 'u1', updated_at: 'x', my_role: 'admin' };
+
+  function setup({ role = 'admin', current = 'b1' as string | null, bookExists = true } = {}) {
+    mockSql.transaction.mockClear();
+    answers = [
+      [/SELECT id FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
+      [/SELECT id, creator_id FROM clubs WHERE id/, () => [{ id: 'cl1', creator_id: 'u9' }]],
+      [/SELECT role FROM club_members/, () => (role ? [{ role }] : [])],
+      [/SELECT book_id FROM club_books/, () => (current ? [{ book_id: current }] : [])],
+      [/SELECT id FROM books WHERE id/, () => (bookExists ? [{ id: 'b2' }] : [])],
+      [/my_role/, () => [DETAIL]],
+    ];
+  }
+
+  it('sets the current book, closing the previous one', async () => {
+    setup();
+    const res = await call('PUT', 'clubs/cl1/current-book', { body: { bookId: 'b2' } });
+    expect(res.statusCode).toBe(200);
+    expect(mockSql.transaction).toHaveBeenCalledTimes(1);
+    const close = sent(/UPDATE club_books SET is_current = false/);
+    expect(close).toHaveLength(1);
+    expect(close[0].values).toContain('cl1');
+    const open = sent(/INSERT INTO club_books/);
+    expect(open).toHaveLength(1);
+    expect(open[0].values).toEqual(expect.arrayContaining(['cl1', 'b2', 'u1']));
+    expect(res.body).toMatchObject({ id: 'cl1', currentBook: { id: 'b1' } });
+  });
+
+  it('leaves the club without book', async () => {
+    setup();
+    const res = await call('PUT', 'clubs/cl1/current-book', { body: { bookId: null } });
+    expect(res.statusCode).toBe(200);
+    expect(sent(/UPDATE club_books SET is_current = false/)).toHaveLength(1);
+    expect(sent(/INSERT INTO club_books/)).toHaveLength(0);
+  });
+
+  it('does nothing when the book is already the current one', async () => {
+    setup({ current: 'b2' });
+    const res = await call('PUT', 'clubs/cl1/current-book', { body: { bookId: 'b2' } });
+    expect(res.statusCode).toBe(200);
+    expect(mockSql.transaction).not.toHaveBeenCalled();
+    expect(sent(/UPDATE club_books|INSERT INTO club_books/)).toHaveLength(0);
+  });
+
+  it('rejects non-admins, unknown books and bad bodies', async () => {
+    setup({ role: 'member' });
+    expect((await call('PUT', 'clubs/cl1/current-book', { body: { bookId: 'b2' } })).statusCode).toBe(403);
+    setup({ bookExists: false });
+    expect((await call('PUT', 'clubs/cl1/current-book', { body: { bookId: 'b404' } })).statusCode).toBe(404);
+    setup();
+    expect((await call('PUT', 'clubs/cl1/current-book', { body: { bookId: 7 } })).statusCode).toBe(400);
+    expect((await call('PUT', 'clubs/cl1/current-book', { body: {} })).statusCode).toBe(400);
+    expect(sent(/UPDATE club_books|INSERT INTO club_books/)).toHaveLength(0);
+  });
+
+  it('only lets admins add books to the history', async () => {
+    answers = [
+      [/SELECT id FROM clubs WHERE id/, () => [{ id: 'cl1', creator_id: 'u9' }]],
+      [/SELECT id, creator_id FROM clubs WHERE id/, () => [{ id: 'cl1', creator_id: 'u9' }]],
+      [/SELECT id FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
+      [/SELECT role FROM club_members/, () => [{ role: 'member' }]],
+      [/SELECT 1 FROM club_members/, () => [{ '?column?': 1 }]],
+      [/SELECT id FROM books WHERE id/, () => [{ id: 'b2' }]],
+    ];
+    expect((await call('POST', 'clubs/cl1/books', { body: { bookId: 'b2', isCurrent: true } })).statusCode).toBe(403);
+    expect(sent(/INSERT INTO club_books/)).toHaveLength(0);
+  });
+});
