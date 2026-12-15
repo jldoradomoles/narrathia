@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useAuth } from '@clerk/expo';
-import { ApiError, apiDelete, apiPatch, apiPost, useApiGet } from './client';
+import { ApiError, apiDelete, apiPatch, apiPost, apiPut, useApiGet } from './client';
 import { markDataChanged } from '@/lib/dataVersion';
 
 /** Longest club name and description the API accepts. */
@@ -128,4 +128,50 @@ export function useEditClub(id: string) {
   );
 
   return { save, saving };
+}
+
+/** One book a club has read or is reading. */
+export type ClubBookEntry = {
+  id: string;
+  isCurrent: boolean;
+  startDate: string | null;
+  endDate: string | null;
+  createdAt: string;
+  book: ClubBook;
+};
+
+/** The books of a club (the first 50); `past` holds those it is no longer reading, newest first. */
+export function useClubHistory(id: string) {
+  const result = useApiGet<Page<ClubBookEntry>>(`/api/clubs/${encodeURIComponent(id)}/books?limit=50`);
+  const past = result.state === 'ready' ? result.data.items.filter((e) => !e.isCurrent) : [];
+  return { ...result, past };
+}
+
+/** Sets or clears the club's current book (club admins only). */
+export function useSetClubBook(id: string) {
+  const { getToken } = useAuth();
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+  const [saving, setSaving] = useState(false);
+
+  /** Makes `bookId` the club's current book (null = none) and answers with the club. Rejects with an ApiError. */
+  const setBook = useCallback(
+    async (bookId: string | null) => {
+      setSaving(true);
+      try {
+        const club = await apiPut<ClubDetail>(
+          `/api/clubs/${encodeURIComponent(id)}/current-book`,
+          { bookId },
+          await getTokenRef.current(),
+        );
+        markDataChanged();
+        return club;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [id],
+  );
+
+  return { setBook, saving };
 }

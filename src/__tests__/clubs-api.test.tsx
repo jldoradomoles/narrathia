@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { CLUB_EMBLEM_KEYS } from '../../api/_clubEmblems';
-import { useClub, useCreateClub, useEditClub } from '@/api/clubs';
+import { useClub, useClubHistory, useCreateClub, useEditClub, useSetClubBook } from '@/api/clubs';
+import { formatClubMonth } from '@/lib/clubDate';
 import { CLUB_EMBLEMS, clubEmblemOf } from '@/lib/clubEmblems';
 import { useForum } from '@/api/forum';
 
@@ -144,5 +145,41 @@ describe('useEditClub', () => {
       await result.current.save({ coverUrl: null });
     });
     expect(sent[0].body).toEqual({ coverUrl: null });
+  });
+});
+
+describe('club book', () => {
+  const entry = (id: string, isCurrent: boolean, startDate: string) => ({
+    id, isCurrent, startDate, endDate: null, createdAt: startDate,
+    book: { id: `b-${id}`, title: `Libro ${id}`, author: 'Autora', coverUrl: null },
+  });
+
+  it('useSetClubBook sets and clears the current book', async () => {
+    const sent = mockFetch(() => json(200, CLUB));
+    const { result } = await renderHook(() => useSetClubBook('cl1'));
+    await act(async () => {
+      await result.current.setBook('b2');
+    });
+    await act(async () => {
+      await result.current.setBook(null);
+    });
+    expect(sent.map((s) => [s.method, s.url.replace(/^.*\/api/, '/api'), s.body])).toEqual([
+      ['PUT', '/api/clubs/cl1/current-book', { bookId: 'b2' }],
+      ['PUT', '/api/clubs/cl1/current-book', { bookId: null }],
+    ]);
+  });
+
+  it('useClubHistory keeps only the past books, newest first as the API sends them', async () => {
+    mockFetch(() => json(200, { items: [entry('3', true, '2026-12-01'), entry('2', false, '2026-11-01'), entry('1', false, '2026-10-01')], total: 3 }));
+    const { result } = await renderHook(() => useClubHistory('cl1'));
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    expect(result.current.past.map((e) => e.id)).toEqual(['2', '1']);
+  });
+
+  it('formats the month a club read a book', () => {
+    expect(formatClubMonth('2026-11-01')).toBe('noviembre 2026');
+    expect(formatClubMonth('2026-01-15T10:00:00Z')).toBe('enero 2026');
+    expect(formatClubMonth(null)).toBe('');
+    expect(formatClubMonth('no es fecha')).toBe('');
   });
 });
