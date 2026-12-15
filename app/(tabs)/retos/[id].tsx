@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
-import { useChallenge, useChallengeBooks, type BoardChallenge, type ChallengeBook } from '@/api/challenges';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useChallenge, useChallengeBooks, useDeleteChallenge, type BoardChallenge, type ChallengeBook } from '@/api/challenges';
+import { ApiError } from '@/api/client';
 import { useLibrary } from '@/api/userBooks';
 import { ChallengeArt } from '@/components/art/ChallengeArt';
 import { ChallengeProgress, RewardCoin } from '@/components/ChallengeBoard';
@@ -9,7 +10,8 @@ import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { Cover, ScreenHeader } from '@/components/ui';
 import { isoDayOf } from '@/lib/dates';
-import { currentMonthKey } from '@/lib/diaryMonth';
+import { confirmAction } from '@/lib/confirm';
+import { currentMonthKey, formatShortDay } from '@/lib/diaryMonth';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 /** How the progress of each kind of challenge is counted. */
@@ -51,6 +53,7 @@ export default function ChallengeScreen() {
           {challenge.data.item.manual ? (
             <ManualBooks item={challenge.data.item} books={challenge.data.books} onChange={challenge.refresh} />
           ) : null}
+          {challenge.data.item.isMine ? <DeleteChallenge id={challenge.data.item.id} /> : null}
         </View>
       )}
     </Screen>
@@ -86,8 +89,48 @@ function Summary({ item }: { item: BoardChallenge }) {
           </Text>
         </View>
       ) : null}
+      {item.createdBy ? <Text style={styles.creator}>{`Creado por ${item.createdBy.displayName}`}</Text> : null}
+      {item.genreNames?.length ? <Text style={styles.hint}>{`Géneros: ${item.genreNames.join(', ')}`}</Text> : null}
       <Text style={styles.hint}>{HOW_IT_COUNTS[item.type] ?? ''}</Text>
+      {item.endsOn ? <Text style={styles.hint}>{`Cuenta lo que leas hasta el ${formatShortDay(item.endsOn)}`}</Text> : null}
       {item.isMonthly ? <Text style={styles.hint}>Se renueva cada mes: cuenta lo que lees este mes.</Text> : null}
+    </View>
+  );
+}
+
+/** «Borrar reto», for the creator of a community challenge, after asking. */
+function DeleteChallenge({ id }: { id: string }) {
+  const { remove, deleting } = useDeleteChallenge(id);
+  const [error, setError] = useState<string | null>(null);
+
+  const onPress = async () => {
+    const sure = await confirmAction({ title: '¿Borrar este reto?', confirmText: 'Borrar', cancelText: 'Cancelar' });
+    if (!sure) return;
+    setError(null);
+    try {
+      await remove();
+      router.back();
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.status === 409
+          ? 'Alguien ya lo ha completado, así que no se puede borrar.'
+          : 'No se pudo borrar el reto. Inténtalo de nuevo.',
+      );
+    }
+  };
+
+  return (
+    <View style={styles.section}>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Pressable
+        accessibilityRole="button"
+        disabled={deleting}
+        onPress={() => void onPress()}
+        style={({ pressed }) => [styles.delete, pressed && styles.pressed]}
+      >
+        <Icon name="trash" size={17} color={Colors.primary} />
+        <Text style={styles.deleteText}>{deleting ? 'Borrando…' : 'Borrar reto'}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -256,6 +299,19 @@ const styles = StyleSheet.create({
   progress: { alignSelf: 'stretch' },
   done: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   doneText: { fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.primary },
+  creator: { fontFamily: Fonts.sansMedium, fontSize: 14, color: Colors.textSecondary },
+  delete: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+  },
+  deleteText: { fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.primary },
   hint: { fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, color: Colors.textMuted, textAlign: 'center' },
   section: { marginTop: 24, gap: 10 },
   sectionTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 20, color: Colors.primary },

@@ -1,6 +1,6 @@
 # SPEC 12 — Pestaña Retos y ranking de Narras
 
-**Estado:** implementado en `dev`  
+**Estado:** implementado; migración aplicada en `dev` y `main`  
 **Fecha:** 2026-12-15  
 **Depende de:** SPEC 06 (retos y monedas), SPEC 08 (clubs), SPEC 09 (foro)  
 **Objetivo:** Sustituir el «Muy pronto» de la pestaña Retos por los retos de lectura y el ranking de Narras de `references/views/retos.png`, con datos reales de la base de datos.
@@ -42,8 +42,20 @@ El progreso lo calcula `challengeProgress` (`api/_challenges.ts`), una función 
 - `retos/[id]`: ficha con cómo se cuenta el reto; en los manuales, «Tus libros para este reto», «Elegir libro» y quitar libros.
 - `Ranking`: chips General / Mi grupo / Mensual, podio de tres con coronas, filas desde el 4.º (con «···» si el lector está más abajo) y la tarjeta desplegable «¿Cómo consigo Narras?».
 
+## Retos creados por los lectores (migración `005-user-challenges.sql`)
+
+- Chip «De la comunidad» con «Crear reto» (`retos/nuevo`). Los retos son públicos: cualquiera los ve y los hace.
+- Tipos: «Libros de un género» (`genre_books`, 1–3 géneros, objetivo 1–50) y «Géneros distintos» (`genre_variety`, objetivo 2–20). Se cuentan solos, como los de Narrathia.
+- Duración de 1, 2 o 3 meses: cuenta lo terminado entre `starts_on` (día de creación) y `ends_on` (mismo día, 1–3 meses después). Pasada esa fecha, el reto deja de salir.
+- Narras: 1 por cada 5 del objetivo (cada género cuenta como un libro), mínimo 1.
+- Límite: un reto por persona y mes natural (429).
+- Borrado: quien lo crea, mientras nadie más lo haya completado (si no, se perderían sus Narras); un administrador, siempre.
+- Endpoints: `POST /api/challenge-board` y `DELETE /api/challenge-board/:id`.
+
 ## Pendiente
 
-- Aplicar la `004` en `main` antes de desplegar en producción.
+- Aplicar la `005` en `main` antes de desplegar en producción.
+- No hay moderación de los títulos y descripciones de los retos de la comunidad, más allá de que un administrador puede borrarlos por la API.
+
 - La tarjeta «Mis retos» de Perfil sigue leyendo `user-challenges?status=active`; debería mostrar los retos de la pestaña en curso.
 - El ranking suma las Narras de todos los usuarios en cada petición. Si crece mucho, conviene guardarlas en una tabla o en una vista materializada.

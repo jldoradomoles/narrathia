@@ -1,4 +1,5 @@
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { Alert, type AlertButton } from 'react-native';
+import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { toIsoDay } from '@/lib/dates';
 import { currentMonthKey } from '@/lib/diaryMonth';
 
@@ -8,6 +9,7 @@ const item = (extra: Record<string, unknown>) => ({
   id: 'c1', title: 'Descubre un género', description: 'Lee un libro de un género diferente al habitual.',
   type: 'new_genre', audience: 'todos', isMonthly: true, art: 'books', reward: 2,
   target: 1, progress: 0, manual: false, status: 'active',
+  endsOn: null, genreNames: null, createdBy: null, isMine: false,
   ...extra,
 });
 
@@ -20,6 +22,9 @@ const BOARD = {
       audience: 'expertos', isMonthly: false, art: 'stack', reward: 5, target: 10, progress: 4 }),
     item({ id: 'c4', title: 'Lectura compartida', description: 'Termina un libro que se haya leído en uno de tus clubs.',
       type: 'club_books', audience: 'club', isMonthly: false, art: 'club', reward: 3, status: 'completed', progress: 1 }),
+    item({ id: 'c9', title: 'Fantasía a tope', description: 'Lee 10 libros de Fantasía.', type: 'genre_books',
+      audience: 'comunidad', isMonthly: false, reward: 2, target: 10, progress: 3, endsOn: '2027-01-15',
+      genreNames: ['Fantasía'], createdBy: { username: 'ana', displayName: 'Ana García' } }),
   ],
 };
 
@@ -48,11 +53,20 @@ afterEach(() => {
 
 type Sent = { url: string; method: string; body?: unknown };
 
-function mockApi({ detail }: { detail?: unknown } = {}) {
+function mockApi({ detail, createStatus = 201 }: { detail?: unknown; createStatus?: number } = {}) {
   const sent: Sent[] = [];
   global.fetch = jest.fn((url: string, init?: { method?: string; body?: string }) => {
     const method = init?.method ?? 'GET';
     sent.push({ url, method, body: init?.body ? JSON.parse(init.body) : undefined });
+    if (url.endsWith('/api/genres')) {
+      return json(200, [
+        { id: 4, slug: 'fantasia', name: 'Fantasía' },
+        { id: 8, slug: 'terror', name: 'Terror' },
+      ]);
+    }
+    if (method === 'POST' && /\/api\/challenge-board\?/.test(url)) return json(createStatus, { id: 'c9' });
+    if (method === 'DELETE' && url.includes('/api/challenge-board/c9')) return json(204, {});
+    if (url.includes('/api/challenge-board/c9')) return json(200, detail);
     if (url.includes('/api/challenge-board/c2/books')) return json(method === 'POST' ? 201 : 204, { ok: true });
     if (url.includes('/api/challenge-board/c2')) return json(200, detail);
     if (url.includes('/api/challenge-board')) return json(200, BOARD);
@@ -165,5 +179,85 @@ describe('Ranking', () => {
     await screen.findByText('Descubre un género');
     await fireEvent.press(screen.getByRole('button', { name: 'Ranking' }));
     expect(await screen.findByText('Ranking Narrathia')).toBeTruthy();
+  });
+});
+
+describe('Retos de la comunidad', () => {
+  let alertSpy: jest.SpyInstance;
+  beforeEach(() => {
+    alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  });
+  afterEach(() => alertSpy.mockRestore());
+
+  it('lists them with who created them and until when', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/retos' });
+    await screen.findByText('Descubre un género');
+    await fireEvent.press(screen.getByText('De la comunidad'));
+    expect(screen.getByText('Fantasía a tope')).toBeTruthy();
+    expect(screen.getByText('De Ana García · hasta el 15 ene')).toBeTruthy();
+    expect(screen.getByText('3/10')).toBeTruthy();
+    expect(screen.queryByText('Descubre un género')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Crear reto' })).toBeTruthy();
+  });
+
+  it('creates a challenge of books of a genre', async () => {
+    const sent = mockApi({ detail: { item: BOARD.items[4], books: [] } });
+    await renderRouter('./app', { initialUrl: '/retos/nuevo' });
+    expect(screen.getByText('Puedes crear un reto al mes. Será público: cualquiera podrá hacerlo.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Título del reto'), 'Fantasía a tope');
+    await fireEvent.press(await screen.findByText('Fantasía'));
+    await fireEvent.press(screen.getByLabelText('Aumentar objetivo'));
+    await fireEvent.press(screen.getByText('2 meses'));
+    // Target 6 → one Narra.
+    expect(screen.getByText('Dará 1 Narra a quien lo complete')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Crear reto' }));
+    const post = sent.find((s) => s.method === 'POST');
+    expect(post?.url).toContain('/api/challenge-board?today=');
+    expect(post?.body).toEqual({
+      title: 'Fantasía a tope', description: '', type: 'genre_books', targetValue: 6, genreSlugs: ['fantasia'], months: 2,
+    });
+    expect(await screen.findByText('Lee 10 libros de Fantasía.')).toBeTruthy();
+    expect(screen).toHavePathname('/retos/c9');
+  });
+
+  it('asks for a genre before creating a challenge of books of a genre', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/retos/nuevo' });
+    await fireEvent.changeText(screen.getByLabelText('Título del reto'), 'Fantasía a tope');
+    await screen.findByText('Fantasía');
+    expect(screen.getByRole('button', { name: 'Crear reto' })).toBeDisabled();
+    await fireEvent.press(screen.getByText('Géneros distintos'));
+    expect(screen.queryByText('Fantasía')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Crear reto' })).toBeEnabled();
+  });
+
+  it('says so when this month\'s challenge is already created', async () => {
+    mockApi({ createStatus: 429 });
+    await renderRouter('./app', { initialUrl: '/retos/nuevo' });
+    await fireEvent.changeText(screen.getByLabelText('Título del reto'), 'Fantasía a tope');
+    await fireEvent.press(await screen.findByText('Fantasía'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Crear reto' }));
+    expect(await screen.findByText('Ya has creado un reto este mes. Podrás crear otro el mes que viene.')).toBeTruthy();
+  });
+
+  it('shows the creator and lets them delete their own challenge', async () => {
+    const own = { ...BOARD.items[4], isMine: true, createdBy: { username: 'yo', displayName: 'Yo' } };
+    const sent = mockApi({ detail: { item: own, books: [] } });
+    await renderRouter('./app', { initialUrl: '/retos/c9' });
+    expect(await screen.findByText('Creado por Yo')).toBeTruthy();
+    expect(screen.getByText('Géneros: Fantasía')).toBeTruthy();
+    expect(screen.getByText('Cuenta lo que leas hasta el 15 ene')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Borrar reto' }));
+    const buttons = alertSpy.mock.calls.at(-1)![2] as AlertButton[];
+    await waitFor(() => buttons.find((b) => b.text === 'Borrar')!.onPress!());
+    await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url.includes('/api/challenge-board/c9'))).toBe(true));
+  });
+
+  it("does not offer to delete someone else's challenge", async () => {
+    mockApi({ detail: { item: BOARD.items[4], books: [] } });
+    await renderRouter('./app', { initialUrl: '/retos/c9' });
+    expect(await screen.findByText('Creado por Ana García')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Borrar reto' })).toBeNull();
   });
 });

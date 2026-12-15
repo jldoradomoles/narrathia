@@ -356,13 +356,20 @@ CREATE TABLE challenges (
   narra_tier    narra_tier     NOT NULL DEFAULT 'bronce',
   narra_quantity SMALLINT      NOT NULL DEFAULT 1 CHECK (narra_quantity > 0),
   -- pestaña Retos (migración 004)
-  audience      TEXT           CONSTRAINT challenges_audience_check CHECK (audience IN ('todos', 'expertos', 'club')),
+  audience      TEXT           CONSTRAINT challenges_audience_check
+                CHECK (audience IN ('todos', 'expertos', 'club', 'comunidad')),  -- comunidad: migración 005
   is_monthly    BOOLEAN        NOT NULL DEFAULT false,  -- se repite cada mes
   genre_slugs   TEXT[],                                 -- para genre_books
   art           TEXT,                                   -- ilustración en la app
   sort_order    SMALLINT       NOT NULL DEFAULT 0,
+  -- días (incluidos) en que cuenta un reto creado por un lector; nulos en los de Narrathia (migración 005)
+  starts_on     DATE,
+  ends_on       DATE,
   created_at    TIMESTAMPTZ    NOT NULL DEFAULT now()
 );
+
+-- Para contar los retos que cada lector crea al mes (máximo uno). Migración 005.
+CREATE INDEX challenges_created_by_idx ON challenges (created_by, created_at);
 
 -- Participación del usuario en un reto. Un reto mensual se completa una vez por mes:
 -- period = 'YYYY-MM' (vacío en los demás). Migración 004.

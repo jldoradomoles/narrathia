@@ -5,6 +5,7 @@ import { useChallengeBoard, type BoardChallenge, type ChallengeAudience } from '
 import { ChallengeArt, NarraCoin } from '@/components/art/ChallengeArt';
 import { Icon } from '@/components/Icon';
 import { Chip } from '@/components/ui';
+import { formatShortDay } from '@/lib/diaryMonth';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
@@ -12,6 +13,7 @@ export const AUDIENCES: { value: ChallengeAudience; label: string }[] = [
   { value: 'todos', label: 'Para todos' },
   { value: 'expertos', label: 'Lectores expertos' },
   { value: 'club', label: 'Club de lectura' },
+  { value: 'comunidad', label: 'De la comunidad' },
 ];
 
 /** The challenges of the Retos tab, by audience. `header` goes on top. */
@@ -41,6 +43,16 @@ export function ChallengeBoard({ header }: { header: ReactNode }) {
         ) : (
           <ChallengeCards items={board.data.items.filter((c) => c.audience === audience)} />
         )}
+        {audience === 'comunidad' ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/retos/nuevo')}
+            style={({ pressed }) => [styles.create, pressed && styles.pressed]}
+          >
+            <Icon name="plus" size={18} color={Colors.white} />
+            <Text style={styles.createText}>Crear reto</Text>
+          </Pressable>
+        ) : null}
       </View>
     </ScrollView>
   );
@@ -92,6 +104,11 @@ function ChallengeCard({ challenge }: { challenge: BoardChallenge }) {
       <View style={styles.body}>
         <Text style={styles.title}>{challenge.title}</Text>
         {challenge.description ? <Text style={styles.description}>{challenge.description}</Text> : null}
+        {challenge.createdBy ? (
+          <Text style={styles.meta}>
+            {`De ${challenge.createdBy.displayName}${challenge.endsOn ? ` · hasta el ${formatShortDay(challenge.endsOn)}` : ''}`}
+          </Text>
+        ) : null}
         {done ? (
           <View style={styles.done}>
             <Icon name="check" size={14} color={Colors.primary} strokeWidth={2.4} />
@@ -133,6 +150,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, gap: 4 },
   title: { fontFamily: Fonts.serifBold, fontSize: 18, color: Colors.primary },
   description: { fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, color: Colors.textBody },
+  meta: { fontFamily: Fonts.sansMedium, fontSize: 12, color: Colors.textMuted },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   track: { flex: 1, height: 8, borderRadius: Radius.pill, backgroundColor: Colors.track, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: Radius.pill, backgroundColor: Colors.primary },
@@ -156,5 +174,18 @@ const styles = StyleSheet.create({
   status: { paddingVertical: 16, alignItems: 'center', gap: 6 },
   statusText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.textMuted, textAlign: 'center' },
   retryText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
+  create: {
+    marginTop: 24,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    boxShadow: Shadows.raised,
+  },
+  createText: { fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.white },
   pressed: { opacity: 0.85 },
 });
