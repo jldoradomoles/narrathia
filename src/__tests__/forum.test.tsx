@@ -76,7 +76,7 @@ describe('El Foro', () => {
     expect(screen.getByText('¿Alguien me recomienda una novela histórica?')).toBeTruthy();
     expect(screen.getByText('12')).toBeTruthy();
     expect(screen.getByText('7')).toBeTruthy();
-    expect(sent.some((s) => s.url.includes('/api/posts?scope=global'))).toBe(true);
+    expect(sent.some((s) => /\/api\/posts\?limit=/.test(s.url))).toBe(true);
   });
 
   it('asks the API for a category when a filter is chosen', async () => {

@@ -50,11 +50,14 @@ type ForumState =
   | { state: 'error'; status: number }
   | { state: 'ready'; items: ForumPost[]; total: number };
 
+/** Which posts a forum shows: a club's wall (`clubId`) or the global forum, optionally by `category`. */
+export type ForumFilter = { category?: PostCategory | null; clubId?: string };
+
 /**
- * The global forum, newest first, filtered by `category` (null = every category), 20 posts at a time.
- * Also publishes, likes and deletes posts, updating the list in place.
+ * A forum, newest first, 20 posts at a time: the global one filtered by `category` (none = every category),
+ * or a club's wall. Also publishes, likes and deletes posts, updating the list in place.
  */
-export function useForum(category: PostCategory | null) {
+export function useForum({ category = null, clubId }: ForumFilter) {
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -66,8 +69,9 @@ export function useForum(category: PostCategory | null) {
 
   const pagePath = useCallback(
     (offset: number) =>
-      `/api/posts?scope=global${category ? `&category=${category}` : ''}&limit=${PAGE_SIZE}&offset=${offset}`,
-    [category],
+      `/api/posts?${clubId ? `clubId=${encodeURIComponent(clubId)}&` : ''}${category ? `category=${category}&` : ''}` +
+      `limit=${PAGE_SIZE}&offset=${offset}`,
+    [category, clubId],
   );
 
   useEffect(() => {
@@ -118,7 +122,8 @@ export function useForum(category: PostCategory | null) {
     async (content: string, postCategory: PostCategory) => {
       setPublishing(true);
       try {
-        const created = await apiPost<ForumPost>('/api/posts', { content, category: postCategory }, await getTokenRef.current());
+        const body = clubId ? { content, category: postCategory, clubId } : { content, category: postCategory };
+        const created = await apiPost<ForumPost>('/api/posts', body, await getTokenRef.current());
         markDataChanged();
         if (!category || created.category === category) {
           updateItems((items, total) => ({ items: [created, ...items], total: total + 1 }));
@@ -128,7 +133,7 @@ export function useForum(category: PostCategory | null) {
         setPublishing(false);
       }
     },
-    [category],
+    [category, clubId],
   );
 
   /** Likes or unlikes a post at once, and puts it back if the API fails. */

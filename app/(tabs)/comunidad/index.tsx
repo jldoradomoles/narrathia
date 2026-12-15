@@ -14,7 +14,7 @@ import { Colors, Fonts, Radius, Shadows } from '@/theme';
 export default function ForoScreen() {
   const [category, setCategory] = useState<PostCategory | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const forum = useForum(category);
+  const forum = useForum({ category });
   const me = useMe();
   const myId = me.state === 'ready' ? me.data.id : null;
   useRefreshOnFocus(forum.refresh);
