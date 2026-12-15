@@ -1390,6 +1390,17 @@ async function viewerClerkId(req: VercelRequest): Promise<string | null> {
   catch { return null; }
 }
 
+/** Whether a club exists and the viewer may read it: it is public, or they are a member. */
+async function canSeeClub(sql: NeonQueryFunction<false, false>, clubId: string, clerkId: string | null): Promise<boolean> {
+  const rows = await sql`
+    SELECT c.is_public,
+           EXISTS (SELECT 1 FROM club_members cm JOIN users u ON u.id = cm.user_id
+                   WHERE cm.club_id = c.id AND u.clerk_id = ${clerkId}) AS is_member
+    FROM clubs c WHERE c.id = ${clubId}
+  `;
+  return rows.length > 0 && (rows[0].is_public === true || rows[0].is_member === true);
+}
+
 /** Trimmed forum text, or null when it is empty or longer than MAX_FORUM_TEXT. */
 function forumText(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -1409,7 +1420,6 @@ async function handlePosts(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const sql = neon(process.env.DATABASE_URL!);
   if (req.method === 'GET') {
-    const scope    = typeof req.query.scope    === 'string' ? req.query.scope    : null;
     const clubId   = typeof req.query.clubId   === 'string' ? req.query.clubId   : null;
     const bookId   = typeof req.query.bookId   === 'string' ? req.query.bookId   : null;
     const category = typeof req.query.category === 'string' ? req.query.category : null;
@@ -1418,6 +1428,7 @@ async function handlePosts(req: VercelRequest, res: VercelResponse) {
     const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
     const offset = parseInt(req.query.offset as string) || 0;
     const clerkId = await viewerClerkId(req);
+    if (clubId && !(await canSeeClub(sql, clubId, clerkId))) return res.status(404).json({ error: 'Club not found' });
     const [items, countRows] = await Promise.all([
       sql`
         SELECT p.id, p.title, p.content, p.category, p.club_id, p.book_id, p.created_at,
@@ -1427,16 +1438,14 @@ async function handlePosts(req: VercelRequest, res: VercelResponse) {
                EXISTS (SELECT 1 FROM post_likes pl JOIN users v ON v.id = pl.user_id
                        WHERE pl.post_id = p.id AND v.clerk_id = ${clerkId}) AS liked_by_me
         FROM posts p JOIN users u ON u.id = p.user_id
-        WHERE (${scope}::text IS NULL OR ${scope} != 'global' OR p.club_id IS NULL)
-          AND (${clubId}::text IS NULL OR p.club_id = ${clubId}::uuid)
+        WHERE ((${clubId}::text IS NULL AND p.club_id IS NULL) OR p.club_id = ${clubId}::uuid)
           AND (${bookId}::text IS NULL OR p.book_id = ${bookId}::uuid)
           AND (${category}::text IS NULL OR p.category = ${category})
         ORDER BY p.created_at DESC LIMIT ${limit} OFFSET ${offset}
       `,
       sql`
         SELECT COUNT(*)::int AS total FROM posts p
-        WHERE (${scope}::text IS NULL OR ${scope} != 'global' OR p.club_id IS NULL)
-          AND (${clubId}::text IS NULL OR p.club_id = ${clubId}::uuid)
+        WHERE ((${clubId}::text IS NULL AND p.club_id IS NULL) OR p.club_id = ${clubId}::uuid)
           AND (${bookId}::text IS NULL OR p.book_id = ${bookId}::uuid)
           AND (${category}::text IS NULL OR p.category = ${category})
       `,
@@ -1492,6 +1501,8 @@ async function handlePostsId(req: VercelRequest, res: VercelResponse) {
   if (postRows.length === 0) return res.status(404).json({ error: 'Post not found' });
   const post = postRows[0];
   if (req.method === 'GET') {
+    if (post.club_id && !(await canSeeClub(sql, post.club_id as string, viewer)))
+      return res.status(404).json({ error: 'Post not found' });
     return res.status(200).json({ ...postJson(post), updatedAt: post.updated_at });
   }
   let clerkId: string;
@@ -1529,8 +1540,10 @@ async function handlePostsIdLike(req: VercelRequest, res: VercelResponse) {
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
   const sql    = neon(process.env.DATABASE_URL!);
   const postId = req.query.id as string;
-  const postRows = await sql`SELECT id FROM posts WHERE id = ${postId}`;
+  const postRows = await sql`SELECT id, club_id FROM posts WHERE id = ${postId}`;
   if (postRows.length === 0) return res.status(404).json({ error: 'Post not found' });
+  if (postRows[0].club_id && !(await canSeeClub(sql, postRows[0].club_id as string, clerkId)))
+    return res.status(404).json({ error: 'Post not found' });
   const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
   const userId = callerRows[0].id as string;
@@ -1551,9 +1564,12 @@ async function handlePostsIdComments(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const sql    = neon(process.env.DATABASE_URL!);
   const postId = req.query.id as string;
-  const postRows = await sql`SELECT id FROM posts WHERE id = ${postId}`;
+  const postRows = await sql`SELECT id, club_id FROM posts WHERE id = ${postId}`;
   if (postRows.length === 0) return res.status(404).json({ error: 'Post not found' });
+  const postClubId = postRows[0].club_id as string | null;
   if (req.method === 'GET') {
+    if (postClubId && !(await canSeeClub(sql, postClubId, await viewerClerkId(req))))
+      return res.status(404).json({ error: 'Post not found' });
     const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
     const offset = parseInt(req.query.offset as string) || 0;
     const [items, countRows] = await Promise.all([
@@ -1573,6 +1589,7 @@ async function handlePostsIdComments(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (postClubId && !(await canSeeClub(sql, postClubId, clerkId))) return res.status(404).json({ error: 'Post not found' });
   const text = forumText((req.body ?? {}).content);
   if (!text) return res.status(400).json({ error: `content is required (at most ${MAX_FORUM_TEXT} characters)` });
   if (await overRateLimit(sql, clerkId, 'comment-create')) return res.status(429).json({ error: 'Too many requests' });

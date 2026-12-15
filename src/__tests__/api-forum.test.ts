@@ -178,7 +178,7 @@ describe('POST /api/posts/:id/comments', () => {
   it('answers with the comment and its author', async () => {
     answers = [
       [/INSERT INTO api_rate_limits/, () => [{ count: 1 }]],
-      [/SELECT id FROM posts WHERE id/, () => [{ id: 'p1' }]],
+      [/FROM posts WHERE id/, () => [{ id: 'p1' }]],
       [/FROM users WHERE clerk_id/, () => [{ id: 'u1', username: 'ana', display_name: 'Ana', avatar_url: null }]],
       [/INSERT INTO comments/, (v) => [{ id: 'c1', post_id: 'p1', user_id: 'u1', content: v[2], created_at: '2026-12-15T15:00:00Z' }]],
     ];
@@ -193,7 +193,7 @@ describe('POST /api/posts/:id/comments', () => {
   it('answers 429 past the daily limit of comments', async () => {
     answers = [
       [/INSERT INTO api_rate_limits/, () => [{ count: 201 }]],
-      [/SELECT id FROM posts WHERE id/, () => [{ id: 'p1' }]],
+      [/FROM posts WHERE id/, () => [{ id: 'p1' }]],
     ];
     const res = await call('POST', 'posts/p1/comments', { body: { content: 'Hola' } });
     expect(res.statusCode).toBe(429);
@@ -205,5 +205,52 @@ describe('GET /api/posts/:id', () => {
     answers = [[/FROM posts p JOIN users u/, () => [{ ...POST_ROW, updated_at: POST_ROW.created_at }]]];
     const res = await call('GET', 'posts/p1');
     expect(res.body).toMatchObject({ category: 'preguntas', likedByMe: true, likeCount: 12 });
+  });
+});
+
+describe('club privacy', () => {
+  const clubAnswer = (isPublic: boolean, isMember = false): [RegExp, () => unknown] =>
+    [/FROM clubs c WHERE c\.id/, () => [{ is_public: isPublic, is_member: isMember }]];
+
+  it('lists only global posts when no club is asked for', async () => {
+    answers = [[/AS total/, () => [{ total: 0 }]]];
+    await call('GET', 'posts');
+    // Without a club, the only posts are those with no club, whatever scope says.
+    for (const q of sent(/FROM posts p/)) expect(q.text).toMatch(/IS NULL AND p\.club_id IS NULL/);
+    expect(sent(/FROM posts p/)[0].values).toContain(null);
+  });
+
+  it('hides the posts of a private club from non-members', async () => {
+    answers = [clubAnswer(false)];
+    const res = await call('GET', 'posts', { query: { clubId: 'cl1' } });
+    expect(res.statusCode).toBe(404);
+    expect(sent(/FROM posts p/)).toHaveLength(0);
+  });
+
+  it('shows the posts of a private club to its members', async () => {
+    answers = [clubAnswer(false, true), [/AS total/, () => [{ total: 0 }]]];
+    const res = await call('GET', 'posts', { query: { clubId: 'cl1' } });
+    expect(res.statusCode).toBe(200);
+    expect(sent(/FROM posts p/)[0].values).toContain('cl1');
+  });
+
+  it('shows a public club’s posts to anyone', async () => {
+    answers = [clubAnswer(true), [/AS total/, () => [{ total: 0 }]]];
+    const res = await call('GET', 'posts', { query: { clubId: 'cl1' }, signedIn: false });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('hides one post of a private club, its comments and its like from non-members', async () => {
+    answers = [
+      [/FROM posts p JOIN users u/, () => [{ ...POST_ROW, club_id: 'cl1', updated_at: POST_ROW.created_at }]],
+      [/SELECT id, club_id FROM posts WHERE id/, () => [{ id: 'p1', club_id: 'cl1' }]],
+      [/INSERT INTO api_rate_limits/, () => [{ count: 1 }]],
+      clubAnswer(false),
+    ];
+    expect((await call('GET', 'posts/p1')).statusCode).toBe(404);
+    expect((await call('GET', 'posts/p1/comments')).statusCode).toBe(404);
+    expect((await call('POST', 'posts/p1/comments', { body: { content: 'hola' } })).statusCode).toBe(404);
+    expect((await call('POST', 'posts/p1/like')).statusCode).toBe(404);
+    expect(sent(/INSERT INTO comments|INSERT INTO post_likes/)).toHaveLength(0);
   });
 });
