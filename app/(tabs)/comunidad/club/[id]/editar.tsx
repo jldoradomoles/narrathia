@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useClub, useEditClub } from '@/api/clubs';
+import { useClub, useEditClub, type ClubChanges } from '@/api/clubs';
 import { ClubForm, type ClubFormValues } from '@/components/ClubForm';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ui';
@@ -14,10 +14,21 @@ export default function EditarClubScreen() {
   const { save, saving } = useEditClub(id);
   const [error, setError] = useState<string | null>(null);
 
-  const submit = async ({ name, description, coverUrl }: ClubFormValues) => {
+  const initial: ClubFormValues | null =
+    club.state === 'ready'
+      ? { name: club.data.name, description: club.data.description ?? '', coverUrl: club.data.coverUrl }
+      : null;
+
+  // Only what changed is sent, so untouched fields (even an old cover the API no longer accepts) stay as they are.
+  const submit = async (values: ClubFormValues) => {
+    if (!initial) return;
+    const changes: ClubChanges = {};
+    if (values.name.trim() !== initial.name.trim()) changes.name = values.name;
+    if (values.description.trim() !== initial.description.trim()) changes.description = values.description;
+    if (values.coverUrl !== initial.coverUrl) changes.coverUrl = values.coverUrl;
     setError(null);
     try {
-      await save({ name, description, coverUrl });
+      await save(changes);
       router.back();
     } catch {
       setError('No se pudieron guardar los cambios. Inténtalo de nuevo.');
@@ -32,7 +43,7 @@ export default function EditarClubScreen() {
         <Text style={[styles.status, styles.statusText]}>No se pudo cargar el club</Text>
       ) : (
         <ClubForm
-          initial={{ name: club.data.name, description: club.data.description ?? '', coverUrl: club.data.coverUrl }}
+          initial={initial!}
           submitLabel="Guardar cambios"
           busyLabel="Guardando…"
           busy={saving}

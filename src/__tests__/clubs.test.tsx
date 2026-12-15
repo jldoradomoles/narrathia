@@ -301,6 +301,15 @@ describe('Editar club', () => {
     expect(screen).toHavePathname('/comunidad/club/cl1/editar');
   });
 
+  it('sends only what changed, so an old cover does not block editing', async () => {
+    const sent = mockApi({ detail: { ...ADMIN_CLUB, coverUrl: 'https://x.test/a.png' } });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1/editar' });
+    await fireEvent.changeText(await screen.findByLabelText('Nombre del club'), 'Solo el nombre');
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(sent.some((x) => x.method === 'PATCH')).toBe(true));
+    expect(sent.find((x) => x.method === 'PATCH')?.body).toEqual({ name: 'Solo el nombre' });
+  });
+
   it('creates a club with an emblem', async () => {
     const sent = mockApi({ detail: club('cl9', 'Fantasía épica', { isMember: true, myRole: 'admin' }) });
     await renderRouter('./app', { initialUrl: '/comunidad/nuevo-club' });
