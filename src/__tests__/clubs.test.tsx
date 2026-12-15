@@ -37,6 +37,8 @@ type ApiSetup = {
   joinStatus?: number;
   /** Answer to creating a club. */
   createStatus?: number;
+  /** Answer to editing a club. */
+  patchStatus?: number;
 };
 
 const originalFetch = global.fetch;
@@ -44,7 +46,14 @@ afterEach(() => {
   global.fetch = originalFetch;
 });
 
-function mockApi({ mine = MINE, others = OTHERS, detail = MINE[0], joinStatus = 201, createStatus = 201 }: ApiSetup = {}) {
+function mockApi({
+  mine = MINE,
+  others = OTHERS,
+  detail = MINE[0],
+  joinStatus = 201,
+  createStatus = 201,
+  patchStatus = 200,
+}: ApiSetup = {}) {
   const sent: Sent[] = [];
   let current = detail;
   global.fetch = jest.fn((url: string, init: RequestInit = {}) => {
@@ -61,6 +70,11 @@ function mockApi({ mine = MINE, others = OTHERS, detail = MINE[0], joinStatus = 
     if (method === 'POST' && /\/api\/clubs\/\w+\/members$/.test(url)) {
       if (typeof current === 'object') current = { ...current, isMember: true, myRole: 'member' };
       return json(joinStatus, {});
+    }
+    if (method === 'PATCH' && /\/api\/clubs\/\w+$/.test(url)) {
+      if (patchStatus >= 400) return json(patchStatus, {});
+      if (typeof current === 'object') current = { ...current, ...body };
+      return json(200, current);
     }
     if (method === 'GET' && /\/api\/clubs\/\w+$/.test(url)) {
       return typeof current === 'number' ? json(current, {}) : json(200, current);
@@ -232,5 +246,68 @@ describe('Club emblems', () => {
     expect(await screen.findByLabelText('Emblema Fantasía')).toBeTruthy();
     await screen.findByText('Lectores de ciencia ficción');
     expect(screen.getAllByLabelText(/^Emblema /)).toHaveLength(1);
+  });
+});
+
+describe('Editar club', () => {
+  const ADMIN_CLUB = club('cl1', 'Club de Realismo Mágico', { isMember: true, myRole: 'admin' });
+
+  it('shows Editar club only to the club’s admins', async () => {
+    mockApi({ detail: MINE[0] });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1' });
+    expect(await screen.findByText('Club de Realismo Mágico')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Editar club' })).toBeNull();
+  });
+
+  it('edits the club and shows the new data', async () => {
+    const sent = mockApi({ detail: ADMIN_CLUB });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Editar club' }));
+    await waitFor(() => expect(screen).toHavePathname('/comunidad/club/cl1/editar'));
+    expect(await screen.findByDisplayValue('Club de Realismo Mágico')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('Nombre del club'), 'Realismo mágico y más');
+    await fireEvent.changeText(screen.getByLabelText('Descripción'), '');
+    await fireEvent.press(screen.getByRole('button', { name: 'Emblema Misterio' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await waitFor(() => expect(screen).toHavePathname('/comunidad/club/cl1'));
+    expect(sent.find((x) => x.method === 'PATCH')?.body).toEqual({
+      name: 'Realismo mágico y más',
+      description: null,
+      coverUrl: 'preset:misterio',
+    });
+    expect(await screen.findByText('Realismo mágico y más')).toBeTruthy();
+    expect(screen.queryByText('Lecturas mensuales del género')).toBeNull();
+  });
+
+  it('keeps Guardar cambios disabled while nothing changed', async () => {
+    mockApi({ detail: ADMIN_CLUB });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1/editar' });
+    await screen.findByDisplayValue('Club de Realismo Mágico');
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Emblema Viajes' }));
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sin emblema' }));
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+  });
+
+  it('says so when the changes cannot be saved', async () => {
+    mockApi({ detail: ADMIN_CLUB, patchStatus: 403 });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1/editar' });
+    await fireEvent.changeText(await screen.findByLabelText('Nombre del club'), 'Otro nombre');
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('No se pudieron guardar los cambios. Inténtalo de nuevo.')).toBeTruthy();
+    expect(screen).toHavePathname('/comunidad/club/cl1/editar');
+  });
+
+  it('creates a club with an emblem', async () => {
+    const sent = mockApi({ detail: club('cl9', 'Fantasía épica', { isMember: true, myRole: 'admin' }) });
+    await renderRouter('./app', { initialUrl: '/comunidad/nuevo-club' });
+    await fireEvent.changeText(screen.getByLabelText('Nombre del club'), 'Fantasía épica');
+    await fireEvent.press(screen.getByRole('button', { name: 'Emblema Fantasía' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Crear club' }));
+    await waitFor(() => expect(screen).toHavePathname('/comunidad/club/cl9'));
+    expect(sent.find((x) => x.method === 'POST' && x.url.endsWith('/api/clubs'))?.body).toMatchObject({ coverUrl: 'preset:fantasia' });
   });
 });

@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { coverColors } from '@/api/books';
 import { useClub, type ClubDetail } from '@/api/clubs';
 import { useMe } from '@/api/me';
 import { memberCountText } from '@/components/ClubList';
 import { ForumFeed } from '@/components/ForumFeed';
 import { ClubEmblem } from '@/components/ClubEmblem';
+import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { BackButton, Cover } from '@/components/ui';
 import { confirmAction } from '@/lib/confirm';
+import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 /** A reading club: who it is, what it reads, and its message wall. */
@@ -18,6 +20,7 @@ export default function ClubScreen() {
   const club = useClub(id);
   const me = useMe();
   const [actionError, setActionError] = useState<string | null>(null);
+  useRefreshOnFocus(club.refresh);
 
   const join = async () => {
     setActionError(null);
@@ -80,9 +83,21 @@ export default function ClubScreen() {
             <ClubHeader club={data} />
             <View style={styles.actions}>
               {data.isMember ? (
-                <Pressable accessibilityRole="button" onPress={leave} disabled={club.busy} hitSlop={8}>
-                  <Text style={styles.leave}>Salir del club</Text>
-                </Pressable>
+                <View style={styles.memberActions}>
+                  {data.myRole === 'admin' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => router.push({ pathname: '/comunidad/club/[id]/editar', params: { id: data.id } })}
+                      style={styles.edit}
+                    >
+                      <Icon name="edit" size={15} color={Colors.primary} />
+                      <Text style={styles.editText}>Editar club</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable accessibilityRole="button" onPress={leave} disabled={club.busy} hitSlop={8}>
+                    <Text style={styles.leave}>Salir del club</Text>
+                  </Pressable>
+                </View>
               ) : (
                 <Pressable
                   accessibilityRole="button"
@@ -165,6 +180,18 @@ const styles = StyleSheet.create({
   },
   buttonBusy: { opacity: 0.6 },
   buttonText: { fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.white },
+  memberActions: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  edit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+  },
+  editText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
   leave: { fontFamily: Fonts.sansMedium, fontSize: 13, color: Colors.textMuted, textDecorationLine: 'underline' },
   error: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.primary, textAlign: 'center' },
   status: { alignItems: 'center', paddingHorizontal: 40, paddingTop: 48, gap: 12 },
