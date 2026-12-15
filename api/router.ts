@@ -8,6 +8,7 @@ import { isValidAvatarUrl } from './_avatars';
 import { normalizeIsbn } from './_isbn';
 import { dateOf, lookupIsbn } from './_bookLookup';
 import { overRateLimit } from './_rateLimit';
+import { isValidClubCover } from './_clubEmblems';
 
 const CHALLENGE_TYPES = [
   'books_count', 'pages_count', 'genre_variety',
@@ -1134,6 +1135,53 @@ const clubJson = (r: ClubRow) => ({
     : null,
 });
 
+type ClubFields = { name?: string; description?: string | null; coverUrl?: string | null };
+
+/**
+ * Checks a club's name, description and emblem as sent in a body. With `partial`, absent fields are left out
+ * (an edit); otherwise the name is required (a new club). Trims text; an empty description becomes null.
+ */
+function clubFields(body: Record<string, unknown>, partial: boolean): { error: string } | ClubFields {
+  const fields: ClubFields = {};
+  if (body.name !== undefined || !partial) {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name || name.length > MAX_CLUB_NAME) return { error: `name is required (at most ${MAX_CLUB_NAME} characters)` };
+    fields.name = name;
+  }
+  if (body.description !== undefined) {
+    if (body.description !== null && typeof body.description !== 'string') return { error: 'description must be a string' };
+    const description = typeof body.description === 'string' && body.description.trim() ? body.description.trim() : null;
+    if (description && description.length > MAX_CLUB_DESCRIPTION)
+      return { error: `description must be at most ${MAX_CLUB_DESCRIPTION} characters` };
+    fields.description = description;
+  }
+  if (body.coverUrl !== undefined) {
+    if (!isValidClubCover(body.coverUrl)) return { error: 'coverUrl must be null or a known club emblem' };
+    fields.coverUrl = body.coverUrl;
+  }
+  return fields;
+}
+
+/** A club as GET /api/clubs/:id shows it to `viewer` (a Clerk id, or null), or null when it does not exist. */
+async function clubDetail(sql: NeonQueryFunction<false, false>, id: string, viewer: string | null) {
+  const rows = await sql`
+    SELECT c.id, c.name, c.description, c.cover_url, c.is_public, c.creator_id, c.created_at, c.updated_at,
+           (SELECT COUNT(*)::int FROM club_members m WHERE m.club_id = c.id) AS member_count,
+           me.role AS my_role, me.role IS NOT NULL AS is_member,
+           cur.id AS current_book_id, cur.title AS current_book_title,
+           cur.author AS current_book_author, cur.cover_url AS current_book_cover_url
+    FROM clubs c
+    LEFT JOIN LATERAL (SELECT cm.role FROM club_members cm JOIN users u ON u.id = cm.user_id
+                       WHERE cm.club_id = c.id AND u.clerk_id = ${viewer}) me ON true
+    LEFT JOIN LATERAL (SELECT b.id, b.title, b.author, b.cover_url FROM club_books cb JOIN books b ON b.id = cb.book_id
+                       WHERE cb.club_id = c.id AND cb.is_current ORDER BY cb.created_at DESC LIMIT 1) cur ON true
+    WHERE c.id = ${id}
+  `;
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return { ...clubJson(r), creatorId: r.creator_id, updatedAt: r.updated_at, myRole: r.my_role ?? null };
+}
+
 async function handleClubs(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const sql = neon(process.env.DATABASE_URL!);
@@ -1165,15 +1213,8 @@ async function handleClubs(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
-  const { name, description } = req.body ?? {};
-  const cleanName = typeof name === 'string' ? name.trim() : '';
-  if (!cleanName || cleanName.length > MAX_CLUB_NAME)
-    return res.status(400).json({ error: `name is required (at most ${MAX_CLUB_NAME} characters)` });
-  if (description != null && typeof description !== 'string')
-    return res.status(400).json({ error: 'description must be a string' });
-  const cleanDescription = typeof description === 'string' && description.trim() ? description.trim() : null;
-  if (cleanDescription && cleanDescription.length > MAX_CLUB_DESCRIPTION)
-    return res.status(400).json({ error: `description must be at most ${MAX_CLUB_DESCRIPTION} characters` });
+  const fields = clubFields(req.body ?? {}, false);
+  if ('error' in fields) return res.status(400).json({ error: fields.error });
   if (await overRateLimit(sql, clerkId, 'club-create')) return res.status(429).json({ error: 'Too many requests' });
   const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
@@ -1181,8 +1222,8 @@ async function handleClubs(req: VercelRequest, res: VercelResponse) {
   // One statement, so the club never exists without its first admin.
   const inserted = await sql`
     WITH new_club AS (
-      INSERT INTO clubs (name, description, is_public, creator_id)
-      VALUES (${cleanName}, ${cleanDescription}, true, ${userId})
+      INSERT INTO clubs (name, description, cover_url, is_public, creator_id)
+      VALUES (${fields.name!}, ${fields.description ?? null}, ${fields.coverUrl ?? null}, true, ${userId})
       RETURNING id, name, description, cover_url, is_public, creator_id, created_at, updated_at
     ), admin AS (
       INSERT INTO club_members (club_id, user_id, role) SELECT id, creator_id, 'admin' FROM new_club
@@ -1204,22 +1245,9 @@ async function handleClubsId(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'GET') {
     const viewer = await viewerClerkId(req);
     if (!(await canSeeClub(sql, id, viewer))) return res.status(404).json({ error: 'Club not found' });
-    const rows = await sql`
-      SELECT c.id, c.name, c.description, c.cover_url, c.is_public, c.creator_id, c.created_at, c.updated_at,
-             (SELECT COUNT(*)::int FROM club_members m WHERE m.club_id = c.id) AS member_count,
-             me.role AS my_role, me.role IS NOT NULL AS is_member,
-             cur.id AS current_book_id, cur.title AS current_book_title,
-             cur.author AS current_book_author, cur.cover_url AS current_book_cover_url
-      FROM clubs c
-      LEFT JOIN LATERAL (SELECT cm.role FROM club_members cm JOIN users u ON u.id = cm.user_id
-                         WHERE cm.club_id = c.id AND u.clerk_id = ${viewer}) me ON true
-      LEFT JOIN LATERAL (SELECT b.id, b.title, b.author, b.cover_url FROM club_books cb JOIN books b ON b.id = cb.book_id
-                         WHERE cb.club_id = c.id AND cb.is_current ORDER BY cb.created_at DESC LIMIT 1) cur ON true
-      WHERE c.id = ${id}
-    `;
-    if (rows.length === 0) return res.status(404).json({ error: 'Club not found' });
-    const r = rows[0];
-    return res.status(200).json({ ...clubJson(r), creatorId: r.creator_id, updatedAt: r.updated_at, myRole: r.my_role ?? null });
+    const detail = await clubDetail(sql, id, viewer);
+    if (!detail) return res.status(404).json({ error: 'Club not found' });
+    return res.status(200).json(detail);
   }
   const clubRows = await sql`SELECT * FROM clubs WHERE id = ${id}`;
   if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
@@ -1240,20 +1268,17 @@ async function handleClubsId(req: VercelRequest, res: VercelResponse) {
     await sql`DELETE FROM clubs WHERE id = ${id}`;
     return res.status(204).end();
   }
-  const { name, description, coverUrl } = req.body ?? {};
-  const rows = await sql`
+  const fields = clubFields(req.body ?? {}, true);
+  if ('error' in fields) return res.status(400).json({ error: fields.error });
+  const { name, description, coverUrl } = fields;
+  await sql`
     UPDATE clubs SET
       name        = ${name        !== undefined ? name        : sql.unsafe('name')},
       description = ${description !== undefined ? description : sql.unsafe('description')},
       cover_url   = ${coverUrl    !== undefined ? coverUrl    : sql.unsafe('cover_url')}
     WHERE id = ${id}
-    RETURNING id, name, description, cover_url, is_public, creator_id, created_at, updated_at
   `;
-  const r = rows[0];
-  return res.status(200).json({
-    id: r.id, name: r.name, description: r.description, coverUrl: r.cover_url,
-    isPublic: r.is_public, creatorId: r.creator_id, createdAt: r.created_at, updatedAt: r.updated_at,
-  });
+  return res.status(200).json(await clubDetail(sql, id, clerkId));
 }
 
 async function handleClubsIdMembers(req: VercelRequest, res: VercelResponse) {

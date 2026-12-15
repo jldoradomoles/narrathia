@@ -201,3 +201,56 @@ describe('private clubs', () => {
     expect((await call('POST', 'clubs/cl1/members')).statusCode).toBe(201);
   });
 });
+
+describe('club emblems and editing', () => {
+  const DETAIL_ROW = { ...CLUB_ROW, creator_id: 'u1', updated_at: '2026-12-15T16:00:00Z', my_role: 'admin' };
+
+  it('accepts a known emblem and rejects others on creation', async () => {
+    answers = [
+      [/INSERT INTO api_rate_limits/, () => [{ count: 1 }]],
+      [/FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
+      [/INSERT INTO clubs/, (v) => [{ id: 'cl9', name: v[0], description: v[1], cover_url: v[2], is_public: true, creator_id: 'u1', created_at: 'x', updated_at: 'x' }]],
+    ];
+    expect((await call('POST', 'clubs', { body: { name: 'A', coverUrl: 'preset:nope' } })).statusCode).toBe(400);
+    expect((await call('POST', 'clubs', { body: { name: 'A', coverUrl: 'https://x.test/y.png' } })).statusCode).toBe(400);
+    expect(sent(/INSERT INTO clubs/)).toHaveLength(0);
+    const res = await call('POST', 'clubs', { body: { name: 'A', coverUrl: 'preset:fantasia' } });
+    expect(res.statusCode).toBe(201);
+    expect(sent(/INSERT INTO clubs/)[0].values).toContain('preset:fantasia');
+    expect((res.body as { coverUrl: string }).coverUrl).toBe('preset:fantasia');
+  });
+
+  function admin(role = 'admin') {
+    answers = [
+      [/SELECT \* FROM clubs WHERE id/, () => [{ id: 'cl1', creator_id: 'u2' }]],
+      [/SELECT id FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
+      [/SELECT role FROM club_members/, () => [{ role }]],
+      [/UPDATE clubs SET/, () => [{ id: 'cl1' }]],
+      [/my_role/, () => [{ ...DETAIL_ROW, description: null, cover_url: 'preset:misterio' }]],
+    ];
+  }
+
+  it('edits only the given fields and answers with the full club', async () => {
+    admin();
+    const res = await call('PATCH', 'clubs/cl1', { body: { description: '  ', coverUrl: 'preset:misterio' } });
+    expect(res.statusCode).toBe(200);
+    const update = sent(/UPDATE clubs SET/)[0];
+    expect(update.values).toEqual(expect.arrayContaining([null, 'preset:misterio']));
+    expect(update.values).toContainEqual({ unsafe: 'name' });
+    expect(res.body).toMatchObject({ id: 'cl1', description: null, coverUrl: 'preset:misterio', memberCount: 3, myRole: 'admin', isMember: true });
+  });
+
+  it('rejects an empty or too long name, a long description and an unknown emblem when editing', async () => {
+    admin();
+    for (const body of [{ name: '  ' }, { name: 'x'.repeat(81) }, { description: 'y'.repeat(501) }, { coverUrl: 'preset:nope' }, { name: 3 }]) {
+      expect((await call('PATCH', 'clubs/cl1', { body })).statusCode).toBe(400);
+    }
+    expect(sent(/UPDATE clubs SET/)).toHaveLength(0);
+  });
+
+  it('forbids editing to members who are not admins', async () => {
+    admin('member');
+    expect((await call('PATCH', 'clubs/cl1', { body: { name: 'Otro' } })).statusCode).toBe(403);
+    expect(sent(/UPDATE clubs SET/)).toHaveLength(0);
+  });
+});
