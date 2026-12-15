@@ -155,3 +155,57 @@ describe('Nuevo club', () => {
     expect(await screen.findByText('Has creado demasiados clubs hoy. Vuelve a intentarlo mañana.')).toBeTruthy();
   });
 });
+
+describe('Club page', () => {
+  it('shows the club, its current book and its messages', async () => {
+    const sent = mockApi();
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1' });
+    expect(await screen.findByText('Club de Realismo Mágico')).toBeTruthy();
+    expect(screen.getByText('3 miembros')).toBeTruthy();
+    expect(screen.getByText('Leyendo ahora')).toBeTruthy();
+    expect(screen.getByText('Cien años de soledad')).toBeTruthy();
+    expect(screen.getByText('Gabriel García Márquez')).toBeTruthy();
+    expect(await screen.findByText('¿Quién ha empezado ya el libro?')).toBeTruthy();
+    // Comunidad's forum sits under the club page in the stack, so it loads the global forum too.
+    expect(sent.some((s) => s.url.includes('/api/posts?clubId=cl1'))).toBe(true);
+    expect(screen.queryByText('Recomendaciones')).toBeNull();
+  });
+
+  it('lets a non-member join, then write', async () => {
+    mockApi({ detail: OTHERS[0] });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl2' });
+    expect(await screen.findByText('Lectores de ciencia ficción')).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Escribe un mensaje...')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Unirme' }));
+
+    expect(await screen.findByPlaceholderText('Escribe un mensaje...')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Unirme' })).toBeNull();
+  });
+
+  it('treats an existing membership as joined', async () => {
+    mockApi({ detail: OTHERS[0], joinStatus: 409 });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl2' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Unirme' }));
+    expect(await screen.findByPlaceholderText('Escribe un mensaje...')).toBeTruthy();
+    expect(screen.queryByText('No se pudo unir al club. Inténtalo de nuevo.')).toBeNull();
+  });
+
+  it('publishes into the club', async () => {
+    const sent = mockApi();
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1' });
+    await fireEvent.changeText(await screen.findByPlaceholderText('Escribe un mensaje...'), 'Voy por el capítulo 3');
+    await fireEvent.press(screen.getByRole('button', { name: 'Publicar mensaje' }));
+    expect(await screen.findByText('Voy por el capítulo 3')).toBeTruthy();
+    expect(sent.find((s) => s.method === 'POST' && s.url.endsWith('/api/posts'))?.body).toMatchObject({
+      content: 'Voy por el capítulo 3',
+      clubId: 'cl1',
+    });
+  });
+
+  it('says so when the club does not exist or is private', async () => {
+    mockApi({ detail: 404 });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl404' });
+    expect(await screen.findByText('Este club no existe o es privado')).toBeTruthy();
+  });
+});
