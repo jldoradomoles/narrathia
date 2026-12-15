@@ -201,6 +201,14 @@ describe('Retos de la comunidad', () => {
     expect(screen.getByRole('button', { name: 'Crear reto' })).toBeTruthy();
   });
 
+  it('offers to create a challenge from any chip', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/retos' });
+    await screen.findByText('Descubre un género');
+    await fireEvent.press(screen.getByRole('button', { name: 'Crear reto' }));
+    expect(screen).toHavePathname('/retos/nuevo');
+  });
+
   it('creates a challenge of books of a genre', async () => {
     const sent = mockApi({ detail: { item: BOARD.items[4], books: [] } });
     await renderRouter('./app', { initialUrl: '/retos/nuevo' });

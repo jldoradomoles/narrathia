@@ -44,7 +44,7 @@ El progreso lo calcula `challengeProgress` (`api/_challenges.ts`), una función 
 
 ## Retos creados por los lectores (migración `005-user-challenges.sql`)
 
-- Chip «De la comunidad» con «Crear reto» (`retos/nuevo`). Los retos son públicos: cualquiera los ve y los hace.
+- Chip «De la comunidad» con los retos de los lectores. El botón «Crear reto» (`retos/nuevo`) está encima de las tarjetas, sea cual sea el chip. Los retos son públicos: cualquiera los ve y los hace.
 - Tipos: «Libros de un género» (`genre_books`, 1–3 géneros, objetivo 1–50) y «Géneros distintos» (`genre_variety`, objetivo 2–20). Se cuentan solos, como los de Narrathia.
 - Duración de 1, 2 o 3 meses: cuenta lo terminado entre `starts_on` (día de creación) y `ends_on` (mismo día, 1–3 meses después). Pasada esa fecha, el reto deja de salir.
 - Narras: 1 por cada 5 del objetivo (cada género cuenta como un libro), mínimo 1.

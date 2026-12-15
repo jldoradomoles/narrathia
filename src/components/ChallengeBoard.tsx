@@ -31,6 +31,14 @@ export function ChallengeBoard({ header }: { header: ReactNode }) {
         ))}
       </ScrollView>
       <View style={styles.pad}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/retos/nuevo')}
+          style={({ pressed }) => [styles.create, pressed && styles.pressed]}
+        >
+          <Icon name="plus" size={18} color={Colors.white} />
+          <Text style={styles.createText}>Crear reto</Text>
+        </Pressable>
         {board.state === 'loading' ? (
           <ActivityIndicator color={Colors.primary} style={styles.status} accessibilityLabel="Cargando los retos" />
         ) : board.state === 'error' ? (
@@ -43,16 +51,6 @@ export function ChallengeBoard({ header }: { header: ReactNode }) {
         ) : (
           <ChallengeCards items={board.data.items.filter((c) => c.audience === audience)} />
         )}
-        {audience === 'comunidad' ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/retos/nuevo')}
-            style={({ pressed }) => [styles.create, pressed && styles.pressed]}
-          >
-            <Icon name="plus" size={18} color={Colors.white} />
-            <Text style={styles.createText}>Crear reto</Text>
-          </Pressable>
-        ) : null}
       </View>
     </ScrollView>
   );
@@ -175,7 +173,7 @@ const styles = StyleSheet.create({
   statusText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.textMuted, textAlign: 'center' },
   retryText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
   create: {
-    marginTop: 24,
+    marginBottom: 18,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
