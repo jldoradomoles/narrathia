@@ -13,6 +13,7 @@ El script usa el `DATABASE_URL` de `.env.local`, así que se aplica a la rama de
 npx tsx db/apply-migration.ts db/migrations/001-catalogue-indexes.sql
 npx tsx db/apply-migration.ts db/migrations/002-scale.sql
 npx tsx db/apply-migration.ts db/migrations/003-forum.sql
+npx tsx db/apply-migration.ts db/migrations/004-challenges.sql
 ```
 
 Aplícalas **en orden**.
@@ -24,6 +25,7 @@ Aplícalas **en orden**.
 | `001-catalogue-indexes.sql` | ISBN único (`books_isbn_key`) e índices de trigramas (`pg_trgm`) para buscar por título o autor/a | Aplicada | Aplicada (2026-12-14) |
 | `002-scale.sql` | Tablas `isbn_lookups` (caché de búsquedas por ISBN) y `api_rate_limits` (límites de uso); columna `books.rating_sum` y trigger `sync_book_rating` incremental | Aplicada | Aplicada (2026-12-14) |
 | `003-forum.sql` | Columna `posts.category` (`recomendaciones`, `preguntas`, `varios`), `posts.title` opcional e índices del foro global | Aplicada (2026-12-15) | **Pendiente** |
+| `004-challenges.sql` | Retos de la pestaña Retos: `challenges.type` pasa a texto con CHECK (se borra el enum `challenge_type`), columnas `slug`, `audience`, `is_monthly`, `genre_slugs`, `art`, `sort_order`; `user_challenges.period` (único por usuario, reto y periodo); tabla `challenge_books`; el trigger de monedas también actúa al insertar; inserta los 10 retos de la pestaña | Aplicada (2026-12-15) | **Pendiente** |
 
 ## Antes de desplegar la API en producción
 

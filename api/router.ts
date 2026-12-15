@@ -9,10 +9,12 @@ import { normalizeIsbn } from './_isbn';
 import { dateOf, lookupIsbn } from './_bookLookup';
 import { overRateLimit } from './_rateLimit';
 import { isValidClubCover } from './_clubEmblems';
+import { challengeProgress, NARRAS_PER_ACTIVE_DAY, NARRAS_PER_BOOK, periodOf, type BoardChallenge, type ReaderStats } from './_challenges';
 
 const CHALLENGE_TYPES = [
   'books_count', 'pages_count', 'genre_variety',
   'author_variety', 'reviews_count', 'diary_entries', 'streak_days',
+  'new_genre', 'genre_books', 'club_books', 'club_posts', 'manual',
 ] as const;
 
 const NARRA_TIERS = ['bronce', 'plata', 'oro'] as const;
@@ -39,6 +41,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (s0 === 'diary')            return handleDiary(req, res);
       if (s0 === 'challenges')       return handleChallenges(req, res);
       if (s0 === 'user-challenges')  return handleUserChallenges(req, res);
+      if (s0 === 'challenge-board')  return handleChallengeBoard(req, res);
+      if (s0 === 'ranking')          return handleRanking(req, res);
       if (s0 === 'clubs')            return handleClubs(req, res);
       if (s0 === 'posts')            return handlePosts(req, res);
     }
@@ -54,6 +58,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (s0 === 'diary')           { req.query.id = s1; return handleDiaryId(req, res); }
       if (s0 === 'challenges')      { req.query.id = s1; return handleChallengesId(req, res); }
       if (s0 === 'user-challenges') { req.query.id = s1; return handleUserChallengesId(req, res); }
+      if (s0 === 'challenge-board') { req.query.id = s1; return handleChallengeBoardId(req, res); }
       if (s0 === 'follows')         { req.query.userId = s1; return handleFollows(req, res); }
       if (s0 === 'clubs')           { req.query.id = s1; return handleClubsId(req, res); }
       if (s0 === 'posts')           { req.query.id = s1; return handlePostsId(req, res); }
@@ -68,12 +73,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (s0 === 'clubs' && s2 === 'books')     { req.query.id = s1; return handleClubsIdBooks(req, res); }
       if (s0 === 'clubs' && s2 === 'current-book') { req.query.id = s1; return handleClubsIdCurrentBook(req, res); }
       if (s0 === 'posts' && s2 === 'like')      { req.query.id = s1; return handlePostsIdLike(req, res); }
+      if (s0 === 'challenge-board' && s2 === 'books') { req.query.id = s1; return handleChallengeBoardBooks(req, res); }
       if (s0 === 'posts' && s2 === 'comments')  { req.query.id = s1; return handlePostsIdComments(req, res); }
     }
 
     if (len === 4) {
       if (s0 === 'clubs' && s2 === 'members') { req.query.id = s1; req.query.userId = s3; return handleClubsIdMembersUserId(req, res); }
       if (s0 === 'clubs' && s2 === 'books')   { req.query.id = s1; req.query.bookId  = s3; return handleClubsIdBooksBookId(req, res); }
+      if (s0 === 'challenge-board' && s2 === 'books') { req.query.id = s1; req.query.bookId = s3; return handleChallengeBoardBooks(req, res); }
     }
   } catch (err) {
     console.error('API error:', err);
@@ -1173,6 +1180,246 @@ async function handleUserChallengesId(req: VercelRequest, res: VercelResponse) {
   return res.status(400).json({ error: 'No valid fields to update' });
 }
 
+// ─── Challenge board (Retos tab) ─────────────────────────────────────────────
+
+/** The app's day ('YYYY-MM-DD') from ?today=, so the month follows the reader's time zone. Null when malformed. */
+function appDay(req: VercelRequest): string | null {
+  const today = req.query.today;
+  if (today === undefined) return new Date().toISOString().slice(0, 10);
+  return typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : null;
+}
+
+/** The signed-in user's id; answers the request itself (and returns null) when there is none. */
+async function boardUserId(req: VercelRequest, res: VercelResponse, sql: NeonQueryFunction<false, false>): Promise<string | null> {
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; res.status(status).json({ error }); return null; }
+  const rows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (rows.length === 0) { res.status(401).json({ error: 'User not found' }); return null; }
+  return rows[0].id as string;
+}
+
+type BoardItem = Omit<BoardChallenge, 'targetValue' | 'genreSlugs' | 'slug'> & {
+  target: number; progress: number; manual: boolean; status: 'active' | 'completed';
+};
+
+/**
+ * Every challenge of the board with the reader's progress in `month` ('YYYY-MM').
+ * Challenges that have just reached their target are recorded as completed in user_challenges
+ * (in their month, for monthly ones), which is where their Narras come from.
+ */
+async function loadBoard(sql: NeonQueryFunction<false, false>, userId: string, month: string): Promise<BoardItem[]> {
+  const monthStart = `${month}-01`;
+  const [challengeRows, finishedRows, countRows, manualRows, completedRows] = await Promise.all([
+    sql`SELECT id, slug, title, description, type, target_value, genre_slugs, audience, is_monthly, art, narra_quantity
+        FROM challenges WHERE audience IS NOT NULL ORDER BY sort_order, title`,
+    sql`SELECT ub.book_id, ub.end_date::text AS end_date, b.page_count,
+               COALESCE((SELECT array_agg(g.slug) FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
+                         WHERE bg.book_id = ub.book_id), '{}') AS genres,
+               EXISTS (SELECT 1 FROM club_books cb JOIN club_members cm ON cm.club_id = cb.club_id
+                       WHERE cb.book_id = ub.book_id AND cm.user_id = ub.user_id) AS in_club
+        FROM user_books ub JOIN books b ON b.id = ub.book_id
+        WHERE ub.user_id = ${userId} AND ub.status = 'finished'`,
+    sql`SELECT
+          (SELECT COUNT(*) FROM reviews WHERE user_id = ${userId})::int AS reviews_total,
+          (SELECT COUNT(*) FROM reviews WHERE user_id = ${userId}
+             AND created_at >= ${monthStart}::date AND created_at < ${monthStart}::date + interval '1 month')::int AS reviews_month,
+          (SELECT COUNT(*) FROM posts WHERE user_id = ${userId} AND club_id IS NOT NULL)::int AS club_posts_total,
+          (SELECT COUNT(*) FROM posts WHERE user_id = ${userId} AND club_id IS NOT NULL
+             AND created_at >= ${monthStart}::date AND created_at < ${monthStart}::date + interval '1 month')::int AS club_posts_month`,
+    sql`SELECT challenge_id, period, COUNT(*)::int AS n
+        FROM challenge_books WHERE user_id = ${userId} AND period IN ('', ${month})
+        GROUP BY challenge_id, period`,
+    sql`SELECT challenge_id, period
+        FROM user_challenges WHERE user_id = ${userId} AND status = 'completed' AND period IN ('', ${month})`,
+  ]);
+
+  const challenges: BoardChallenge[] = challengeRows.map((r) => ({
+    id: r.id, slug: r.slug, title: r.title, description: r.description, type: r.type,
+    targetValue: r.target_value, genreSlugs: r.genre_slugs, audience: r.audience,
+    isMonthly: r.is_monthly, art: r.art, reward: r.narra_quantity,
+  }));
+  const periodFor = new Map(challenges.map((c) => [c.id, periodOf(c, month)]));
+  const counts = countRows[0] ?? {};
+  const manual: Record<string, number> = {};
+  for (const r of manualRows) if (periodFor.get(r.challenge_id) === r.period) manual[r.challenge_id] = r.n;
+  const stats: ReaderStats = {
+    finished: finishedRows.map((r) => ({
+      bookId: r.book_id, endDate: r.end_date, pageCount: r.page_count, genres: r.genres ?? [], inClub: !!r.in_club,
+    })),
+    reviews: { total: counts.reviews_total ?? 0, month: counts.reviews_month ?? 0 },
+    clubPosts: { total: counts.club_posts_total ?? 0, month: counts.club_posts_month ?? 0 },
+    manual,
+  };
+  const done = new Set(
+    completedRows.filter((r) => periodFor.get(r.challenge_id) === r.period).map((r) => r.challenge_id as string),
+  );
+
+  const items: BoardItem[] = [];
+  for (const c of challenges) {
+    const progress = Math.min(challengeProgress(c, stats, month), c.targetValue);
+    let completed = done.has(c.id);
+    if (!completed && progress >= c.targetValue) {
+      const period = periodOf(c, month);
+      await sql`
+        INSERT INTO user_challenges (user_id, challenge_id, period, status, progress, completed_at)
+        VALUES (${userId}, ${c.id}, ${period}, 'completed', ${progress}, now())
+        ON CONFLICT (user_id, challenge_id, period) DO UPDATE
+          SET status = 'completed', progress = EXCLUDED.progress, completed_at = now()
+          WHERE user_challenges.status <> 'completed'`;
+      completed = true;
+    }
+    items.push({
+      id: c.id, title: c.title, description: c.description, type: c.type, audience: c.audience,
+      isMonthly: c.isMonthly, art: c.art, reward: c.reward, target: c.targetValue,
+      progress: completed ? c.targetValue : progress, manual: c.type === 'manual',
+      status: completed ? 'completed' : 'active',
+    });
+  }
+  return items;
+}
+
+async function handleChallengeBoard(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const today = appDay(req);
+  if (!today) return res.status(400).json({ error: 'today must be YYYY-MM-DD' });
+  const sql = neon(process.env.DATABASE_URL!);
+  const userId = await boardUserId(req, res, sql);
+  if (!userId) return;
+  return res.status(200).json({ items: await loadBoard(sql, userId, today.slice(0, 7)) });
+}
+
+async function handleChallengeBoardId(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const today = appDay(req);
+  if (!today) return res.status(400).json({ error: 'today must be YYYY-MM-DD' });
+  const sql = neon(process.env.DATABASE_URL!);
+  const userId = await boardUserId(req, res, sql);
+  if (!userId) return;
+  const month = today.slice(0, 7);
+  const item = (await loadBoard(sql, userId, month)).find((i) => i.id === req.query.id);
+  if (!item) return res.status(404).json({ error: 'Challenge not found' });
+  const period = item.isMonthly ? month : '';
+  const books = item.manual
+    ? await sql`SELECT b.id, b.title, b.author, b.cover_url
+                FROM challenge_books cb JOIN books b ON b.id = cb.book_id
+                WHERE cb.user_id = ${userId} AND cb.challenge_id = ${item.id} AND cb.period = ${period}
+                ORDER BY cb.created_at`
+    : [];
+  return res.status(200).json({
+    item,
+    books: books.map((b) => ({ id: b.id, title: b.title, author: b.author, coverUrl: b.cover_url })),
+  });
+}
+
+/** POST /api/challenge-board/:id/books { bookId } and DELETE /api/challenge-board/:id/books/:bookId. */
+async function handleChallengeBoardBooks(req: VercelRequest, res: VercelResponse) {
+  const isDelete = req.method === 'DELETE' && typeof req.query.bookId === 'string';
+  const isPost = req.method === 'POST' && req.query.bookId === undefined;
+  if (!isDelete && !isPost) return res.status(405).json({ error: 'Method not allowed' });
+  const today = appDay(req);
+  if (!today) return res.status(400).json({ error: 'today must be YYYY-MM-DD' });
+  const sql = neon(process.env.DATABASE_URL!);
+  const userId = await boardUserId(req, res, sql);
+  if (!userId) return;
+  const id = req.query.id as string;
+  const month = today.slice(0, 7);
+  const rows = await sql`SELECT id, type, is_monthly FROM challenges WHERE id = ${id} AND audience IS NOT NULL`;
+  if (rows.length === 0) return res.status(404).json({ error: 'Challenge not found' });
+  const challenge = rows[0];
+  if (challenge.type !== 'manual') return res.status(400).json({ error: 'Books are only picked for manual challenges' });
+  const period = challenge.is_monthly ? month : '';
+
+  if (isDelete) {
+    const bookId = req.query.bookId as string;
+    await sql`DELETE FROM challenge_books
+              WHERE user_id = ${userId} AND challenge_id = ${id} AND period = ${period} AND book_id = ${bookId}`;
+    return res.status(204).end();
+  }
+
+  const bookId = req.body?.bookId;
+  if (typeof bookId !== 'string' || !bookId) return res.status(400).json({ error: 'bookId is required' });
+  const owned = await sql`SELECT end_date::text AS end_date FROM user_books
+                          WHERE user_id = ${userId} AND book_id = ${bookId} AND status = 'finished'`;
+  if (owned.length === 0) return res.status(400).json({ error: 'The book must be finished in your library' });
+  if (challenge.is_monthly && !String(owned[0].end_date ?? '').startsWith(`${month}-`))
+    return res.status(400).json({ error: 'The book must be finished this month' });
+  await sql`INSERT INTO challenge_books (user_id, challenge_id, period, book_id)
+            VALUES (${userId}, ${id}, ${period}, ${bookId}) ON CONFLICT DO NOTHING`;
+  return res.status(201).json({ ok: true });
+}
+
+// ─── Ranking ─────────────────────────────────────────────────────────────────
+
+const RANKING_SCOPES = ['general', 'group', 'monthly'] as const;
+const RANKING_SIZE = 20;
+
+/**
+ * GET /api/ranking?scope=general|group|monthly[&month=YYYY-MM].
+ * Narras: each completed challenge's reward, NARRAS_PER_BOOK per finished book and
+ * NARRAS_PER_ACTIVE_DAY per day with a message or comment (forum or clubs). «group» is the
+ * caller and everyone who shares a club with them; «monthly» counts only what was earned in the month.
+ * Answers the top RANKING_SIZE plus the caller, wherever they are.
+ */
+async function handleRanking(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const scope = req.query.scope ?? 'general';
+  if (typeof scope !== 'string' || !(RANKING_SCOPES as readonly string[]).includes(scope))
+    return res.status(400).json({ error: `scope must be one of: ${RANKING_SCOPES.join(', ')}` });
+  let from: string | null = null;
+  let to: string | null = null;
+  if (scope === 'monthly') {
+    const month = req.query.month;
+    if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+      return res.status(400).json({ error: 'month must be YYYY-MM' });
+    const [y, m] = month.split('-').map(Number);
+    from = `${month}-01`;
+    to = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+  }
+  const group = scope === 'group';
+  const sql = neon(process.env.DATABASE_URL!);
+  const userId = await boardUserId(req, res, sql);
+  if (!userId) return;
+
+  const rows = await sql`
+    WITH earned AS (
+      SELECT uc.user_id, c.narra_quantity::int AS n, uc.completed_at::date AS d
+        FROM user_challenges uc JOIN challenges c ON c.id = uc.challenge_id
+       WHERE uc.status = 'completed'
+      UNION ALL
+      SELECT user_id, ${NARRAS_PER_BOOK}::int, end_date FROM user_books WHERE status = 'finished'
+      UNION ALL
+      SELECT user_id, ${NARRAS_PER_ACTIVE_DAY}::int, d FROM (
+        SELECT user_id, created_at::date AS d FROM posts
+        UNION
+        SELECT user_id, created_at::date FROM comments
+      ) active_days
+    ),
+    totals AS (
+      SELECT user_id, SUM(n)::int AS narras FROM earned
+       WHERE ${from}::date IS NULL OR d BETWEEN ${from}::date AND ${to}::date
+       GROUP BY user_id
+    ),
+    ranked AS (
+      SELECT u.id, u.username, u.display_name, u.avatar_url, COALESCE(t.narras, 0) AS narras,
+             ROW_NUMBER() OVER (ORDER BY COALESCE(t.narras, 0) DESC, u.display_name, u.id)::int AS rank
+        FROM users u LEFT JOIN totals t ON t.user_id = u.id
+       WHERE (COALESCE(t.narras, 0) > 0 OR u.id = ${userId})
+         AND (${group} = false OR u.id = ${userId} OR u.id IN (
+               SELECT mate.user_id FROM club_members mine
+               JOIN club_members mate ON mate.club_id = mine.club_id
+               WHERE mine.user_id = ${userId}))
+    )
+    SELECT * FROM ranked WHERE rank <= ${RANKING_SIZE} OR id = ${userId} ORDER BY rank`;
+
+  return res.status(200).json({
+    items: rows.map((r) => ({
+      rank: r.rank, id: r.id, username: r.username, displayName: r.display_name,
+      avatarUrl: r.avatar_url, narras: r.narras, isMe: r.id === userId,
+    })),
+  });
+}
+
 // ─── Follows ───────────────────────────────────────────────────────────────
 
 async function handleFollows(req: VercelRequest, res: VercelResponse) {
@@ -1586,6 +1833,7 @@ async function handleClubsIdBooksBookId(req: VercelRequest, res: VercelResponse)
 
 const POST_CATEGORIES = ['recomendaciones', 'preguntas', 'varios'] as const;
 const MAX_FORUM_TEXT = 2000;
+const MAX_POST_TITLE = 120;
 
 /** The Clerk id of whoever asks, or null when the request has no valid session (public endpoints). */
 async function viewerClerkId(req: VercelRequest): Promise<string | null> {
@@ -1665,6 +1913,8 @@ async function handlePosts(req: VercelRequest, res: VercelResponse) {
   if (!(POST_CATEGORIES as readonly string[]).includes(category))
     return res.status(400).json({ error: `category must be one of: ${POST_CATEGORIES.join(', ')}` });
   const cleanTitle = typeof title === 'string' && title.trim() ? title.trim() : null;
+  if (cleanTitle && cleanTitle.length > MAX_POST_TITLE)
+    return res.status(400).json({ error: `title must be at most ${MAX_POST_TITLE} characters` });
   if (await overRateLimit(sql, clerkId, 'post-create')) return res.status(429).json({ error: 'Too many requests' });
   const callerRows = await sql`SELECT id, username, display_name, avatar_url FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });

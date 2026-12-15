@@ -40,7 +40,9 @@ function mockApi({ posts = POSTS as unknown[] | 'error' } = {}) {
     }
     if (method === 'POST' && url.endsWith('/api/posts')) {
       const body = JSON.parse(init.body as string);
-      return json(201, post('p9', ME, body.content, { category: body.category, createdAt: new Date().toISOString() }));
+      return json(201, post('p9', ME, body.content, {
+        title: body.title ?? null, category: body.category, createdAt: new Date().toISOString(),
+      }));
     }
     const like = url.match(/\/api\/posts\/(\w+)\/like$/);
     if (like) return json(200, { liked: true, likeCount: 13 });
@@ -99,6 +101,29 @@ describe('El Foro', () => {
       category: 'varios',
     });
     expect(screen.getByPlaceholderText('Escribe un mensaje...').props.value).toBe('');
+  });
+
+  it('publishes a message with an optional title and shows it', async () => {
+    const sent = mockApi();
+    await openForum();
+    await screen.findByText('Clotilde R.');
+    await fireEvent.changeText(screen.getByPlaceholderText('Título (opcional)'), '  Club de Dune  ');
+    await fireEvent.changeText(screen.getByPlaceholderText('Escribe un mensaje...'), '¿Quién se apunta?');
+    await fireEvent.press(screen.getByRole('button', { name: 'Publicar mensaje' }));
+    expect(await screen.findByText('Club de Dune')).toBeTruthy();
+    expect(sent.find((s) => s.method === 'POST' && s.url.endsWith('/api/posts'))?.body).toEqual({
+      title: 'Club de Dune',
+      content: '¿Quién se apunta?',
+      category: 'varios',
+    });
+    expect(screen.getByPlaceholderText('Título (opcional)').props.value).toBe('');
+  });
+
+  it('does not offer a title when commenting', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/comunidad/p1' });
+    expect(await screen.findByText('Prueba «Los pilares de la Tierra»')).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Título (opcional)')).toBeNull();
   });
 
   it('files the message under the chosen filter', async () => {

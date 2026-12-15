@@ -117,12 +117,17 @@ export function useForum({ category = null, clubId }: ForumFilter) {
     }
   }, [hasMore, loadingMore, offset, pagePath]);
 
-  /** Publishes a message. Rejects with an ApiError when it fails. */
+  /** Publishes a message, with an optional title. Rejects with an ApiError when it fails. */
   const publish = useCallback(
-    async (content: string, postCategory: PostCategory) => {
+    async (content: string, postCategory: PostCategory, title?: string) => {
       setPublishing(true);
       try {
-        const body = clubId ? { content, category: postCategory, clubId } : { content, category: postCategory };
+        const body = {
+          ...(title?.trim() ? { title: title.trim() } : {}),
+          content,
+          category: postCategory,
+          ...(clubId ? { clubId } : {}),
+        };
         const created = await apiPost<ForumPost>('/api/posts', body, await getTokenRef.current());
         markDataChanged();
         if (!category || created.category === category) {

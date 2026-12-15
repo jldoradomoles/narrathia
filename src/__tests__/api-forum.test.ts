@@ -151,6 +151,21 @@ describe('POST /api/posts', () => {
     });
   });
 
+  it('saves a trimmed title, and no title when it is blank', async () => {
+    signedInCaller();
+    const res = await call('POST', 'posts', { body: { title: '  Club de Dune  ', content: 'Hola' } });
+    expect((res.body as { title: string }).title).toBe('Club de Dune');
+    await call('POST', 'posts', { body: { title: '   ', content: 'Hola' } });
+    expect(sent(/INSERT INTO posts/)[1].values[1]).toBeNull();
+  });
+
+  it('rejects a title longer than 120 characters', async () => {
+    signedInCaller();
+    const res = await call('POST', 'posts', { body: { title: 'a'.repeat(121), content: 'Hola' } });
+    expect(res.statusCode).toBe(400);
+    expect(sent(/INSERT INTO posts/)).toHaveLength(0);
+  });
+
   it('files a message without a category under varios', async () => {
     signedInCaller();
     const res = await call('POST', 'posts', { body: { content: 'Hola' } });

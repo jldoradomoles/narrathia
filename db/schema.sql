@@ -19,15 +19,6 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE TYPE reading_status   AS ENUM ('want', 'reading', 'finished', 'abandoned');
 CREATE TYPE book_type        AS ENUM ('book', 'comic', 'manga', 'graphic_novel');
 CREATE TYPE challenge_status AS ENUM ('active', 'completed', 'failed', 'abandoned');
-CREATE TYPE challenge_type   AS ENUM (
-  'books_count',    -- terminar X libros
-  'pages_count',    -- leer X páginas en total
-  'genre_variety',  -- leer libros de X géneros distintos
-  'author_variety', -- leer libros de X autores distintos
-  'reviews_count',  -- escribir X reseñas
-  'diary_entries',  -- escribir X entradas en el diario
-  'streak_days'     -- escribir entradas en el diario X días seguidos
-);
 CREATE TYPE club_role        AS ENUM ('admin', 'member');
 CREATE TYPE user_role        AS ENUM ('user', 'admin');
 CREATE TYPE narra_tier       AS ENUM ('bronce', 'plata', 'oro');
@@ -335,35 +326,69 @@ CREATE TRIGGER trg_diary_entries_updated_at
 -- FASE 2 — Gamificación
 -- ============================================================
 
--- Retos de lectura (del sistema o creados por usuarios)
+-- Retos de lectura (del sistema o creados por usuarios).
+-- type es texto con CHECK (antes un enum; migración 004). audience nulo = el reto no sale en la pestaña Retos.
 CREATE TABLE challenges (
   id            UUID           PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug          TEXT           UNIQUE,
   title         TEXT           NOT NULL,
   description   TEXT,
-  type          challenge_type NOT NULL,
+  type          TEXT           NOT NULL
+                CONSTRAINT challenges_type_check CHECK (type IN (
+                  'books_count',    -- terminar X libros
+                  'pages_count',    -- leer X páginas en total
+                  'genre_variety',  -- leer libros de X géneros distintos
+                  'author_variety', -- leer libros de X autores distintos
+                  'reviews_count',  -- escribir X reseñas
+                  'diary_entries',  -- escribir X entradas en el diario
+                  'streak_days',    -- escribir entradas en el diario X días seguidos
+                  'new_genre',      -- terminar X libros de un género que no habías leído antes
+                  'genre_books',    -- terminar X libros de los géneros de genre_slugs
+                  'club_books',     -- terminar X libros leídos en alguno de tus clubs
+                  'club_posts',     -- escribir X mensajes en el muro de tus clubs
+                  'manual'          -- el lector elige qué libros terminados cumplen el reto
+                )),
   target_value  INTEGER        NOT NULL,
   duration_days INTEGER,                      -- null = sin límite de tiempo
   is_system     BOOLEAN        NOT NULL DEFAULT true,
   created_by    UUID           REFERENCES users(id) ON DELETE SET NULL,
-  -- monedas que otorga al completarse
+  -- monedas que otorga al completarse (también son las Narras del ranking)
   narra_tier    narra_tier     NOT NULL DEFAULT 'bronce',
   narra_quantity SMALLINT      NOT NULL DEFAULT 1 CHECK (narra_quantity > 0),
+  -- pestaña Retos (migración 004)
+  audience      TEXT           CONSTRAINT challenges_audience_check CHECK (audience IN ('todos', 'expertos', 'club')),
+  is_monthly    BOOLEAN        NOT NULL DEFAULT false,  -- se repite cada mes
+  genre_slugs   TEXT[],                                 -- para genre_books
+  art           TEXT,                                   -- ilustración en la app
+  sort_order    SMALLINT       NOT NULL DEFAULT 0,
   created_at    TIMESTAMPTZ    NOT NULL DEFAULT now()
 );
 
--- Participación del usuario en un reto
+-- Participación del usuario en un reto. Un reto mensual se completa una vez por mes:
+-- period = 'YYYY-MM' (vacío en los demás). Migración 004.
 CREATE TABLE user_challenges (
   id           UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id      UUID             NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
   challenge_id UUID             NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,
+  period       TEXT             NOT NULL DEFAULT '',
   status       challenge_status NOT NULL DEFAULT 'active',
   progress     INTEGER          NOT NULL DEFAULT 0,
   started_at   TIMESTAMPTZ      NOT NULL DEFAULT now(),
-  completed_at TIMESTAMPTZ,
-  UNIQUE (user_id, challenge_id)
+  completed_at TIMESTAMPTZ
 );
 
 CREATE INDEX user_challenges_user_idx ON user_challenges (user_id, status);
+CREATE UNIQUE INDEX user_challenges_user_challenge_period_key ON user_challenges (user_id, challenge_id, period);
+
+-- Libros que el lector asigna a un reto manual. Migración 004.
+CREATE TABLE challenge_books (
+  user_id      UUID        NOT NULL REFERENCES users(id)      ON DELETE CASCADE,
+  challenge_id UUID        NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,
+  period       TEXT        NOT NULL DEFAULT '',
+  book_id      UUID        NOT NULL REFERENCES books(id)      ON DELETE CASCADE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, challenge_id, period, book_id)
+);
 
 -- Monedas acumuladas por el usuario (una fila por tier)
 CREATE TABLE user_coins (
@@ -377,7 +402,7 @@ CREATE TABLE user_coins (
 CREATE OR REPLACE FUNCTION award_coins_on_challenge()
 RETURNS TRIGGER AS $$
 BEGIN
-  IF NEW.status = 'completed' AND OLD.status <> 'completed' THEN
+  IF NEW.status = 'completed' AND (TG_OP = 'INSERT' OR OLD.status <> 'completed') THEN
     INSERT INTO user_coins (user_id, tier, quantity)
     SELECT NEW.user_id, c.narra_tier, c.narra_quantity
     FROM challenges c
@@ -390,8 +415,33 @@ END;
 $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_award_coins
-  AFTER UPDATE OF status ON user_challenges
+  AFTER INSERT OR UPDATE OF status ON user_challenges
   FOR EACH ROW EXECUTE FUNCTION award_coins_on_challenge();
+
+-- Retos de la pestaña Retos.
+INSERT INTO challenges
+  (slug, title, description, type, target_value, genre_slugs, audience, is_monthly, art, sort_order, is_system, narra_tier, narra_quantity)
+VALUES
+  ('descubre-un-genero', 'Descubre un género', 'Lee un libro de un género diferente al habitual.',
+   'new_genre', 1, NULL, 'todos', true, 'books', 1, true, 'bronce', 2),
+  ('la-vuelta-al-mundo', 'La vuelta al mundo', 'Lee una historia ambientada en otro país o cultura.',
+   'manual', 1, NULL, 'todos', false, 'globe', 2, true, 'bronce', 3),
+  ('del-libro-a-la-pantalla', 'Del libro a la pantalla', 'Lee un libro que tenga adaptación (cine o serie).',
+   'manual', 1, NULL, 'todos', false, 'clapper', 3, true, 'bronce', 2),
+  ('grandes-de-la-historia', 'Grandes de la Historia', 'Lee una novela histórica o una biografía.',
+   'genre_books', 1, ARRAY['novela-historica', 'historia', 'biografia', 'autobiografia'], 'todos', false, 'laurel', 4, true, 'bronce', 3),
+  ('maraton-lector', 'Maratón lector', 'Termina 10 libros.',
+   'books_count', 10, NULL, 'expertos', false, 'stack', 1, true, 'plata', 5),
+  ('devorador-de-paginas', 'Devorador de páginas', 'Lee 3000 páginas entre todos tus libros terminados.',
+   'pages_count', 3000, NULL, 'expertos', false, 'pages', 2, true, 'plata', 5),
+  ('explorador-de-generos', 'Explorador de géneros', 'Termina libros de 6 géneros distintos.',
+   'genre_variety', 6, NULL, 'expertos', false, 'compass', 3, true, 'plata', 4),
+  ('critica-literaria', 'Crítica literaria', 'Escribe 10 reseñas de tus lecturas.',
+   'reviews_count', 10, NULL, 'expertos', false, 'quill', 4, true, 'plata', 4),
+  ('lectura-compartida', 'Lectura compartida', 'Termina un libro que se haya leído en uno de tus clubs.',
+   'club_books', 1, NULL, 'club', false, 'club', 1, true, 'bronce', 3),
+  ('voz-del-club', 'La voz del club', 'Escribe 5 mensajes en el muro de tus clubs.',
+   'club_posts', 5, NULL, 'club', false, 'chat', 2, true, 'bronce', 2);
 
 -- ============================================================
 -- FASE 3 — Comunidad

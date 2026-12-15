@@ -9,6 +9,7 @@ import { Colors, Fonts, Radius, Shadows } from '@/theme';
 import { Icon, type IconName } from './Icon';
 
 const MAX_LENGTH = 2000;
+const MAX_TITLE_LENGTH = 120;
 
 /** The decorative mark in the corner of each card, one per category. */
 const CATEGORY_ICON: Record<PostCategory, IconName> = {
@@ -107,34 +108,42 @@ export function PostCard({
   );
 }
 
-/** The pill where a message or comment is written, with its send button. */
+/**
+ * The pill where a message or comment is written, with its send button.
+ * With `titlePlaceholder`, an optional one-line title goes above it (forum messages, not comments).
+ */
 export function Composer({
   placeholder,
+  titlePlaceholder,
   sendLabel,
   sending,
   onSend,
 }: {
   placeholder: string;
+  titlePlaceholder?: string;
   sendLabel: string;
   sending: boolean;
-  /** Resolves when sent (the text is then cleared); rejects to keep the text. */
-  onSend: (text: string) => Promise<void>;
+  /** Resolves when sent (the text and title are then cleared); rejects to keep them. */
+  onSend: (text: string, title?: string) => Promise<void>;
 }) {
   const [text, setText] = useState('');
+  const [title, setTitle] = useState('');
   const trimmed = text.trim();
   const canSend = !!trimmed && !sending;
 
   const send = async () => {
     if (!canSend) return;
     try {
-      await onSend(trimmed);
+      const cleanTitle = title.trim();
+      await (titlePlaceholder && cleanTitle ? onSend(trimmed, cleanTitle) : onSend(trimmed));
       setText('');
+      setTitle('');
     } catch {
       // The caller tells the user; the text stays so they can try again.
     }
   };
 
-  return (
+  const pill = (
     <View style={styles.composer}>
       <Icon name="edit" size={20} color={Colors.primary} />
       <TextInput
@@ -161,6 +170,23 @@ export function Composer({
           <Icon name="send" size={19} color={Colors.white} strokeWidth={1.9} />
         )}
       </Pressable>
+    </View>
+  );
+
+  if (!titlePlaceholder) return pill;
+  return (
+    <View style={styles.composerStack}>
+      <TextInput
+        placeholder={titlePlaceholder}
+        placeholderTextColor={Colors.placeholder}
+        style={styles.titleInput}
+        value={title}
+        onChangeText={setTitle}
+        maxLength={MAX_TITLE_LENGTH}
+        editable={!sending}
+        returnKeyType="next"
+      />
+      {pill}
     </View>
   );
 }
@@ -210,6 +236,19 @@ const styles = StyleSheet.create({
     paddingLeft: 18,
     paddingRight: 6,
     paddingVertical: 6,
+  },
+  composerStack: { gap: 8 },
+  titleInput: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 15,
+    color: Colors.text,
+    backgroundColor: Colors.card,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    boxShadow: Shadows.card,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
   input: {
     flex: 1,

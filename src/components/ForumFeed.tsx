@@ -21,10 +21,10 @@ export function ForumFeed({ header, clubId, canPost = true }: { header: ReactNod
   const myId = me.state === 'ready' ? me.data.id : null;
   useRefreshOnFocus(forum.refresh);
 
-  const publish = async (text: string) => {
+  const publish = async (text: string, title?: string) => {
     setSendError(null);
     try {
-      await forum.publish(text, category ?? 'varios');
+      await forum.publish(text, category ?? 'varios', title);
     } catch (e) {
       setSendError(sendErrorText(e));
       throw e;
@@ -46,7 +46,13 @@ export function ForumFeed({ header, clubId, canPost = true }: { header: ReactNod
       {header}
       {canPost ? (
         <View style={styles.pad}>
-          <Composer placeholder="Escribe un mensaje..." sendLabel="Publicar mensaje" sending={forum.publishing} onSend={publish} />
+          <Composer
+            placeholder="Escribe un mensaje..."
+            titlePlaceholder="Título (opcional)"
+            sendLabel="Publicar mensaje"
+            sending={forum.publishing}
+            onSend={publish}
+          />
           {sendError ? <Text style={styles.sendError}>{sendError}</Text> : null}
         </View>
       ) : null}

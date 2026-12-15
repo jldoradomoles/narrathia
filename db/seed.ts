@@ -1,5 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import * as dotenv from 'dotenv';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 
 dotenv.config({ path: '.env.local' });
 
@@ -25,12 +27,18 @@ async function seed() {
     TRUNCATE TABLE
       user_follows, comments, post_likes, posts,
       club_books, club_members, clubs,
-      user_coins, user_challenges, challenges,
+      user_coins, challenge_books, user_challenges,
       diary_entries, reviews, user_books,
       user_favorite_genres, book_genres, books, users
     RESTART IDENTITY CASCADE
   `;
   console.log('✓ Tablas truncadas\n');
+
+  // El TRUNCATE … CASCADE de users también vacía challenges (created_by): se vuelven a crear
+  // los retos de la pestaña Retos con el INSERT de la migración 004.
+  const boardSql = readFileSync(resolve(process.cwd(), 'db/migrations/004-challenges.sql'), 'utf-8');
+  await sql.query(boardSql.slice(boardSql.indexOf('INSERT INTO challenges')));
+  console.log('✓ Retos de la pestaña Retos\n');
 
   // ── 1. users ─────────────────────────────────────────────────────────────────
   const userRows = await sql`

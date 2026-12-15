@@ -224,10 +224,4 @@ describe('Screens', () => {
       expect(await screen.findByText('No se pudieron cargar tus retos')).toBeTruthy();
     });
   });
-
-  it.each([['/retos', 'Retos de lectura']])('%s shows a coming-soon screen', async (path, title) => {
-    await open(path);
-    expect(screen.getByText(title)).toBeTruthy();
-    expect(screen.getByText('Muy pronto')).toBeTruthy();
-  });
 });
