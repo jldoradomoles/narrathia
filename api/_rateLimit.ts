@@ -6,6 +6,10 @@ export const RATE_LIMITS = {
   'isbn-lookup': { max: 100, windowSeconds: 3600 },
   /** New books added to the catalogue. */
   'book-create': { max: 30, windowSeconds: 86400 },
+  /** Forum messages. */
+  'post-create': { max: 50, windowSeconds: 86400 },
+  /** Comments on forum messages. */
+  'comment-create': { max: 200, windowSeconds: 86400 },
 } as const;
 
 export type RateLimitedAction = keyof typeof RATE_LIMITS;

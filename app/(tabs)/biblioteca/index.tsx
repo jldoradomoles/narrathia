@@ -10,7 +10,7 @@ import { Chip, Cover, ScreenHeader } from '@/components/ui';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
-const FILTERS = ['Géneros', 'Mis libros', 'En lectura', 'Leídos'] as const;
+const FILTERS = ['Géneros', 'Deseos lectores', 'En lectura', 'Leídos'] as const;
 type Filter = (typeof FILTERS)[number];
 
 const GENRES: { key: GenreKey; label: string }[] = [
@@ -44,9 +44,9 @@ type ListFilter = Exclude<Filter, 'Géneros'>;
 
 /** Filters on the app side too: an older API ignores the status filter. */
 function entriesFor(filter: ListFilter, entries: UserBook[]) {
+  if (filter === 'Deseos lectores') return entries.filter((e) => e.status === 'want');
   if (filter === 'En lectura') return entries.filter((e) => e.status === 'reading');
-  if (filter === 'Leídos') return entries.filter((e) => e.status === 'finished');
-  return entries;
+  return entries.filter((e) => e.status === 'finished');
 }
 
 export default function BibliotecaScreen() {
