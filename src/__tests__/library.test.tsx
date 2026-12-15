@@ -78,19 +78,25 @@ async function openList(filter: string) {
 }
 
 describe('Mi biblioteca', () => {
-  it("'Mis libros' lists every book of the user's library from the API", async () => {
+  it("'Deseos lectores' lists the books the user wants to read, from the API", async () => {
     const urls = mockApi();
-    await openList('Mis libros');
+    await openList('Deseos lectores');
 
-    expect(await screen.findByText('El principito')).toBeTruthy();
-    expect(screen.getByText('Dune')).toBeTruthy();
-    expect(screen.getByText('Rayuela')).toBeTruthy();
-    expect(screen.getByText('Leído')).toBeTruthy();
-    expect(screen.getByText('Leyendo')).toBeTruthy();
+    expect(await screen.findByText('Rayuela')).toBeTruthy();
+    expect(screen.getByText('El nombre de la rosa')).toBeTruthy();
     expect(screen.getAllByText('Quiero leerlo')).toHaveLength(2);
+    expect(screen.queryByText('El principito')).toBeNull();
+    expect(screen.queryByText('Dune')).toBeNull();
     expect(urls.some((u) => u.includes('/api/user-books'))).toBe(true);
     // The sample books are gone.
     expect(screen.queryByText('La sombra del viento')).toBeNull();
+  });
+
+  it("no longer offers 'Mis libros'", async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/biblioteca' });
+    expect(screen.getByText('Deseos lectores')).toBeTruthy();
+    expect(screen.queryByText('Mis libros')).toBeNull();
   });
 
   it("'En lectura' and 'Leídos' keep only their status", async () => {
@@ -107,16 +113,16 @@ describe('Mi biblioteca', () => {
 
   it('searches by title or author', async () => {
     mockApi();
-    await openList('Mis libros');
-    await screen.findByText('El principito');
+    await openList('Deseos lectores');
+    await screen.findByText('Rayuela');
     await fireEvent.changeText(screen.getByLabelText('Buscar en mi biblioteca'), 'cortázar');
     expect(screen.getByText('Rayuela')).toBeTruthy();
-    expect(screen.queryByText('Dune')).toBeNull();
+    expect(screen.queryByText('El nombre de la rosa')).toBeNull();
   });
 
   it('opens the book page', async () => {
     mockApi();
-    await openList('Mis libros');
+    await openList('En lectura');
     await fireEvent.press(await screen.findByText('Dune'));
     expect(screen).toHavePathname(`/biblioteca/${id(2)}`);
   });
@@ -129,7 +135,7 @@ describe('Mi biblioteca', () => {
 
   it('offers a retry when the library cannot be loaded', async () => {
     const urls = mockApi('error');
-    await openList('Mis libros');
+    await openList('En lectura');
     expect(await screen.findByText('No se pudo cargar tu biblioteca')).toBeTruthy();
     const before = urls.length;
     await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
@@ -245,7 +251,7 @@ describe('Mi biblioteca: sin tope de 50 libros', () => {
       }
       return new Promise(() => {});
     }) as unknown as typeof fetch;
-    await openList('Mis libros');
+    await openList('Deseos lectores');
 
     expect(await screen.findByText('Libro 120')).toBeTruthy();
     expect(screen.getByText('Libro 1')).toBeTruthy();
@@ -267,7 +273,7 @@ describe('Mi biblioteca: recarga al volver', () => {
 
   it('does not ask again when coming back right away with nothing changed', async () => {
     const urls = mockApi();
-    await openList('Mis libros');
+    await openList('En lectura');
     await screen.findByText('Dune');
     const before = libraryRequests(urls);
 
@@ -277,7 +283,7 @@ describe('Mi biblioteca: recarga al volver', () => {
 
   it('asks again when something changed meanwhile', async () => {
     const urls = mockApi();
-    await openList('Mis libros');
+    await openList('En lectura');
     await fireEvent.press(await screen.findByText('Dune'));
     await screen.findByRole('button', { name: /Quiero leerlo|En mi lista|Leyendo/ });
     const before = libraryRequests(urls);
@@ -291,7 +297,7 @@ describe('Mi biblioteca: recarga al volver', () => {
 
   it('asks again after a minute away', async () => {
     const urls = mockApi();
-    await openList('Mis libros');
+    await openList('En lectura');
     await screen.findByText('Dune');
     const before = libraryRequests(urls);
     const now = Date.now();

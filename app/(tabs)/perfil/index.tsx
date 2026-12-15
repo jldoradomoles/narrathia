@@ -38,13 +38,6 @@ export default function PerfilScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.titleRow}>
-        <Icon name="user" size={17} color={Colors.primary} />
-        <Text accessibilityRole="header" style={styles.title}>
-          Mi perfil
-        </Text>
-      </View>
-
       <ProfileBody />
     </Screen>
   );
@@ -264,15 +257,6 @@ const styles = StyleSheet.create({
     boxShadow: Shadows.raised,
   },
   editPillText: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.white },
-  titleRow: {
-    paddingTop: 4,
-    paddingBottom: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-  },
-  title: { fontFamily: Fonts.serifBold, fontSize: 19, color: Colors.primary },
   hero: { paddingHorizontal: 14, paddingTop: 4, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   avatar: { width: 112, height: 112 },
   avatarClip: { width: 112, height: 112, borderRadius: 56, overflow: 'hidden' },

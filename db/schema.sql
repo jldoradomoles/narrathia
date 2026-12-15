@@ -442,14 +442,19 @@ CREATE TABLE posts (
   user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   club_id    UUID        REFERENCES clubs(id) ON DELETE CASCADE,  -- null = foro global
   book_id    UUID        REFERENCES books(id) ON DELETE SET NULL, -- enlace opcional a un libro
-  title      TEXT        NOT NULL,
+  title      TEXT,                                                -- opcional (migración 003)
   content    TEXT        NOT NULL,
+  category   TEXT        NOT NULL DEFAULT 'varios'
+             CONSTRAINT posts_category_check CHECK (category IN ('recomendaciones', 'preguntas', 'varios')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX posts_club_idx ON posts (club_id, created_at DESC);
 CREATE INDEX posts_user_idx ON posts (user_id,  created_at DESC);
+-- Foro global, con o sin filtro de categoría. Migración 003.
+CREATE INDEX posts_global_idx ON posts (created_at DESC) WHERE club_id IS NULL;
+CREATE INDEX posts_global_category_idx ON posts (category, created_at DESC) WHERE club_id IS NULL;
 
 CREATE TRIGGER trg_posts_updated_at
   BEFORE UPDATE ON posts

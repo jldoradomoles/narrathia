@@ -241,12 +241,12 @@ async function seed() {
 
   // ── 14. posts ─────────────────────────────────────────────────────────────────
   const postRows = await sql`
-    INSERT INTO posts (user_id, club_id, book_id, title, content) VALUES
-      (${u1}, ${cl1}, ${b2}, '¿Qué os parece el inicio de La sombra del viento?',   'Acabo de empezar la lectura del mes. ¿Alguien más está en la parte del Cementerio de los Libros Olvidados?'),
-      (${u3}, ${cl1}, ${b2}, 'Reflexiones sobre el personaje de Julián Carax',       'Sin spoilers: creo que Julián es el personaje más trágico de la novela. ¿Estáis de acuerdo?'),
-      (${u4}, ${cl2}, ${b8}, 'Maus: más que un cómic, un documento histórico',       'Spiegelman logra algo imposible: hablar del Holocausto sin que resulte irrespetuoso. ¿Cómo lo habéis vivido?'),
-      (${u2}, null,   ${b5}, 'Recomendación: El nombre del viento',                  'Si os gustan las historias de magia y academias, este libro es imprescindible. El mundo más detallado que he leído.'),
-      (${u5}, null,   null,  'Busco recomendaciones de thriller nórdico',            'He terminado toda la saga Millennium y necesito algo nuevo. ¿Qué autores nórdicos me recomendáis?')
+    INSERT INTO posts (user_id, club_id, book_id, title, content, category) VALUES
+      (${u1}, ${cl1}, ${b2}, '¿Qué os parece el inicio de La sombra del viento?',   'Acabo de empezar la lectura del mes. ¿Alguien más está en la parte del Cementerio de los Libros Olvidados?', 'preguntas'),
+      (${u3}, ${cl1}, ${b2}, 'Reflexiones sobre el personaje de Julián Carax',       'Sin spoilers: creo que Julián es el personaje más trágico de la novela. ¿Estáis de acuerdo?', 'varios'),
+      (${u4}, ${cl2}, ${b8}, 'Maus: más que un cómic, un documento histórico',       'Spiegelman logra algo imposible: hablar del Holocausto sin que resulte irrespetuoso. ¿Cómo lo habéis vivido?', 'varios'),
+      (${u2}, null,   ${b5}, 'Recomendación: El nombre del viento',                  'Si os gustan las historias de magia y academias, este libro es imprescindible. El mundo más detallado que he leído.', 'recomendaciones'),
+      (${u5}, null,   null,  'Busco recomendaciones de thriller nórdico',            'He terminado toda la saga Millennium y necesito algo nuevo. ¿Qué autores nórdicos me recomendáis?', 'preguntas')
     RETURNING id
   `;
   const [p1, p2, p3, p4, p5] = postRows.map((r) => r.id as string);

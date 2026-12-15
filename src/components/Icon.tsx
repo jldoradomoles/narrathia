@@ -26,7 +26,11 @@ export type IconName =
   | 'more'
   | 'check'
   | 'x'
-  | 'barcode';
+  | 'barcode'
+  | 'chat'
+  | 'comment'
+  | 'send'
+  | 'trash';
 
 type Props = {
   name: IconName;
@@ -222,6 +226,32 @@ function renderShape(name: IconName, color: string, fill: string) {
           <Line x1="8" y1="7" x2="8" y2="17" />
           <Line x1="12" y1="7" x2="12" y2="17" />
           <Line x1="16" y1="7" x2="16" y2="17" />
+        </>
+      );
+    case 'chat':
+      return (
+        <>
+          <Path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" />
+          <Path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" />
+        </>
+      );
+    case 'comment':
+      return (
+        <Path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+      );
+    case 'send':
+      return (
+        <>
+          <Line x1="22" y1="2" x2="11" y2="13" />
+          <Polygon points="22 2 15 22 11 13 2 9 22 2" />
+        </>
+      );
+    case 'trash':
+      return (
+        <>
+          <Polyline points="3 6 5 6 21 6" />
+          <Path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+          <Path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
         </>
       );
     case 'more':

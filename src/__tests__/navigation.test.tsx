@@ -60,7 +60,7 @@ describe('Navigation', () => {
 
   it('shows the five tabs in the bottom bar', async () => {
     await renderRouter('./app', { initialUrl: '/inicio' });
-    for (const label of ['Inicio', 'Retos', 'Comunidad', 'Perfil']) {
+    for (const label of ['Inicio', 'Retos', 'El Foro', 'Perfil']) {
       expect(screen.getByRole('tab', { name: label })).toBeTruthy();
     }
     expect(screen.getByRole('tab', { name: 'Mi biblioteca' })).toBeTruthy();

@@ -24,7 +24,7 @@ describe('Screens', () => {
 
   it('Mi biblioteca shows filters and the seven genres', async () => {
     await open('/biblioteca');
-    for (const label of ['Géneros', 'Mis libros', 'En lectura', 'Leídos']) {
+    for (const label of ['Géneros', 'Deseos lectores', 'En lectura', 'Leídos']) {
       expect(screen.getByText(label)).toBeTruthy();
     }
     for (const genre of [
@@ -120,6 +120,7 @@ describe('Screens', () => {
       expect(screen.getByText('25')).toBeTruthy();
       expect(screen.getByText('7')).toBeTruthy();
       expect(screen.queryByText('Lourdes')).toBeNull();
+      expect(screen.queryByText('Mi perfil')).toBeNull();
 
       expect(fetchMock).toHaveBeenCalledWith(
         expect.stringContaining('/api/users/me'),
@@ -228,10 +229,7 @@ describe('Screens', () => {
     });
   });
 
-  it.each([
-    ['/retos', 'Retos de lectura'],
-    ['/comunidad', 'Comunidad lectora'],
-  ])('%s shows a coming-soon screen', async (path, title) => {
+  it.each([['/retos', 'Retos de lectura']])('%s shows a coming-soon screen', async (path, title) => {
     await open(path);
     expect(screen.getByText(title)).toBeTruthy();
     expect(screen.getByText('Muy pronto')).toBeTruthy();
