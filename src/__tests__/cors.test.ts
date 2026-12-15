@@ -44,6 +44,13 @@ describe('applyCors', () => {
     expect(res.headers['access-control-allow-methods']).toContain('PATCH');
   });
 
+  it.each(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])('lets the browser send %s, which the API uses', (method) => {
+    const res = fakeRes();
+    applyCors(req('OPTIONS', 'http://localhost:8081'), res as unknown as VercelResponse);
+    const allowed = res.headers['access-control-allow-methods'].split(',').map((m) => m.trim());
+    expect(allowed).toContain(method);
+  });
+
   it('gives no CORS headers to other websites', () => {
     const res = fakeRes();
     applyCors(req('GET', 'https://evil.example.com'), res as unknown as VercelResponse);
