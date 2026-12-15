@@ -209,3 +209,14 @@ describe('Club page', () => {
     expect(await screen.findByText('Este club no existe o es privado')).toBeTruthy();
   });
 });
+
+describe('Comunidad from Inicio', () => {
+  it('goes back to the forum with Comunidad lectora while the clubs are showing', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/comunidad?seccion=clubs' });
+    expect(await screen.findByText('Mis clubs')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Inicio' }));
+    await fireEvent.press(screen.getByText('Comunidad lectora'));
+    expect(await screen.findByText('El Foro de Narrathia')).toBeTruthy();
+  });
+});

@@ -172,3 +172,32 @@ describe('POST /api/clubs', () => {
     expect(sent(/INSERT INTO clubs/)).toHaveLength(0);
   });
 });
+
+describe('private clubs', () => {
+  const privateClub: [RegExp, () => unknown] = [/AS is_member FROM clubs c WHERE c\.id/, () => [{ is_public: false, is_member: false }]];
+
+  it('cannot be joined by someone who is not a member', async () => {
+    answers = [privateClub, [/SELECT id FROM clubs WHERE id/, () => [{ id: 'cl1' }]], [/FROM users WHERE clerk_id/, () => [{ id: 'u1' }]]];
+    const res = await call('POST', 'clubs/cl1/members');
+    expect(res.statusCode).toBe(404);
+    expect(sent(/INSERT INTO club_members/)).toHaveLength(0);
+  });
+
+  it('hides its members and its books from non-members', async () => {
+    answers = [privateClub, [/SELECT id FROM clubs WHERE id/, () => [{ id: 'cl1' }]]];
+    expect((await call('GET', 'clubs/cl1/members')).statusCode).toBe(404);
+    expect((await call('GET', 'clubs/cl1/books')).statusCode).toBe(404);
+    expect(sent(/FROM club_members cm JOIN users u ON u\.id = cm\.user_id WHERE cm\.club_id = \? ORDER/)).toHaveLength(0);
+    expect(sent(/FROM club_books cb JOIN books b/)).toHaveLength(0);
+  });
+
+  it('lets anyone join a public club', async () => {
+    answers = [
+      [/AS is_member FROM clubs c WHERE c\.id/, () => [{ is_public: true, is_member: false }]],
+      [/SELECT id FROM clubs WHERE id/, () => [{ id: 'cl1' }]],
+      [/FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
+      [/INSERT INTO club_members/, () => [{ user_id: 'u1', role: 'member', joined_at: '2026-12-15T10:00:00Z' }]],
+    ];
+    expect((await call('POST', 'clubs/cl1/members')).statusCode).toBe(201);
+  });
+});

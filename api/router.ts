@@ -1263,6 +1263,7 @@ async function handleClubsIdMembers(req: VercelRequest, res: VercelResponse) {
   const clubRows = await sql`SELECT id FROM clubs WHERE id = ${clubId}`;
   if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
   if (req.method === 'GET') {
+    if (!(await canSeeClub(sql, clubId, await viewerClerkId(req)))) return res.status(404).json({ error: 'Club not found' });
     const members = await sql`
       SELECT cm.user_id, cm.role, cm.joined_at, u.username, u.display_name, u.avatar_url
       FROM club_members cm JOIN users u ON u.id = cm.user_id WHERE cm.club_id = ${clubId} ORDER BY cm.joined_at ASC
@@ -1278,6 +1279,8 @@ async function handleClubsIdMembers(req: VercelRequest, res: VercelResponse) {
   const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
   const userId = callerRows[0].id as string;
+  // A club that is not public cannot be joined from outside (there are no invitations yet).
+  if (!(await canSeeClub(sql, clubId, clerkId))) return res.status(404).json({ error: 'Club not found' });
   const existing = await sql`SELECT 1 FROM club_members WHERE club_id = ${clubId} AND user_id = ${userId}`;
   if (existing.length > 0) return res.status(409).json({ error: 'Already a member of this club' });
   const inserted = await sql`
@@ -1341,6 +1344,7 @@ async function handleClubsIdBooks(req: VercelRequest, res: VercelResponse) {
   const clubRows = await sql`SELECT id FROM clubs WHERE id = ${clubId}`;
   if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
   if (req.method === 'GET') {
+    if (!(await canSeeClub(sql, clubId, await viewerClerkId(req)))) return res.status(404).json({ error: 'Club not found' });
     const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
     const offset = parseInt(req.query.offset as string) || 0;
     const [items, countRows] = await Promise.all([
