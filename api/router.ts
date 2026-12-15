@@ -50,6 +50,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (s0 === 'reading')         { req.query.bookId = s1; return handleReading(req, res); }
       if (s0 === 'user-books')      { req.query.id = s1; return handleUserBooksId(req, res); }
       if (s0 === 'reviews')         { req.query.id = s1; return handleReviewsId(req, res); }
+      if (s0 === 'diary' && s1 === 'summary') return handleDiarySummary(req, res);
       if (s0 === 'diary')           { req.query.id = s1; return handleDiaryId(req, res); }
       if (s0 === 'challenges')      { req.query.id = s1; return handleChallengesId(req, res); }
       if (s0 === 'user-challenges') { req.query.id = s1; return handleUserChallengesId(req, res); }
@@ -842,6 +843,82 @@ async function handleDiary(req: VercelRequest, res: VercelResponse) {
   return res.status(201).json({
     id: r.id, userId: r.user_id, bookId: r.book_id, entryDate: r.entry_date,
     notes: r.notes, quote: r.quote, emotions: r.emotions, createdAt: r.created_at,
+  });
+}
+
+/**
+ * GET /api/diary/summary?month=YYYY-MM — the signed-in user's reading diary for one month:
+ * books finished, their pages and the days spent reading, each for the month and as a running
+ * total up to its last day, plus the user's reviews dated in the month.
+ */
+async function handleDiarySummary(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const month = typeof req.query.month === 'string' ? req.query.month : '';
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'month must be YYYY-MM' });
+  const start = `${month}-01`;
+
+  const sql = neon(process.env.DATABASE_URL!);
+  const userRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
+  if (userRows.length === 0) return res.status(401).json({ error: 'User not found' });
+  const userId = userRows[0].id;
+
+  const [statsRows, reviewRows] = await Promise.all([
+    sql`
+      WITH bounds AS (
+        SELECT ${start}::date AS first_day,
+               (${start}::date + interval '1 month - 1 day')::date AS last_day
+      ),
+      finished AS (
+        SELECT ub.end_date, COALESCE(b.page_count, 0) AS pages
+        FROM user_books ub JOIN books b ON b.id = ub.book_id
+        WHERE ub.user_id = ${userId} AND ub.status = 'finished' AND ub.end_date IS NOT NULL
+      ),
+      reading_days AS (
+        SELECT DISTINCT d::date AS d
+        FROM user_books ub,
+             generate_series(ub.start_date,
+                             CASE WHEN ub.status = 'finished' THEN ub.end_date ELSE CURRENT_DATE END,
+                             interval '1 day') AS d
+        WHERE ub.user_id = ${userId} AND ub.start_date IS NOT NULL
+          AND ((ub.status = 'finished' AND ub.end_date IS NOT NULL) OR ub.status = 'reading')
+      )
+      SELECT
+        (SELECT COUNT(*) FROM finished, bounds WHERE end_date BETWEEN first_day AND last_day)::int AS books_month,
+        (SELECT COUNT(*) FROM finished, bounds WHERE end_date <= last_day)::int AS books_total,
+        (SELECT COALESCE(SUM(pages), 0) FROM finished, bounds WHERE end_date BETWEEN first_day AND last_day)::int AS pages_month,
+        (SELECT COALESCE(SUM(pages), 0) FROM finished, bounds WHERE end_date <= last_day)::int AS pages_total,
+        (SELECT COUNT(*) FROM reading_days, bounds
+          WHERE d BETWEEN first_day AND LEAST(last_day, CURRENT_DATE))::int AS days_month,
+        (SELECT COUNT(*) FROM reading_days, bounds WHERE d <= LEAST(last_day, CURRENT_DATE))::int AS days_total
+    `,
+    sql`
+      SELECT x.*, to_char(review_day, 'YYYY-MM-DD') AS day FROM (
+        SELECT r.id, r.rating, r.body, r.updated_at,
+               COALESCE(ub.end_date, r.updated_at::date) AS review_day,
+               b.id AS book_id, b.title, b.author, b.cover_url
+        FROM reviews r JOIN books b ON b.id = r.book_id
+        LEFT JOIN user_books ub ON ub.user_id = r.user_id AND ub.book_id = r.book_id
+        WHERE r.user_id = ${userId}
+      ) x
+      WHERE review_day BETWEEN ${start}::date AND (${start}::date + interval '1 month - 1 day')::date
+      ORDER BY review_day DESC, updated_at DESC
+    `,
+  ]);
+
+  const s = statsRows[0] ?? {};
+  const n = (v: unknown) => Number(v ?? 0) || 0;
+  return res.status(200).json({
+    month,
+    books: { month: n(s.books_month), total: n(s.books_total) },
+    pages: { month: n(s.pages_month), total: n(s.pages_total) },
+    days: { month: n(s.days_month), total: n(s.days_total) },
+    reviews: reviewRows.map((r) => ({
+      id: r.id, rating: r.rating, body: r.body, date: r.day,
+      book: { id: r.book_id, title: r.title, author: r.author, coverUrl: r.cover_url },
+    })),
   });
 }
 
