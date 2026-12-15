@@ -1,5 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
-import { useClub, useCreateClub } from '@/api/clubs';
+import { CLUB_EMBLEM_KEYS } from '../../api/_clubEmblems';
+import { useClub, useCreateClub, useEditClub } from '@/api/clubs';
+import { CLUB_EMBLEMS, clubEmblemOf } from '@/lib/clubEmblems';
 import { useForum } from '@/api/forum';
 
 type Sent = { url: string; method: string; body: unknown };
@@ -110,5 +112,37 @@ describe('useForum for a club', () => {
     const { result } = await renderHook(() => useForum({ category: 'preguntas' }));
     await waitFor(() => expect(result.current.state).toBe('ready'));
     expect(sent[0].url).toMatch(/\/api\/posts\?category=preguntas&limit=20&offset=0$/);
+  });
+});
+
+describe('club emblems', () => {
+  it('has the same emblem keys as the API, in the same order', () => {
+    expect(CLUB_EMBLEMS.map((e) => e.key)).toEqual([...CLUB_EMBLEM_KEYS]);
+  });
+
+  it('knows only its own emblems', () => {
+    expect(clubEmblemOf('preset:fantasia')?.label).toBe('Fantasía');
+    for (const value of [null, 'preset:nope', 'https://x.test/a.png']) expect(clubEmblemOf(value)).toBeNull();
+  });
+});
+
+describe('useEditClub', () => {
+  it('trims the fields and sends an empty description as null', async () => {
+    const sent = mockFetch((url, method, body) => json(200, { ...CLUB, ...(body as object), description: null }));
+    const { result } = await renderHook(() => useEditClub('cl1'));
+    await act(async () => {
+      await result.current.save({ name: ' Nuevo nombre ', description: '  ', coverUrl: 'preset:viajes' });
+    });
+    expect(sent[0]).toMatchObject({ method: 'PATCH', body: { name: 'Nuevo nombre', description: null, coverUrl: 'preset:viajes' } });
+    expect(sent[0].url).toMatch(/\/api\/clubs\/cl1$/);
+  });
+
+  it('sends only the fields given', async () => {
+    const sent = mockFetch(() => json(200, CLUB));
+    const { result } = await renderHook(() => useEditClub('cl1'));
+    await act(async () => {
+      await result.current.save({ coverUrl: null });
+    });
+    expect(sent[0].body).toEqual({ coverUrl: null });
   });
 });

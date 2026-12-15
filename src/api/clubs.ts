@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useAuth } from '@clerk/expo';
-import { ApiError, apiDelete, apiPost, useApiGet } from './client';
+import { ApiError, apiDelete, apiPatch, apiPost, useApiGet } from './client';
 import { markDataChanged } from '@/lib/dataVersion';
 
 /** Longest club name and description the API accepts. */
@@ -80,12 +80,12 @@ export function useCreateClub() {
   const [creating, setCreating] = useState(false);
 
   /** Creates a club. Rejects with an ApiError when it fails. */
-  const create = useCallback(async (name: string, description: string) => {
+  const create = useCallback(async (name: string, description: string, coverUrl: string | null = null) => {
     setCreating(true);
     try {
       const club = await apiPost<ClubDetail>(
         '/api/clubs',
-        { name: name.trim(), description: description.trim() || null },
+        { name: name.trim(), description: description.trim() || null, coverUrl },
         await getTokenRef.current(),
       );
       markDataChanged();
@@ -96,4 +96,36 @@ export function useCreateClub() {
   }, []);
 
   return { create, creating };
+}
+
+/** Changes to a club: only the fields given are sent. */
+export type ClubChanges = { name?: string; description?: string; coverUrl?: string | null };
+
+/** Edits a club's name, description and emblem (club admins only). */
+export function useEditClub(id: string) {
+  const { getToken } = useAuth();
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+  const [saving, setSaving] = useState(false);
+
+  /** Saves the changes and answers with the updated club. Rejects with an ApiError when it fails. */
+  const save = useCallback(
+    async (changes: ClubChanges) => {
+      const body: Record<string, unknown> = {};
+      if (changes.name !== undefined) body.name = changes.name.trim();
+      if (changes.description !== undefined) body.description = changes.description.trim() || null;
+      if (changes.coverUrl !== undefined) body.coverUrl = changes.coverUrl;
+      setSaving(true);
+      try {
+        const club = await apiPatch<ClubDetail>(`/api/clubs/${encodeURIComponent(id)}`, body, await getTokenRef.current());
+        markDataChanged();
+        return club;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [id],
+  );
+
+  return { save, saving };
 }

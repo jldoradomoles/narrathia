@@ -6,7 +6,7 @@ import { useClub, type ClubDetail } from '@/api/clubs';
 import { useMe } from '@/api/me';
 import { memberCountText } from '@/components/ClubList';
 import { ForumFeed } from '@/components/ForumFeed';
-import { Icon } from '@/components/Icon';
+import { ClubEmblem } from '@/components/ClubEmblem';
 import { Screen } from '@/components/Screen';
 import { BackButton, Cover } from '@/components/ui';
 import { confirmAction } from '@/lib/confirm';
@@ -106,8 +106,8 @@ export default function ClubScreen() {
 function ClubHeader({ club }: { club: ClubDetail }) {
   return (
     <View style={styles.header}>
-      <View style={styles.badge}>
-        <Icon name="users" size={28} color={Colors.primary} strokeWidth={1.6} />
+      <View style={styles.emblem}>
+        <ClubEmblem coverUrl={club.coverUrl} size={58} />
       </View>
       <Text accessibilityRole="header" style={styles.name}>
         {club.name}
@@ -135,18 +135,7 @@ function ClubHeader({ club }: { club: ClubDetail }) {
 const styles = StyleSheet.create({
   topBar: { height: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center' },
   header: { alignItems: 'center', paddingHorizontal: 24, gap: 6 },
-  badge: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: Colors.card,
-    borderWidth: 1.5,
-    borderColor: Colors.goldLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: Shadows.card,
-    marginBottom: 4,
-  },
+  emblem: { borderRadius: 29, boxShadow: Shadows.card, marginBottom: 4 },
   name: { fontFamily: Fonts.serifBold, fontSize: 26, color: Colors.primary, textAlign: 'center' },
   description: { fontFamily: Fonts.sans, fontSize: 15, lineHeight: 21, color: Colors.text, textAlign: 'center' },
   meta: { fontFamily: Fonts.sansMedium, fontSize: 13, color: Colors.textMuted },

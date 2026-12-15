@@ -144,6 +144,7 @@ describe('Nuevo club', () => {
     expect(sent.find((s) => s.method === 'POST' && s.url.endsWith('/api/clubs'))?.body).toEqual({
       name: 'Lectores de Borges',
       description: null,
+      coverUrl: null,
     });
   });
 
@@ -218,5 +219,18 @@ describe('Comunidad from Inicio', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Inicio' }));
     await fireEvent.press(screen.getByText('Comunidad lectora'));
     expect(await screen.findByText('El Foro de Narrathia')).toBeTruthy();
+  });
+});
+
+describe('Club emblems', () => {
+  it('shows a club’s emblem on its card, and the default badge for unknown values', async () => {
+    mockApi({
+      mine: [club('cl1', 'Club de Realismo Mágico', { isMember: true, coverUrl: 'preset:fantasia' })],
+      others: [club('cl2', 'Lectores de ciencia ficción', { coverUrl: 'https://x.test/a.png' })],
+    });
+    await renderRouter('./app', { initialUrl: '/comunidad?seccion=clubs' });
+    expect(await screen.findByLabelText('Emblema Fantasía')).toBeTruthy();
+    await screen.findByText('Lectores de ciencia ficción');
+    expect(screen.getAllByLabelText(/^Emblema /)).toHaveLength(1);
   });
 });

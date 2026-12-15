@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useClubs, type Club } from '@/api/clubs';
+import { ClubEmblem } from '@/components/ClubEmblem';
 import { Icon } from '@/components/Icon';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
@@ -69,9 +70,7 @@ function ClubCard({ club }: { club: Club }) {
       onPress={() => router.push({ pathname: '/comunidad/club/[id]', params: { id: club.id } })}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
-      <View style={styles.badge}>
-        <Icon name="users" size={22} color={Colors.primary} strokeWidth={1.6} />
-      </View>
+      <ClubEmblem coverUrl={club.coverUrl} size={46} />
       <View style={styles.cardBody}>
         <Text style={styles.name}>{club.name}</Text>
         {club.description ? (
@@ -105,16 +104,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.cardBorder,
     boxShadow: Shadows.card,
-  },
-  badge: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: Colors.chip,
-    borderWidth: 1,
-    borderColor: Colors.goldLight,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   cardBody: { flex: 1, gap: 4 },
   name: { fontFamily: Fonts.serifSemiBold, fontSize: 18, color: Colors.text },
