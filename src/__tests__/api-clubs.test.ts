@@ -258,13 +258,13 @@ describe('club emblems and editing', () => {
 describe('PUT /api/clubs/:id/current-book', () => {
   const DETAIL = { ...CLUB_ROW, creator_id: 'u1', updated_at: 'x', my_role: 'admin' };
 
-  function setup({ role = 'admin', current = 'b1' as string | null, bookExists = true } = {}) {
+  function setup({ role = 'admin', current = 'b1' as string | null, bookExists = true, currents = null as string[] | null } = {}) {
     mockSql.transaction.mockClear();
     answers = [
       [/SELECT id FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
       [/SELECT id, creator_id FROM clubs WHERE id/, () => [{ id: 'cl1', creator_id: 'u9' }]],
       [/SELECT role FROM club_members/, () => (role ? [{ role }] : [])],
-      [/SELECT book_id FROM club_books/, () => (current ? [{ book_id: current }] : [])],
+      [/SELECT book_id FROM club_books/, () => (currents ?? (current ? [current] : [])).map((book_id) => ({ book_id }))],
       [/SELECT id FROM books WHERE id/, () => (bookExists ? [{ id: 'b2' }] : [])],
       [/my_role/, () => [DETAIL]],
     ];
@@ -298,6 +298,27 @@ describe('PUT /api/clubs/:id/current-book', () => {
     expect(res.statusCode).toBe(200);
     expect(mockSql.transaction).not.toHaveBeenCalled();
     expect(sent(/UPDATE club_books|INSERT INTO club_books/)).toHaveLength(0);
+  });
+
+  it('fixes a club with several current books instead of ignoring the choice', async () => {
+    setup({ currents: ['b1', 'b2'] });
+    const res = await call('PUT', 'clubs/cl1/current-book', { body: { bookId: 'b2' } });
+    expect(res.statusCode).toBe(200);
+    expect(mockSql.transaction).toHaveBeenCalledTimes(1);
+    expect(sent(/UPDATE club_books SET is_current = false/)).toHaveLength(1);
+    expect(sent(/INSERT INTO club_books/)[0].values).toContain('b2');
+  });
+
+  it('locks the club first, so two changes at once cannot leave two current books', async () => {
+    setup();
+    await call('PUT', 'clubs/cl1/current-book', { body: { bookId: 'b2' } });
+    const texts = calls.map((c) => c.text);
+    const lock = texts.findIndex((t) => /FROM clubs WHERE id = \? FOR UPDATE/.test(t));
+    const close = texts.findIndex((t) => /UPDATE club_books SET is_current = false/.test(t));
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(lock).toBeLessThan(close);
+    const [statements] = mockSql.transaction.mock.calls[0] as unknown as [unknown[]];
+    expect(statements).toHaveLength(3);
   });
 
   it('rejects non-admins, unknown books and bad bodies', async () => {

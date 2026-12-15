@@ -1434,13 +1434,19 @@ async function handleClubsIdCurrentBook(req: VercelRequest, res: VercelResponse)
   if (!(await isClubAdmin(sql, clubId, clubRows[0].creator_id as string, userId)))
     return res.status(403).json({ error: 'Forbidden: club admin required' });
   const currentRows = await sql`SELECT book_id FROM club_books WHERE club_id = ${clubId} AND is_current`;
-  const unchanged = bookId === null ? currentRows.length === 0 : currentRows.some((r) => r.book_id === bookId);
+  // Unchanged only when the club already reads exactly that book; a club left with several current books
+  // (old data) gets fixed by any choice.
+  const unchanged =
+    bookId === null ? currentRows.length === 0 : currentRows.length === 1 && currentRows[0].book_id === bookId;
   if (!unchanged) {
     if (bookId !== null) {
       const bookRows = await sql`SELECT id FROM books WHERE id = ${bookId}`;
       if (bookRows.length === 0) return res.status(404).json({ error: 'Book not found' });
     }
+    // Locking the club row first makes two changes at once run one after the other, so the second one
+    // closes the book the first one opened instead of leaving two current books.
     await sql.transaction([
+      sql`SELECT id FROM clubs WHERE id = ${clubId} FOR UPDATE`,
       sql`UPDATE club_books SET is_current = false, end_date = COALESCE(end_date, CURRENT_DATE)
           WHERE club_id = ${clubId} AND is_current`,
       ...(bookId !== null
