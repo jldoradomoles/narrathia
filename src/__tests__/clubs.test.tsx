@@ -121,3 +121,37 @@ describe('Comunidad', () => {
     await waitFor(() => expect(screen).toHavePathname('/comunidad/club/cl1'));
   });
 });
+
+describe('Nuevo club', () => {
+  it('keeps Crear club disabled until there is a name', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/comunidad/nuevo-club' });
+    expect(screen.getByText('Nuevo club')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Crear club' });
+    expect(button).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText('Nombre del club'), '   ');
+    expect(button).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText('Nombre del club'), 'Lectores de Borges');
+    expect(screen.getByRole('button', { name: 'Crear club' })).toBeEnabled();
+  });
+
+  it('creates a club and opens it', async () => {
+    const sent = mockApi({ detail: club('cl9', 'Lectores de Borges', { isMember: true, myRole: 'admin', memberCount: 1 }) });
+    await renderRouter('./app', { initialUrl: '/comunidad/nuevo-club' });
+    await fireEvent.changeText(screen.getByLabelText('Nombre del club'), ' Lectores de Borges ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Crear club' }));
+    await waitFor(() => expect(screen).toHavePathname('/comunidad/club/cl9'));
+    expect(sent.find((s) => s.method === 'POST' && s.url.endsWith('/api/clubs'))?.body).toEqual({
+      name: 'Lectores de Borges',
+      description: null,
+    });
+  });
+
+  it('explains the daily limit', async () => {
+    mockApi({ createStatus: 429 });
+    await renderRouter('./app', { initialUrl: '/comunidad/nuevo-club' });
+    await fireEvent.changeText(screen.getByLabelText('Nombre del club'), 'Otro club');
+    await fireEvent.press(screen.getByRole('button', { name: 'Crear club' }));
+    expect(await screen.findByText('Has creado demasiados clubs hoy. Vuelve a intentarlo mañana.')).toBeTruthy();
+  });
+});
