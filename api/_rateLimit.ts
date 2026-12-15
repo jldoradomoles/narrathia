@@ -10,6 +10,8 @@ export const RATE_LIMITS = {
   'post-create': { max: 50, windowSeconds: 86400 },
   /** Comments on forum messages. */
   'comment-create': { max: 200, windowSeconds: 86400 },
+  /** New reading clubs. */
+  'club-create': { max: 5, windowSeconds: 86400 },
 } as const;
 
 export type RateLimitedAction = keyof typeof RATE_LIMITS;

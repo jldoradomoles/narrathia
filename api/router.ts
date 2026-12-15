@@ -1122,45 +1122,77 @@ async function handleFollows(req: VercelRequest, res: VercelResponse) {
 
 // ─── Clubs ─────────────────────────────────────────────────────────────────
 
+const MAX_CLUB_NAME = 80;
+const MAX_CLUB_DESCRIPTION = 500;
+
+type ClubRow = Record<string, unknown>;
+const clubJson = (r: ClubRow) => ({
+  id: r.id, name: r.name, description: r.description, coverUrl: r.cover_url, isPublic: r.is_public,
+  memberCount: r.member_count, isMember: r.is_member === true, createdAt: r.created_at,
+  currentBook: r.current_book_id
+    ? { id: r.current_book_id, title: r.current_book_title, author: r.current_book_author, coverUrl: r.current_book_cover_url }
+    : null,
+});
+
 async function handleClubs(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const sql = neon(process.env.DATABASE_URL!);
   if (req.method === 'GET') {
     const limit  = Math.min(parseInt(req.query.limit  as string) || 20, 50);
     const offset = parseInt(req.query.offset as string) || 0;
+    const mine = req.query.mine === 'true' ? true : req.query.mine === 'false' ? false : null;
+    const clerkId = await viewerClerkId(req);
+    // Only public clubs or the viewer's own are listed; `mine` keeps only theirs (true) or only the rest (false).
     const [items, countRows] = await Promise.all([
       sql`SELECT c.id, c.name, c.description, c.cover_url, c.is_public, c.created_at,
-                 COUNT(cm.user_id)::int AS member_count
-          FROM clubs c LEFT JOIN club_members cm ON cm.club_id = c.id GROUP BY c.id
+                 (SELECT COUNT(*)::int FROM club_members m WHERE m.club_id = c.id) AS member_count,
+                 v.is_member, cur.id AS current_book_id, cur.title AS current_book_title,
+                 cur.author AS current_book_author, cur.cover_url AS current_book_cover_url
+          FROM clubs c
+          CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM club_members cm JOIN users u ON u.id = cm.user_id
+                                             WHERE cm.club_id = c.id AND u.clerk_id = ${clerkId}) AS is_member) v
+          LEFT JOIN LATERAL (SELECT b.id, b.title, b.author, b.cover_url FROM club_books cb JOIN books b ON b.id = cb.book_id
+                             WHERE cb.club_id = c.id AND cb.is_current ORDER BY cb.created_at DESC LIMIT 1) cur ON true
+          WHERE (c.is_public OR v.is_member) AND (${mine}::boolean IS NULL OR v.is_member = ${mine}::boolean)
           ORDER BY c.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
-      sql`SELECT COUNT(*)::int AS total FROM clubs`,
+      sql`SELECT COUNT(*)::int AS total FROM clubs c
+          CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM club_members cm JOIN users u ON u.id = cm.user_id
+                                             WHERE cm.club_id = c.id AND u.clerk_id = ${clerkId}) AS is_member) v
+          WHERE (c.is_public OR v.is_member) AND (${mine}::boolean IS NULL OR v.is_member = ${mine}::boolean)`,
     ]);
-    return res.status(200).json({
-      items: items.map((r) => ({
-        id: r.id, name: r.name, description: r.description, coverUrl: r.cover_url,
-        isPublic: r.is_public, memberCount: r.member_count, createdAt: r.created_at,
-      })),
-      total: countRows[0].total, limit, offset,
-    });
+    return res.status(200).json({ items: items.map(clubJson), total: countRows[0]?.total ?? 0, limit, offset });
   }
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const { name, description } = req.body ?? {};
+  const cleanName = typeof name === 'string' ? name.trim() : '';
+  if (!cleanName || cleanName.length > MAX_CLUB_NAME)
+    return res.status(400).json({ error: `name is required (at most ${MAX_CLUB_NAME} characters)` });
+  if (description != null && typeof description !== 'string')
+    return res.status(400).json({ error: 'description must be a string' });
+  const cleanDescription = typeof description === 'string' && description.trim() ? description.trim() : null;
+  if (cleanDescription && cleanDescription.length > MAX_CLUB_DESCRIPTION)
+    return res.status(400).json({ error: `description must be at most ${MAX_CLUB_DESCRIPTION} characters` });
+  if (await overRateLimit(sql, clerkId, 'club-create')) return res.status(429).json({ error: 'Too many requests' });
   const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
   const userId = callerRows[0].id as string;
-  const { name, description, coverUrl } = req.body ?? {};
-  if (!name) return res.status(400).json({ error: 'name is required' });
+  // One statement, so the club never exists without its first admin.
   const inserted = await sql`
-    INSERT INTO clubs (name, description, cover_url, is_public, creator_id)
-    VALUES (${name}, ${description ?? null}, ${coverUrl ?? null}, true, ${userId})
-    RETURNING id, name, description, cover_url, is_public, creator_id, created_at
+    WITH new_club AS (
+      INSERT INTO clubs (name, description, is_public, creator_id)
+      VALUES (${cleanName}, ${cleanDescription}, true, ${userId})
+      RETURNING id, name, description, cover_url, is_public, creator_id, created_at, updated_at
+    ), admin AS (
+      INSERT INTO club_members (club_id, user_id, role) SELECT id, creator_id, 'admin' FROM new_club
+    )
+    SELECT * FROM new_club
   `;
   const club = inserted[0];
-  await sql`INSERT INTO club_members (club_id, user_id, role) VALUES (${club.id}, ${userId}, 'admin')`;
   return res.status(201).json({
-    id: club.id, name: club.name, description: club.description, coverUrl: club.cover_url,
-    isPublic: club.is_public, creatorId: club.creator_id, createdAt: club.created_at,
+    ...clubJson({ ...club, member_count: 1, is_member: true }),
+    creatorId: club.creator_id, updatedAt: club.updated_at, myRole: 'admin',
   });
 }
 
@@ -1169,15 +1201,29 @@ async function handleClubsId(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   const sql = neon(process.env.DATABASE_URL!);
   const id  = req.query.id as string;
+  if (req.method === 'GET') {
+    const viewer = await viewerClerkId(req);
+    if (!(await canSeeClub(sql, id, viewer))) return res.status(404).json({ error: 'Club not found' });
+    const rows = await sql`
+      SELECT c.id, c.name, c.description, c.cover_url, c.is_public, c.creator_id, c.created_at, c.updated_at,
+             (SELECT COUNT(*)::int FROM club_members m WHERE m.club_id = c.id) AS member_count,
+             me.role AS my_role, me.role IS NOT NULL AS is_member,
+             cur.id AS current_book_id, cur.title AS current_book_title,
+             cur.author AS current_book_author, cur.cover_url AS current_book_cover_url
+      FROM clubs c
+      LEFT JOIN LATERAL (SELECT cm.role FROM club_members cm JOIN users u ON u.id = cm.user_id
+                         WHERE cm.club_id = c.id AND u.clerk_id = ${viewer}) me ON true
+      LEFT JOIN LATERAL (SELECT b.id, b.title, b.author, b.cover_url FROM club_books cb JOIN books b ON b.id = cb.book_id
+                         WHERE cb.club_id = c.id AND cb.is_current ORDER BY cb.created_at DESC LIMIT 1) cur ON true
+      WHERE c.id = ${id}
+    `;
+    if (rows.length === 0) return res.status(404).json({ error: 'Club not found' });
+    const r = rows[0];
+    return res.status(200).json({ ...clubJson(r), creatorId: r.creator_id, updatedAt: r.updated_at, myRole: r.my_role ?? null });
+  }
   const clubRows = await sql`SELECT * FROM clubs WHERE id = ${id}`;
   if (clubRows.length === 0) return res.status(404).json({ error: 'Club not found' });
   const club = clubRows[0];
-  if (req.method === 'GET') {
-    return res.status(200).json({
-      id: club.id, name: club.name, description: club.description, coverUrl: club.cover_url,
-      isPublic: club.is_public, creatorId: club.creator_id, createdAt: club.created_at, updatedAt: club.updated_at,
-    });
-  }
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }

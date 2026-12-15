@@ -1,0 +1,174 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+
+type Call = { text: string; values: unknown[] };
+const calls: Call[] = [];
+/** Answers each SQL statement with the first handler whose pattern matches its text. */
+let answers: [RegExp, (values: unknown[]) => unknown][] = [];
+
+const mockSql = Object.assign(
+  jest.fn((strings: TemplateStringsArray, ...values: unknown[]) => {
+    const text = strings.join('?').replace(/\s+/g, ' ');
+    calls.push({ text, values });
+    const hit = answers.find(([pattern]) => pattern.test(text));
+    return Promise.resolve(hit ? hit[1](values) : []);
+  }),
+  {
+    transaction: jest.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
+    unsafe: jest.fn((s: string) => ({ unsafe: s })),
+  },
+);
+jest.mock('@neondatabase/serverless', () => ({ neon: () => mockSql }));
+const mockRequireAuth = jest.fn(async () => ({ clerkId: 'clerk_1' }));
+jest.mock('../../api/_auth', () => ({ requireAuth: () => mockRequireAuth() }));
+
+// eslint-disable-next-line import/first
+import handler from '../../api/router';
+
+function fakeRes() {
+  const res = {
+    statusCode: 0,
+    body: undefined as unknown,
+    setHeader() {
+      return res;
+    },
+    status(code: number) {
+      res.statusCode = code;
+      return res;
+    },
+    json(body: unknown) {
+      res.body = body;
+      return res;
+    },
+    end() {
+      return res;
+    },
+  };
+  return res;
+}
+
+async function call(
+  method: string,
+  path: string,
+  { body, query = {}, signedIn = true }: { body?: unknown; query?: Record<string, string>; signedIn?: boolean } = {},
+) {
+  const headers = signedIn ? { authorization: 'Bearer t' } : {};
+  const req = { method, headers, query: { path, ...query }, body } as unknown as VercelRequest;
+  const res = fakeRes();
+  await handler(req, res as unknown as VercelResponse);
+  return res;
+}
+
+const sent = (pattern: RegExp) => calls.filter((c) => pattern.test(c.text));
+
+beforeEach(() => {
+  calls.length = 0;
+  answers = [];
+  mockRequireAuth.mockClear();
+});
+
+const CLUB_ROW = {
+  id: 'cl1', name: 'Realismo mágico', description: 'García Márquez y compañía', cover_url: null,
+  is_public: true, created_at: '2026-12-01T10:00:00Z', member_count: 3, is_member: true,
+  current_book_id: 'b1', current_book_title: 'Cien años de soledad',
+  current_book_author: 'Gabriel García Márquez', current_book_cover_url: null,
+};
+const CLUB_JSON = {
+  id: 'cl1', name: 'Realismo mágico', description: 'García Márquez y compañía', coverUrl: null,
+  isPublic: true, memberCount: 3, isMember: true, createdAt: '2026-12-01T10:00:00Z',
+  currentBook: { id: 'b1', title: 'Cien años de soledad', author: 'Gabriel García Márquez', coverUrl: null },
+};
+
+describe('GET /api/clubs', () => {
+  it('lists clubs with membership and current book', async () => {
+    answers = [
+      [/AS total FROM clubs/, () => [{ total: 2 }]],
+      [/FROM clubs c/, () => [CLUB_ROW, { ...CLUB_ROW, id: 'cl2', is_member: false, current_book_id: null }]],
+    ];
+    const res = await call('GET', 'clubs');
+    expect(res.statusCode).toBe(200);
+    const body = res.body as { items: unknown[]; total: number };
+    expect(body.total).toBe(2);
+    expect(body.items[0]).toEqual(CLUB_JSON);
+    expect(body.items[1]).toMatchObject({ id: 'cl2', isMember: false, currentBook: null });
+    // The viewer is matched by Clerk id, and only public clubs or their own are listed.
+    const list = sent(/FROM clubs c/).find((c) => /LIMIT/.test(c.text))!;
+    expect(list.values).toContain('clerk_1');
+    expect(list.text).toMatch(/is_public OR/);
+  });
+
+  it('filters by mine', async () => {
+    answers = [[/AS total/, () => [{ total: 0 }]]];
+    await call('GET', 'clubs', { query: { mine: 'true' } });
+    expect(sent(/FROM clubs c/)[0].values).toContain(true);
+    calls.length = 0;
+    await call('GET', 'clubs', { query: { mine: 'false' } });
+    expect(sent(/FROM clubs c/)[0].values).toContain(false);
+    calls.length = 0;
+    await call('GET', 'clubs');
+    expect(sent(/FROM clubs c/)[0].values).not.toContain(true);
+    expect(sent(/FROM clubs c/)[0].values).not.toContain(false);
+  });
+
+  it('works signed out, with no membership', async () => {
+    answers = [[/AS total/, () => [{ total: 0 }]]];
+    const res = await call('GET', 'clubs', { signedIn: false });
+    expect(res.statusCode).toBe(200);
+    expect(mockRequireAuth).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/clubs/:id', () => {
+  it('shows a club with the viewer’s role', async () => {
+    answers = [
+      [/AS is_member FROM clubs c WHERE c\.id/, () => [{ is_public: true, is_member: true }]],
+      [/my_role/, () => [{ ...CLUB_ROW, creator_id: 'u1', updated_at: '2026-12-02T10:00:00Z', my_role: 'admin' }]],
+    ];
+    const res = await call('GET', 'clubs/cl1');
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ ...CLUB_JSON, creatorId: 'u1', updatedAt: '2026-12-02T10:00:00Z', myRole: 'admin' });
+  });
+
+  it('hides a private club from non-members', async () => {
+    answers = [[/AS is_member FROM clubs c WHERE c\.id/, () => [{ is_public: false, is_member: false }]]];
+    const res = await call('GET', 'clubs/cl1');
+    expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('POST /api/clubs', () => {
+  function signedInCaller(count = 1) {
+    answers = [
+      [/INSERT INTO api_rate_limits/, () => [{ count }]],
+      [/FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
+      [/INSERT INTO clubs/, (v) => [{
+        id: 'cl9', name: v[0], description: v[1], cover_url: null, is_public: true,
+        creator_id: 'u1', created_at: '2026-12-15T15:00:00Z', updated_at: '2026-12-15T15:00:00Z',
+      }]],
+    ];
+  }
+
+  it('trims the name and rejects an empty or too long one', async () => {
+    signedInCaller();
+    expect((await call('POST', 'clubs', { body: { name: '   ' } })).statusCode).toBe(400);
+    expect((await call('POST', 'clubs', { body: { name: 'x'.repeat(81) } })).statusCode).toBe(400);
+    expect((await call('POST', 'clubs', { body: { name: 'x', description: 'y'.repeat(501) } })).statusCode).toBe(400);
+    expect(sent(/INSERT INTO clubs/)).toHaveLength(0);
+    const res = await call('POST', 'clubs', { body: { name: '  Lectores de Borges  ', description: '  ' } });
+    expect(res.statusCode).toBe(201);
+    expect(sent(/INSERT INTO clubs/)[0].values).toEqual(expect.arrayContaining(['Lectores de Borges', null]));
+    expect(sent(/INSERT INTO club_members/)).toHaveLength(1);
+    expect(res.body).toEqual({
+      id: 'cl9', name: 'Lectores de Borges', description: null, coverUrl: null, isPublic: true,
+      memberCount: 1, isMember: true, currentBook: null, createdAt: '2026-12-15T15:00:00Z',
+      creatorId: 'u1', updatedAt: '2026-12-15T15:00:00Z', myRole: 'admin',
+    });
+  });
+
+  it('answers 429 past the daily limit of new clubs', async () => {
+    signedInCaller(6);
+    const res = await call('POST', 'clubs', { body: { name: 'Otro club' } });
+    expect(res.statusCode).toBe(429);
+    expect(sent(/INSERT INTO api_rate_limits/)[0].values).toEqual(expect.arrayContaining(['clerk_1', 'club-create']));
+    expect(sent(/INSERT INTO clubs/)).toHaveLength(0);
+  });
+});
