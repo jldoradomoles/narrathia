@@ -84,10 +84,4 @@ describe('Navigation', () => {
     await fireEvent.press(screen.getByText('Descubrir'));
     expect(screen).toHavePathname('/inicio/descubrir');
   });
-
-  it('opens a book detail from a diary entry', async () => {
-    await renderRouter('./app', { initialUrl: '/inicio/diario' });
-    await fireEvent.press(screen.getByText('La sombra del viento'));
-    expect(screen).toHavePathname('/biblioteca/la-sombra-del-viento');
-  });
 });

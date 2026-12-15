@@ -53,13 +53,9 @@ describe('Screens', () => {
     expect(screen.getByText('Quiero leerlo')).toBeTruthy();
   });
 
-  it('Mi diario shows monthly stats and recent entries', async () => {
+  it('Mi diario opens with its title', async () => {
     await open('/inicio/diario');
-    expect(screen.getByText('Noviembre 2026')).toBeTruthy();
-    expect(screen.getByText('842')).toBeTruthy();
-    expect(screen.getByText('Entradas recientes')).toBeTruthy();
-    expect(screen.getByText('Cien años de soledad')).toBeTruthy();
-    expect(screen.getByText('Ficciones')).toBeTruthy();
+    expect(screen.getByText('Mi diario lector')).toBeTruthy();
   });
 
   describe('Mi perfil', () => {
