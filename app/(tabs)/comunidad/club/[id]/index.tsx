@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { coverColors } from '@/api/books';
-import { useClub, type ClubDetail } from '@/api/clubs';
+import { useClub, useClubHistory, type ClubDetail } from '@/api/clubs';
 import { useMe } from '@/api/me';
 import { memberCountText } from '@/components/ClubList';
 import { ForumFeed } from '@/components/ForumFeed';
@@ -10,6 +10,7 @@ import { ClubEmblem } from '@/components/ClubEmblem';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { BackButton, Cover } from '@/components/ui';
+import { formatClubMonth } from '@/lib/clubDate';
 import { confirmAction } from '@/lib/confirm';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
@@ -80,7 +81,14 @@ export default function ClubScreen() {
         header={
           <View>
             {topBar}
-            <ClubHeader club={data} />
+            <ClubHeader
+              club={data}
+              onChooseBook={
+                data.myRole === 'admin'
+                  ? () => router.push({ pathname: '/comunidad/club/[id]/libro', params: { id: data.id } })
+                  : undefined
+              }
+            />
             <View style={styles.actions}>
               {data.isMember ? (
                 <View style={styles.memberActions}>
@@ -111,6 +119,7 @@ export default function ClubScreen() {
               )}
               {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
             </View>
+            <ClubHistory clubId={data.id} />
           </View>
         }
       />
@@ -118,7 +127,8 @@ export default function ClubScreen() {
   );
 }
 
-function ClubHeader({ club }: { club: ClubDetail }) {
+/** The club's identity and current book; `onChooseBook` (admins only) opens the book picker. */
+function ClubHeader({ club, onChooseBook }: { club: ClubDetail; onChooseBook?: () => void }) {
   return (
     <View style={styles.header}>
       <View style={styles.emblem}>
@@ -140,9 +150,57 @@ function ClubHeader({ club }: { club: ClubDetail }) {
             <Text numberOfLines={1} style={styles.bookAuthor}>
               {club.currentBook.author}
             </Text>
+            {onChooseBook ? (
+              <Pressable accessibilityRole="button" onPress={onChooseBook} hitSlop={8} style={styles.changeBook}>
+                <Text style={styles.changeBookText}>Cambiar libro</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
+      ) : onChooseBook ? (
+        <Pressable accessibilityRole="button" onPress={onChooseBook} style={styles.chooseBook}>
+          <Icon name="book" size={18} color={Colors.primary} />
+          <Text style={styles.changeBookText}>Elegir libro</Text>
+        </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+const HISTORY_SIZE = 5;
+
+/** «Libros leídos en el club»: the latest books the club finished, each opening its book page. */
+function ClubHistory({ clubId }: { clubId: string }) {
+  const history = useClubHistory(clubId);
+  useRefreshOnFocus(history.refresh);
+  if (history.past.length === 0) return null;
+  return (
+    <View style={styles.history}>
+      <Text accessibilityRole="header" style={styles.historyTitle}>
+        Libros leídos en el club
+      </Text>
+      {history.past.slice(0, HISTORY_SIZE).map((entry) => {
+        const month = formatClubMonth(entry.startDate ?? entry.createdAt);
+        return (
+          <Pressable
+            key={entry.id}
+            accessibilityRole="button"
+            accessibilityLabel={entry.book.title}
+            onPress={() => router.push({ pathname: '/biblioteca/[id]', params: { id: entry.book.id } })}
+            style={({ pressed }) => [styles.historyRow, pressed && styles.pressed]}
+          >
+            <Cover colors={coverColors(entry.book.id)} uri={entry.book.coverUrl} width={34} height={48} radius={6} iconSize={16} />
+            <View style={styles.bookText}>
+              <Text numberOfLines={1} style={styles.historyBook}>
+                {entry.book.title}
+              </Text>
+              <Text numberOfLines={1} style={styles.bookAuthor}>
+                {month ? `${entry.book.author} · ${month}` : entry.book.author}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -180,6 +238,27 @@ const styles = StyleSheet.create({
   },
   buttonBusy: { opacity: 0.6 },
   buttonText: { fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.white },
+  changeBook: { marginTop: 4, alignSelf: 'flex-start' },
+  changeBookText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.primary },
+  chooseBook: {
+    marginTop: 10,
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: Radius.lg,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: Colors.goldLight,
+    backgroundColor: Colors.card,
+  },
+  history: { marginHorizontal: 20, marginBottom: 16, gap: 10 },
+  historyTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 18, color: Colors.primary },
+  historyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  historyBook: { fontFamily: Fonts.serifSemiBold, fontSize: 15, color: Colors.text },
+  pressed: { opacity: 0.8 },
   memberActions: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   edit: {
     flexDirection: 'row',

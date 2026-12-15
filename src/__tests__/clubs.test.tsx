@@ -1,3 +1,4 @@
+import { Alert, type AlertButton } from 'react-native';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
 jest.setTimeout(20000);
@@ -39,7 +40,12 @@ type ApiSetup = {
   createStatus?: number;
   /** Answer to editing a club. */
   patchStatus?: number;
+  /** The club's books (GET /api/clubs/:id/books). */
+  history?: unknown[];
 };
+
+const DUNE = { id: 'b3', title: 'Dune', author: 'Frank Herbert', type: 'book', coverUrl: null, avgRating: null, ratingCount: 0, genres: [] };
+const TUNEL = { id: 'b4', title: 'El túnel', author: 'Ernesto Sabato', coverUrl: null };
 
 const originalFetch = global.fetch;
 afterEach(() => {
@@ -53,6 +59,7 @@ function mockApi({
   joinStatus = 201,
   createStatus = 201,
   patchStatus = 200,
+  history = [],
 }: ApiSetup = {}) {
   const sent: Sent[] = [];
   let current = detail;
@@ -75,6 +82,15 @@ function mockApi({
       if (patchStatus >= 400) return json(patchStatus, {});
       if (typeof current === 'object') current = { ...current, ...body };
       return json(200, current);
+    }
+    if (method === 'GET' && /\/api\/clubs\/\w+\/books\?/.test(url)) return json(200, { items: history, total: history.length });
+    if (method === 'PUT' && /\/api\/clubs\/\w+\/current-book$/.test(url)) {
+      if (typeof current === 'object') current = { ...current, currentBook: body.bookId ? DUNE : null };
+      return json(200, current);
+    }
+    if (method === 'GET' && url.includes('/api/books?')) {
+      const items = url.includes('q=zzz') ? [] : [DUNE];
+      return json(200, { items, total: items.length, limit: 20, offset: 0 });
     }
     if (method === 'GET' && /\/api\/clubs\/\w+$/.test(url)) {
       return typeof current === 'number' ? json(current, {}) : json(200, current);
@@ -318,5 +334,103 @@ describe('Editar club', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Crear club' }));
     await waitFor(() => expect(screen).toHavePathname('/comunidad/club/cl9'));
     expect(sent.find((x) => x.method === 'POST' && x.url.endsWith('/api/clubs'))?.body).toMatchObject({ coverUrl: 'preset:fantasia' });
+  });
+});
+
+describe('Libro del club', () => {
+  const ADMIN = club('cl1', 'Club de Realismo Mágico', { isMember: true, myRole: 'admin', currentBook: CIEN_ANOS });
+  let alertSpy: jest.SpyInstance;
+  beforeEach(() => {
+    alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  });
+  afterEach(() => alertSpy.mockRestore());
+
+  /** Presses a button of the last Alert shown. */
+  const pressAlertButton = async (text: string) => {
+    const buttons = alertSpy.mock.calls.at(-1)![2] as AlertButton[];
+    await waitFor(() => buttons.find((b) => b.text === text)!.onPress!());
+  };
+
+  it('shows Elegir libro or Cambiar libro only to admins', async () => {
+    mockApi({ detail: MINE[0] });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1' });
+    await screen.findByText('Club de Realismo Mágico');
+    expect(screen.queryByRole('button', { name: 'Cambiar libro' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Elegir libro' })).toBeNull();
+  });
+
+  it('offers Elegir libro to admins when the club has no book', async () => {
+    mockApi({ detail: { ...ADMIN, currentBook: null } });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1' });
+    expect(await screen.findByRole('button', { name: 'Elegir libro' })).toBeTruthy();
+  });
+
+  it('chooses a book from the catalogue', async () => {
+    const sent = mockApi({ detail: ADMIN });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Cambiar libro' }));
+    await waitFor(() => expect(screen).toHavePathname('/comunidad/club/cl1/libro'));
+    expect(await screen.findByText('Mejor valorados')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('Buscar libro'), 'dune');
+    await fireEvent(screen.getByLabelText('Buscar libro'), 'submitEditing');
+    await waitFor(() => expect(sent.some((x) => x.url.includes('/api/books?q=dune'))).toBe(true));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Dune' }));
+
+    expect(alertSpy).toHaveBeenCalledWith('¿Leer "Dune" en el club?', undefined, expect.any(Array), expect.anything());
+    await pressAlertButton('Leer');
+    await waitFor(() => expect(screen).toHavePathname('/comunidad/club/cl1'));
+    expect(sent.find((x) => x.method === 'PUT')?.body).toEqual({ bookId: 'b3' });
+    expect(await screen.findByText('Frank Herbert')).toBeTruthy();
+  });
+
+  it('does nothing when the choice is cancelled', async () => {
+    const sent = mockApi({ detail: ADMIN });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1/libro' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Dune' }));
+    await pressAlertButton('Cancelar');
+    expect(sent.some((x) => x.method === 'PUT')).toBe(false);
+    expect(screen).toHavePathname('/comunidad/club/cl1/libro');
+  });
+
+  it('leaves the club without book', async () => {
+    const sent = mockApi({ detail: ADMIN });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1/libro' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Dejar sin libro' }));
+    expect(alertSpy.mock.calls.at(-1)![0]).toBe('¿Dejar el club sin libro?');
+    await pressAlertButton('Dejar');
+    await waitFor(() => expect(sent.find((x) => x.method === 'PUT')?.body).toEqual({ bookId: null }));
+  });
+
+  it('says so when no book matches', async () => {
+    mockApi({ detail: ADMIN });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1/libro' });
+    await fireEvent.changeText(await screen.findByLabelText('Buscar libro'), 'zzz');
+    await fireEvent(screen.getByLabelText('Buscar libro'), 'submitEditing');
+    expect(await screen.findByText('No hay libros con esa búsqueda')).toBeTruthy();
+    expect(screen.getByText('¿No lo encuentras? Añádelo al catálogo')).toBeTruthy();
+  });
+
+  it('shows the books the club has read', async () => {
+    mockApi({
+      detail: ADMIN,
+      history: [
+        { id: 'e2', isCurrent: true, startDate: '2026-12-01', endDate: null, createdAt: 'x', book: CIEN_ANOS },
+        { id: 'e1', isCurrent: false, startDate: '2026-10-01', endDate: '2026-11-30', createdAt: 'x', book: TUNEL },
+      ],
+    });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1' });
+    expect(await screen.findByText('Libros leídos en el club')).toBeTruthy();
+    expect(screen.getByText('El túnel')).toBeTruthy();
+    expect(screen.getByText('Ernesto Sabato · octubre 2026')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'El túnel' }));
+    await waitFor(() => expect(screen).toHavePathname('/biblioteca/b4'));
+  });
+
+  it('hides the history when the club has read nothing else', async () => {
+    mockApi({ detail: ADMIN, history: [] });
+    await renderRouter('./app', { initialUrl: '/comunidad/club/cl1' });
+    await screen.findByText('Club de Realismo Mágico');
+    expect(screen.queryByText('Libros leídos en el club')).toBeNull();
   });
 });
