@@ -10,7 +10,7 @@ const AREAS: { label: string; icon: IconName; href: Href }[] = [
   { label: 'Mi biblioteca', icon: 'book', href: '/biblioteca' },
   { label: 'Retos de lectura', icon: 'target', href: '/retos' },
   { label: 'Mis logros', icon: 'trophy', href: '/perfil' },
-  { label: 'Club de lectura', icon: 'calendarDots', href: '/comunidad' },
+  { label: 'Club de lectura', icon: 'calendarDots', href: { pathname: '/comunidad', params: { seccion: 'clubs' } } },
   { label: 'Comunidad lectora', icon: 'users', href: '/comunidad' },
   { label: 'Diario lector', icon: 'fileText', href: '/inicio/diario' },
 ];

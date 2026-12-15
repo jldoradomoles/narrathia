@@ -1,0 +1,123 @@
+import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+
+jest.setTimeout(20000);
+
+const json = (status: number, body?: unknown) =>
+  Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
+
+const user = (id: string, displayName: string) => ({ id, username: id, displayName, avatarUrl: null });
+const ME = user('u1', 'Ana');
+
+function club(id: string, name: string, extra: Record<string, unknown> = {}) {
+  return {
+    id, name, description: 'Lecturas mensuales del género', coverUrl: null, isPublic: true,
+    memberCount: 3, isMember: false, currentBook: null, createdAt: '2026-12-01T10:00:00Z',
+    creatorId: 'u2', myRole: null, ...extra,
+  };
+}
+
+const CIEN_ANOS = { id: 'b1', title: 'Cien años de soledad', author: 'Gabriel García Márquez', coverUrl: null };
+const MINE = [club('cl1', 'Club de Realismo Mágico', { isMember: true, myRole: 'member', currentBook: CIEN_ANOS })];
+const OTHERS = [club('cl2', 'Lectores de ciencia ficción', { memberCount: 1 })];
+
+function post(id: string, content: string, extra: Record<string, unknown> = {}) {
+  return {
+    id, title: null, content, category: 'varios', clubId: null, bookId: null,
+    likeCount: 0, commentCount: 0, likedByMe: false, createdAt: '2026-12-10T10:00:00Z', user: ME, ...extra,
+  };
+}
+
+type Sent = { url: string; method: string; body: unknown };
+type ApiSetup = {
+  mine?: unknown[];
+  others?: unknown[];
+  /** The club page answer, or a status code for an error. */
+  detail?: Record<string, unknown> | number;
+  /** Answer to joining. */
+  joinStatus?: number;
+  /** Answer to creating a club. */
+  createStatus?: number;
+};
+
+const originalFetch = global.fetch;
+afterEach(() => {
+  global.fetch = originalFetch;
+});
+
+function mockApi({ mine = MINE, others = OTHERS, detail = MINE[0], joinStatus = 201, createStatus = 201 }: ApiSetup = {}) {
+  const sent: Sent[] = [];
+  let current = detail;
+  global.fetch = jest.fn((url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET';
+    const body = init.body ? JSON.parse(init.body as string) : undefined;
+    sent.push({ url, method, body });
+    if (url.endsWith('/api/users/me')) return json(200, { id: 'u1', username: 'u1', displayName: 'Ana', stats: {} });
+    if (method === 'GET' && url.includes('/api/clubs?mine=true')) return json(200, { items: mine, total: mine.length });
+    if (method === 'GET' && url.includes('/api/clubs?mine=false')) return json(200, { items: others, total: others.length });
+    if (method === 'POST' && url.endsWith('/api/clubs')) {
+      if (createStatus >= 400) return json(createStatus, {});
+      return json(201, club('cl9', body.name, { isMember: true, myRole: 'admin', memberCount: 1 }));
+    }
+    if (method === 'POST' && /\/api\/clubs\/\w+\/members$/.test(url)) {
+      if (typeof current === 'object') current = { ...current, isMember: true, myRole: 'member' };
+      return json(joinStatus, {});
+    }
+    if (method === 'GET' && /\/api\/clubs\/\w+$/.test(url)) {
+      return typeof current === 'number' ? json(current, {}) : json(200, current);
+    }
+    if (method === 'GET' && url.includes('/api/posts?')) {
+      const items = url.includes('clubId=') ? [post('p1', '¿Quién ha empezado ya el libro?', { clubId: 'cl1' })] : [post('p2', 'Hola, foro')];
+      return json(200, { items, total: items.length, limit: 20, offset: 0 });
+    }
+    if (method === 'POST' && url.endsWith('/api/posts')) {
+      return json(201, post('p9', body.content, { clubId: body.clubId ?? null, createdAt: new Date().toISOString() }));
+    }
+    return new Promise(() => {});
+  }) as unknown as typeof fetch;
+  return sent;
+}
+
+describe('Comunidad', () => {
+  it('shows the forum by default and the clubs when switching', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/comunidad' });
+    expect(screen.getByText('El Foro de Narrathia')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Clubs' }));
+
+    expect(screen.getByText('Mis clubs')).toBeTruthy();
+    expect(screen.getByText('Descubrir clubs')).toBeTruthy();
+    expect(await screen.findByText('Club de Realismo Mágico')).toBeTruthy();
+    expect(screen.getByText('3 miembros')).toBeTruthy();
+    expect(screen.getByText('Leyendo: Cien años de soledad')).toBeTruthy();
+    expect(await screen.findByText('Lectores de ciencia ficción')).toBeTruthy();
+    expect(screen.getByText('1 miembro')).toBeTruthy();
+    expect(screen.getByText('Crear club')).toBeTruthy();
+    expect(screen.queryByText('El Foro de Narrathia')).toBeNull();
+  });
+
+  it('opens on the clubs from Inicio’s Club de lectura', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/inicio' });
+    await fireEvent.press(screen.getByRole('tab', { name: 'Comunidad' }));
+    expect(screen.getByText('El Foro de Narrathia')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Inicio' }));
+
+    await fireEvent.press(screen.getByText('Club de lectura'));
+
+    expect(await screen.findByText('Mis clubs')).toBeTruthy();
+  });
+
+  it('says so when the user is in no club', async () => {
+    mockApi({ mine: [] });
+    await renderRouter('./app', { initialUrl: '/comunidad?seccion=clubs' });
+    expect(await screen.findByText('Aún no estás en ningún club')).toBeTruthy();
+  });
+
+  it('opens a club page from its card', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/comunidad?seccion=clubs' });
+    await fireEvent.press(await screen.findByText('Club de Realismo Mágico'));
+    await waitFor(() => expect(screen).toHavePathname('/comunidad/club/cl1'));
+  });
+});
