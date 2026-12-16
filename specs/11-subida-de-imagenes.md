@@ -21,7 +21,7 @@
 
 ### Fuera de esta spec
 
-- Portadas de libros, imágenes de clubs, del foro y de retos. Usarán las mismas piezas con otro `kind`.
+- Portadas de libros, imágenes del foro, de retos y de clubs. Quedan para la siguiente implementación y deben usar estas mismas piezas (`ImagePickerButton`, `useUploadImage`, `POST /api/uploads`) con su `kind`. Los mensajes del foro necesitan antes una columna de imagen en `posts` (migración).
 - Moderación del contenido de las imágenes.
 
 ---

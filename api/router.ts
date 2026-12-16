@@ -7,6 +7,7 @@ import { isValidUsername } from './_username';
 import { isValidAvatarUrl } from './_avatars';
 import { normalizeIsbn } from './_isbn';
 import { dateOf, lookupIsbn } from './_bookLookup';
+import { findSimilarBooks, giveIsbn } from './_bookMatch';
 import { overRateLimit } from './_rateLimit';
 import { isValidClubCover } from './_clubEmblems';
 import { randomUUID } from 'node:crypto';
@@ -57,6 +58,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (len === 2) {
       if (s0 === 'users' && s1 === 'me') return handleUsersMe(req, res);
       if (s0 === 'users')           { req.query.id = s1; return handleUsersId(req, res); }
+      if (s0 === 'books' && s1 === 'similar') return handleBooksSimilar(req, res);
       if (s0 === 'books')           { req.query.id = s1; return handleBooksId(req, res); }
       if (s0 === 'reading')         { req.query.bookId = s1; return handleReading(req, res); }
       if (s0 === 'user-books')      { req.query.id = s1; return handleUserBooksId(req, res); }
@@ -74,6 +76,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (len === 3) {
       if (s0 === 'books' && s1 === 'isbn')      { req.query.isbn = s2; return handleBooksIsbn(req, res); }
+      if (s0 === 'books' && s2 === 'isbn')      { req.query.id = s1; return handleBooksIdIsbn(req, res); }
       if (s0 === 'users' && s2 === 'followers') { req.query.id = s1; return handleUsersIdFollowers(req, res); }
       if (s0 === 'users' && s2 === 'following') { req.query.id = s1; return handleUsersIdFollowing(req, res); }
       if (s0 === 'clubs' && s2 === 'members')   { req.query.id = s1; return handleClubsIdMembers(req, res); }
@@ -476,6 +479,50 @@ async function createBook(req: VercelRequest, res: VercelResponse) {
     return res.status(409).json({ error: 'Book already in catalogue', id: existing[0]?.id });
   }
   return res.status(201).json({ id: rows[0].id });
+}
+
+/**
+ * GET /api/books/similar?title=&author=: catalogue books that are this one (same title and author,
+ * with or without ISBN), so the app asks before adding it twice. No Cache-Control: the catalogue changes.
+ */
+async function handleBooksSimilar(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  try { await requireAuth(req); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() && v.trim().length <= MAX_TEXT ? v.trim() : null);
+  const title = str(req.query.title);
+  const author = str(req.query.author);
+  if (!title || !author) return res.status(400).json({ error: 'title and author are required' });
+  const sql = neon(process.env.DATABASE_URL!);
+  return res.status(200).json({ items: await findSimilarBooks(sql, title, author) });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * POST /api/books/:id/isbn { …book, isbn }: the person says the book they scanned is this catalogue book,
+ * which had no ISBN (imported from a list). It gets the ISBN and the data it lacked; what it had is kept.
+ */
+async function handleBooksIdIsbn(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  const id = req.query.id as string;
+  const book = parseNewBook(req.body);
+  if (typeof book === 'string') return res.status(400).json({ error: book });
+  if (!book.isbn) return res.status(400).json({ error: 'isbn is required' });
+  if (!UUID.test(id)) return res.status(404).json({ error: 'Book not found' });
+  const sql = neon(process.env.DATABASE_URL!);
+  if (await overRateLimit(sql, clerkId, 'book-create')) return res.status(429).json({ error: 'Too many requests' });
+  const done = await giveIsbn(sql, id, {
+    isbn: book.isbn, synopsis: book.synopsis, coverUrl: book.coverUrl, pageCount: book.pageCount,
+    publishedDate: book.publishedDate, publisher: book.publisher,
+  });
+  if (done.result === 'done') return res.status(200).json({ id });
+  if (done.result === 'missing') return res.status(404).json({ error: 'Book not found' });
+  if (done.result === 'has-isbn') return res.status(409).json({ error: 'Book already has an ISBN' });
+  return res.status(409).json({ error: 'Book already in catalogue', id: done.otherId });
 }
 
 /** GET /api/books/isbn/:isbn: the catalogue book with that ISBN, or what public catalogues know about it. */

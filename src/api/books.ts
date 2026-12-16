@@ -114,6 +114,9 @@ export type IsbnLookup = {
   found: FoundBook | null;
 };
 
+/** A catalogue book that seems to be the one being added (same title and author), from GET /api/books/similar. */
+export type SimilarBook = { id: string; title: string; author: string; isbn: string | null };
+
 export type NewBook = {
   title: string;
   author: string;
