@@ -30,7 +30,8 @@ export type IconName =
   | 'chat'
   | 'comment'
   | 'send'
-  | 'trash';
+  | 'trash'
+  | 'camera';
 
 type Props = {
   name: IconName;
@@ -244,6 +245,13 @@ function renderShape(name: IconName, color: string, fill: string) {
         <>
           <Line x1="22" y1="2" x2="11" y2="13" />
           <Polygon points="22 2 15 22 11 13 2 9 22 2" />
+        </>
+      );
+    case 'camera':
+      return (
+        <>
+          <Path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+          <Circle cx="12" cy="13" r="4" />
         </>
       );
     case 'trash':

@@ -9,6 +9,9 @@ import { normalizeIsbn } from './_isbn';
 import { dateOf, lookupIsbn } from './_bookLookup';
 import { overRateLimit } from './_rateLimit';
 import { isValidClubCover } from './_clubEmblems';
+import { randomUUID } from 'node:crypto';
+import { del, put } from '@vercel/blob';
+import { MAX_UPLOAD_BYTES, isJpeg, isUploadKind, isUploadedImage } from './_uploads';
 import {
   challengeProgress, NARRAS_PER_ACTIVE_DAY, NARRAS_PER_BOOK, periodOf, userChallengeDescription, userChallengeEnd,
   userChallengeReward, validateUserChallenge, type BoardChallenge, type ReaderStats,
@@ -48,6 +51,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (s0 === 'ranking')          return handleRanking(req, res);
       if (s0 === 'clubs')            return handleClubs(req, res);
       if (s0 === 'posts')            return handlePosts(req, res);
+      if (s0 === 'uploads')          return handleUploads(req, res);
     }
 
     if (len === 2) {
@@ -91,6 +95,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   return res.status(404).json({ error: 'Not found' });
+}
+
+// ─── Uploads ───────────────────────────────────────────────────────────────
+
+/** POST /api/uploads { kind, data: base64 JPEG } → { url } of the image stored in Vercel Blob. */
+async function handleUploads(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+
+  const { kind, data } = req.body ?? {};
+  if (!isUploadKind(kind)) return res.status(400).json({ error: 'Invalid kind' });
+  if (typeof data !== 'string' || data.length === 0) return res.status(400).json({ error: 'data must be a base64 JPEG' });
+  // Base64 is 4/3 of the bytes: refuse oversized bodies before decoding them.
+  if (data.length > Math.ceil((MAX_UPLOAD_BYTES * 4) / 3) + 4) return res.status(413).json({ error: 'Image too large' });
+  const bytes = Buffer.from(data, 'base64');
+  if (bytes.length > MAX_UPLOAD_BYTES) return res.status(413).json({ error: 'Image too large' });
+  if (!isJpeg(bytes)) return res.status(400).json({ error: 'data must be a base64 JPEG' });
+
+  const sql = neon(process.env.DATABASE_URL!);
+  if (await overRateLimit(sql, clerkId, 'image-upload')) return res.status(429).json({ error: 'Too many uploads' });
+
+  const blob = await put(`${kind}/${randomUUID()}.jpg`, bytes, {
+    access: 'public',
+    contentType: 'image/jpeg',
+    addRandomSuffix: true,
+  });
+  return res.status(200).json({ url: blob.url });
 }
 
 // ─── Genres ────────────────────────────────────────────────────────────────
@@ -230,6 +263,14 @@ async function handleUsersMe(req: VercelRequest, res: VercelResponse) {
     }
   }
 
+  // The uploaded photo this change replaces, deleted from Blob once the new avatar is saved.
+  let replacedPhoto: string | null = null;
+  if (avatarUrl !== undefined) {
+    const [prev] = await sql`SELECT avatar_url FROM users WHERE clerk_id = ${clerkId}`;
+    const previous: string | null = prev?.avatar_url ?? null;
+    if (previous !== avatarUrl && isUploadedImage(previous, 'avatar')) replacedPhoto = previous;
+  }
+
   let updated: Record<string, any>[];
   try {
     [updated] = (await sql.transaction(queries)) as Record<string, any>[][];
@@ -238,6 +279,11 @@ async function handleUsersMe(req: VercelRequest, res: VercelResponse) {
     throw err;
   }
   if (updated.length === 0) return res.status(404).json({ error: 'User not found' });
+
+  if (replacedPhoto) {
+    try { await del(replacedPhoto); }
+    catch (err) { console.error('Could not delete the previous avatar from Blob:', err); }
+  }
 
   const me = await loadMe(sql, clerkId);
   if (!me) return res.status(404).json({ error: 'User not found' });

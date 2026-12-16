@@ -16,9 +16,12 @@ import { router, usePreventRemove } from 'expo-router';
 import { ApiError } from '@/api/client';
 import { useGenres } from '@/api/genres';
 import { useMe, useUpdateMe, type Me, type UpdateMe } from '@/api/me';
+import { useUploadImage } from '@/api/uploads';
+import { ImagePickerButton } from '@/components/ImagePickerButton';
 import { Screen } from '@/components/Screen';
 import { Card, Chip, ScreenHeader } from '@/components/ui';
 import { confirmAction } from '@/lib/confirm';
+import type { PickedImage } from '@/lib/imagePicker';
 import { DEFAULT_AVATAR_KEY, PRESET_AVATARS, isRemoteAvatar, presetAvatarUrl, presetKeyOf } from '@/lib/avatars';
 import { USERNAME_FORMAT_ERROR, isValidUsername } from '@/lib/username';
 import { Colors, Fonts, Radius, Shadows, Spacing } from '@/theme';
@@ -68,13 +71,21 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
 
 function EditForm({ me }: { me: Me }) {
   const genres = useGenres();
-  const { save, saving } = useUpdateMe();
+  const { save, saving: savingProfile } = useUpdateMe();
+  const { upload, uploading } = useUploadImage();
+  const saving = savingProfile || uploading;
   const { signOut } = useAuth();
 
   const initialAvatar = initialAvatarKey(me.avatarUrl);
   const initialGenres = me.favoriteGenres.map((g) => g.slug).sort();
 
   const [avatarKey, setAvatarKey] = useState(initialAvatar);
+  // The user's own photo: the saved one (only `uri`) or one just picked (with `base64`, not uploaded yet).
+  const [photo, setPhoto] = useState<{ uri: string; base64?: string } | null>(
+    isRemoteAvatar(me.avatarUrl) ? { uri: me.avatarUrl! } : null,
+  );
+  const [photoSelected, setPhotoSelected] = useState(isRemoteAvatar(me.avatarUrl));
+  const [uploadFailed, setUploadFailed] = useState(false);
   const [displayName, setDisplayName] = useState(me.displayName);
   const [username, setUsername] = useState(me.username);
   const [bio, setBio] = useState(me.bio ?? '');
@@ -86,7 +97,9 @@ function EditForm({ me }: { me: Me }) {
 
   // Only the fields that differ from the stored profile are sent.
   const changes: UpdateMe = {};
-  if (avatarKey !== initialAvatar && avatarKey) changes.avatarUrl = presetAvatarUrl(avatarKey);
+  // A photo just picked is uploaded on save, and its URL goes in avatarUrl then.
+  const photoToUpload = photoSelected && photo?.base64 ? photo.base64 : null;
+  if (!photoSelected && avatarKey !== initialAvatar && avatarKey) changes.avatarUrl = presetAvatarUrl(avatarKey);
   if (displayName.trim() !== me.displayName) changes.displayName = displayName.trim();
   if (username !== me.username) changes.username = username;
   if ((bio.trim() || null) !== me.bio) changes.bio = bio.trim() || null;
@@ -95,8 +108,20 @@ function EditForm({ me }: { me: Me }) {
   const nameValid = displayName.trim().length >= 1 && displayName.trim().length <= NAME_MAX;
   const usernameValid = isValidUsername(username);
   const genresValid = genreSlugs.length === 0 || (genreSlugs.length >= GENRES_MIN && genreSlugs.length <= GENRES_MAX);
-  const hasChanges = Object.keys(changes).length > 0;
+  const hasChanges = Object.keys(changes).length > 0 || photoToUpload !== null;
   const canSave = hasChanges && nameValid && usernameValid && bio.length <= BIO_MAX && genresValid && !saving;
+
+  const choosePreset = (key: string) => {
+    setAvatarKey(key);
+    setPhotoSelected(false);
+  };
+
+  const choosePhoto = (image: PickedImage) => {
+    setPhoto(image);
+    setPhotoSelected(true);
+    setAvatarKey(null);
+    setUploadFailed(false);
+  };
 
   const toggleGenre = (slug: string) =>
     setGenreSlugs((current) =>
@@ -135,9 +160,21 @@ function EditForm({ me }: { me: Me }) {
 
   const handleSave = async () => {
     setSaveFailed(false);
+    setUploadFailed(false);
     setUsernameTaken(false);
+    const body = { ...changes };
+    if (photoToUpload) {
+      try {
+        body.avatarUrl = await upload('avatar', photoToUpload);
+        // Uploaded: a second save must not upload it again.
+        setPhoto({ uri: body.avatarUrl });
+      } catch {
+        setUploadFailed(true);
+        return;
+      }
+    }
     try {
-      await save(changes);
+      await save(body);
       // Back to the profile, also when the editor was opened directly.
       leave(() => router.dismissTo('/perfil'));
     } catch (err) {
@@ -158,15 +195,26 @@ function EditForm({ me }: { me: Me }) {
         <Card style={styles.section}>
           <Text style={styles.sectionTitle}>Avatar</Text>
           <View style={styles.avatarGrid}>
+            {photo ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Mi foto"
+                accessibilityState={{ selected: photoSelected }}
+                onPress={() => setPhotoSelected(true)}
+                style={[styles.avatarOption, photoSelected && styles.avatarSelected]}
+              >
+                <Image source={{ uri: photo.uri }} style={styles.avatarImage} contentFit="cover" />
+              </Pressable>
+            ) : null}
             {PRESET_AVATARS.map((a, i) => {
-              const selected = a.key === avatarKey;
+              const selected = !photoSelected && a.key === avatarKey;
               return (
                 <Pressable
                   key={a.key}
                   accessibilityRole="button"
                   accessibilityLabel={`Avatar ${i + 1}`}
                   accessibilityState={{ selected }}
-                  onPress={() => setAvatarKey(a.key)}
+                  onPress={() => choosePreset(a.key)}
                   style={[styles.avatarOption, selected && styles.avatarSelected]}
                 >
                   <Image source={a.source} style={styles.avatarImage} contentFit="cover" />
@@ -174,6 +222,7 @@ function EditForm({ me }: { me: Me }) {
               );
             })}
           </View>
+          <ImagePickerButton kind="avatar" label="Usar una foto mía" onPicked={choosePhoto} disabled={saving} />
         </Card>
 
         <Card style={styles.section}>
@@ -255,6 +304,7 @@ function EditForm({ me }: { me: Me }) {
           )}
         </Card>
 
+        {uploadFailed ? <Text style={[styles.errorText, styles.saveError]}>No se pudo subir la foto</Text> : null}
         {saveFailed ? <Text style={[styles.errorText, styles.saveError]}>No se pudieron guardar los cambios</Text> : null}
 
         <Pressable
