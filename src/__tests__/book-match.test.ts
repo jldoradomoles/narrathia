@@ -1,5 +1,5 @@
 import { mainTitle, normalizeText, preferredIsbn, sameAuthor, sameBook, sameTitle } from '../../api/_bookMatch';
-import { googleCategories, searchByTitle } from '../../api/_bookLookup';
+import { googleCategories, openLibraryCover, searchByTitle } from '../../api/_bookLookup';
 
 describe('normalizeText', () => {
   it('drops case, accents and punctuation', () => {
@@ -198,5 +198,35 @@ describe('googleCategories', () => {
   it('answers an empty list when it cannot ask', async () => {
     global.fetch = jest.fn(() => Promise.reject(new Error('offline'))) as unknown as typeof fetch;
     expect(await googleCategories('abc')).toEqual([]);
+  });
+});
+
+describe('openLibraryCover', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+  const answer = (status: number) => {
+    const urls: string[] = [];
+    global.fetch = jest.fn((url: string) => {
+      urls.push(url);
+      return Promise.resolve({ ok: status < 400, status });
+    }) as unknown as typeof fetch;
+    return urls;
+  };
+
+  it('gives the cover of an ISBN when Open Library has it', async () => {
+    const urls = answer(200);
+    expect(await openLibraryCover('9788408057932')).toBe('https://covers.openlibrary.org/b/isbn/9788408057932-L.jpg');
+    expect(urls[0]).toBe('https://covers.openlibrary.org/b/isbn/9788408057932-L.jpg?default=false');
+  });
+
+  it('answers null when it has none, and undefined when it could not be asked', async () => {
+    answer(404);
+    expect(await openLibraryCover('9788408057932')).toBeNull();
+    answer(503);
+    expect(await openLibraryCover('9788408057932')).toBeUndefined();
+    global.fetch = jest.fn(() => Promise.reject(new Error('offline'))) as unknown as typeof fetch;
+    expect(await openLibraryCover('9788408057932')).toBeUndefined();
   });
 });

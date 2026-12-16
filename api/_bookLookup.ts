@@ -222,3 +222,22 @@ export async function googleCategories(volumeId: string): Promise<string[]> {
   );
   return strings(data?.volumeInfo?.categories);
 }
+
+/**
+ * The Open Library cover of an ISBN: its URL when there is one, null when there is none (?default=false
+ * answers 404 instead of a blank image), undefined when Open Library could not be asked.
+ */
+export async function openLibraryCover(isbn: string): Promise<string | null | undefined> {
+  const url = `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`;
+  try {
+    const res = await fetch(`${url}?default=false`, {
+      method: 'HEAD',
+      headers: { 'User-Agent': 'Narrathia/1.0' },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (res.ok) return url;
+    return res.status === 404 ? null : undefined;
+  } catch {
+    return undefined;
+  }
+}

@@ -42,6 +42,9 @@ npx tsx db/import-books.ts importar libros-revisado.xlsx --rama dev
 - **Título y autor:** en las filas con ISBN se importan el «Título encontrado» y el «Autor encontrado» si son el mismo libro que el del Excel (`sameBook`), porque vienen mejor escritos («Bajo el sol de Kenia», «Manuel Chaves Nogales»). Si el título del Excel no tenía subtítulo, se quita lo que el catálogo añade tras «:» o «(»: «Algún Día, Hoy: Premio Fernando Lara de Novela 2019» se importa como «Algún Día, Hoy». Si no lo son (Open Library con el título original), se quedan los del Excel.
 - **`importar`:** exige `--rama` igual a `NEON_BRANCH`. Si hay filas sin título o autor, con ISBN no válido o con un género desconocido, no importa nada y las lista. Las filas repetidas dentro del Excel se saltan. Por cada libro: si ya hay uno con el mismo ISBN, se salta; si `findSimilarBooks` encuentra el mismo libro, se salta o, si estaba sin ISBN y la fila lo trae, se le pone (`giveIsbn`); si no, se crea con sus géneros. El tipo sale del género (`comic`, `manga`/`manhwa`, `novela-grafica`).
 
+- **`importar --solo-con-genero`:** deja fuera las filas sin género y las lista. Como un libro ya importado se salta, si entrara sin género nunca lo recibiría: se importan cuando lo tengan.
+- **`portadas --rama dev`:** para los libros del catálogo con ISBN y sin portada, prueba la portada de Open Library de ese ISBN (`covers.openlibrary.org/b/isbn/<isbn>-L.jpg?default=false`, 404 si no la hay) y, si no, la de otra edición del mismo libro (`sameBook`) en Google Books (preferida) u Open Library. Solo cambia portadas vacías. En `dev` encontró 38 de 47.
+
 ## API
 
 | Método y ruta | Qué hace |

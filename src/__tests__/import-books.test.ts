@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import type { Candidate } from '../../api/_bookLookup';
 import { resolve } from 'path';
 import {
-  bookTypeOf, classify, findColumns, GENRE_NAMES, genreSlugs, genresFromCategories, rowsToImport, STATUS,
+  bookTypeOf, classify, coverOf, findColumns, GENRE_NAMES, genreSlugs, genresFromCategories, rowsToImport, STATUS,
 } from '../../db/import-books-lib';
 
 const candidate = (over: Partial<Candidate> = {}): Candidate => ({
@@ -270,5 +270,22 @@ describe('rowsToImport with what the search found', () => {
     );
     expect(books.map((b) => b.title)).toEqual(['Rayuela']);
     expect(withoutGenre).toEqual(['Fila 3: Majareta · Juan Miguel Gil']);
+  });
+});
+
+describe('coverOf', () => {
+  const book = { title: 'Cien años de soledad', author: 'Gabriel García Márquez' };
+
+  it('takes the cover of another edition of the same book, Google first', () => {
+    const found = [
+      candidate({ title: 'Otro libro', coverUrl: 'https://other/1.jpg' }),
+      candidate({ source: 'openlibrary', coverUrl: 'https://covers.openlibrary.org/b/id/1-L.jpg' }),
+      candidate({ coverUrl: 'https://books.google.com/2.jpg' }),
+    ];
+    expect(coverOf(book, found)).toBe('https://books.google.com/2.jpg');
+  });
+
+  it('gives null when no edition of the same book has one', () => {
+    expect(coverOf(book, [candidate({ coverUrl: null }), candidate({ author: 'Otra Persona', coverUrl: 'https://x/1.jpg' })])).toBeNull();
   });
 });

@@ -170,6 +170,12 @@ export function genresFromCategories(categories: string[]): string[] {
   return texts.some((t) => has(t, ['fiction', 'ficcion', 'literary fiction'])) ? ['contemporanea'] : [];
 }
 
+/** The cover of another edition of the same book, Google's first (bigger and more reliable), or null. */
+export function coverOf(book: { title: string; author: string }, candidates: Candidate[]): string | null {
+  const same = candidates.filter((c) => c.coverUrl && sameBook(book, c));
+  return (same.find((c) => c.source === 'google') ?? same[0])?.coverUrl ?? null;
+}
+
 export type Genre = { slug: string; name: string };
 
 /** The genre slugs of a cell («Fantasía, Juvenil»): names or slugs, separated by «,», «;» or «/». */
