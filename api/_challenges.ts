@@ -1,6 +1,7 @@
 // Progress of the challenges of the Retos tab, worked out from the reader's own data.
 
 export type ChallengeAudience = 'todos' | 'expertos' | 'club' | 'comunidad';
+export type NarraTier = 'bronce' | 'plata' | 'oro';
 
 /** A challenge shown in the Retos tab (a row of `challenges` with an audience). */
 export type BoardChallenge = {
@@ -16,6 +17,8 @@ export type BoardChallenge = {
   art: string | null;
   /** Narras earned when it is completed (`narra_quantity`). */
   reward: number;
+  /** Coin of the reward (`narra_tier`). */
+  tier: NarraTier;
   /** 'YYYY-MM-DD' days, both included, of a challenge created by a reader; null for Narrathia's own. */
   startsOn: string | null;
   endsOn: string | null;

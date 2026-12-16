@@ -23,6 +23,7 @@ const base: BoardChallenge = {
   isMonthly: false,
   art: null,
   reward: 2,
+  tier: 'bronce',
   startsOn: null,
   endsOn: null,
 };

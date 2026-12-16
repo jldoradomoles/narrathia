@@ -75,7 +75,7 @@ function Summary({ item }: { item: BoardChallenge }) {
       </Text>
       {item.description ? <Text style={styles.description}>{item.description}</Text> : null}
       <View style={styles.rewardRow}>
-        <RewardCoin reward={item.reward} />
+        <RewardCoin reward={item.reward} tier={item.tier} />
         <Text style={styles.rewardLabel}>{item.reward === 1 ? 'Narra' : 'Narras'} al completarlo</Text>
       </View>
       <View style={styles.progress}>

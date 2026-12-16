@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { useChallengeBoard, type BoardChallenge, type ChallengeAudience } from '@/api/challenges';
+import { useChallengeBoard, type BoardChallenge, type ChallengeAudience, type NarraTier } from '@/api/challenges';
 import { ChallengeArt, NarraCoin } from '@/components/art/ChallengeArt';
 import { Icon } from '@/components/Icon';
 import { Chip } from '@/components/ui';
@@ -81,10 +81,10 @@ export function ChallengeProgress({ challenge }: { challenge: BoardChallenge }) 
 }
 
 /** The coin with the Narras a challenge gives. */
-export function RewardCoin({ reward }: { reward: number }) {
+export function RewardCoin({ reward, tier }: { reward: number; tier: NarraTier }) {
   return (
     <View style={styles.reward}>
-      <NarraCoin size={34} />
+      <NarraCoin size={34} tier={tier} />
       <Text style={styles.rewardText}>{`+${reward}`}</Text>
     </View>
   );
@@ -116,7 +116,7 @@ function ChallengeCard({ challenge }: { challenge: BoardChallenge }) {
           <ChallengeProgress challenge={challenge} />
         )}
       </View>
-      <RewardCoin reward={challenge.reward} />
+      <RewardCoin reward={challenge.reward} tier={challenge.tier} />
       <Icon name="chevronRight" size={20} color={Colors.primary} strokeWidth={2} />
       {challenge.isMonthly ? (
         <View style={styles.monthly}>

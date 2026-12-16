@@ -181,6 +181,21 @@ function HowToEarn() {
   );
 }
 
+/**
+ * Playfair Display (bold and semibold) draws old-style figures by default (3, 4 and 5 drop below the line, 6 rises), and its line box
+ * keeps more room above the letters than below. To centre a number in its circle: lining figures, no extra font
+ * padding on Android, and a lift of the 6 % of the size the cap-height figures sit below the middle of the box.
+ * The same centres the Narras beside their coin.
+ */
+function centredDigits(fontSize: number) {
+  return {
+    fontSize,
+    fontVariant: ['lining-nums' as const],
+    includeFontPadding: false,
+    transform: [{ translateY: -fontSize * 0.06 }],
+  };
+}
+
 const styles = StyleSheet.create({
   list: { paddingBottom: 28 },
   pad: { paddingHorizontal: 20 },
@@ -199,7 +214,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.white,
     boxShadow: Shadows.card,
   },
-  medalText: { fontFamily: Fonts.serifBold, fontSize: 15, color: Colors.white },
+  medalText: { ...centredDigits(15), fontFamily: Fonts.serifBold, color: Colors.white },
   podiumCard: {
     alignSelf: 'stretch',
     alignItems: 'center',
@@ -219,8 +234,8 @@ const styles = StyleSheet.create({
   avatarFill: { width: '100%', height: '100%' },
   avatarPreset: { position: 'absolute', width: '104%', height: '104%', left: '-1%', top: '-2%' },
   narras: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  narrasText: { fontFamily: Fonts.serifSemiBold, fontSize: 17, color: Colors.text },
-  narrasBig: { fontSize: 16 },
+  narrasText: { ...centredDigits(17), fontFamily: Fonts.serifSemiBold, color: Colors.text },
+  narrasBig: centredDigits(16),
   rows: { gap: 10, marginBottom: 20 },
   gap: { textAlign: 'center', fontFamily: Fonts.sansBold, fontSize: 16, color: Colors.textFaint, marginBottom: 10 },
   row: {
@@ -237,7 +252,7 @@ const styles = StyleSheet.create({
   },
   me: { borderColor: Colors.primary, borderWidth: 1.5 },
   rank: { width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.chip, alignItems: 'center', justifyContent: 'center' },
-  rankText: { fontFamily: Fonts.serifBold, fontSize: 15, color: Colors.primary },
+  rankText: { ...centredDigits(15), fontFamily: Fonts.serifBold, color: Colors.primary },
   rowName: { flex: 1, fontFamily: Fonts.serifSemiBold, fontSize: 17, color: Colors.text },
   info: {
     padding: 14,

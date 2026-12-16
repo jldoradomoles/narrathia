@@ -10,9 +10,8 @@ import {
   LevelBars,
   LevelStar,
   OpenBookStat,
-  TasteIcon,
 } from '@/components/art/ProfileArt';
-import { genreArt } from '@/lib/genreArt';
+import { GenreArt } from '@/components/art/GenreArt';
 import { Icon } from '@/components/Icon';
 import { avatarSource, isRemoteAvatar } from '@/lib/avatars';
 import { Screen } from '@/components/Screen';
@@ -216,9 +215,12 @@ function FavoriteGenres({ genres }: { genres: Me['favoriteGenres'] }) {
   return (
     <>
       {genres.map((g) => (
-        <View key={g.slug} style={[styles.taste, { backgroundColor: genreArt(g.slug).bg }]}>
-          <TasteIcon slug={g.slug} />
-          <Text style={styles.tasteLabel}>{g.name}</Text>
+        <View key={g.slug} style={styles.taste}>
+          <GenreArt genre={g.slug} />
+          <View style={styles.tasteFooter}>
+            <Icon name="book" size={11} color={Colors.primary} />
+            <Text style={styles.tasteLabel}>{g.name}</Text>
+          </View>
         </View>
       ))}
     </>
@@ -330,15 +332,18 @@ const styles = StyleSheet.create({
   },
   panelTitle: { fontFamily: Fonts.sansBold, fontSize: 10.5, lineHeight: 14, color: Colors.white },
   tastes: { padding: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  // The genre cards of Mi biblioteca, at the size of the panel.
   taste: {
     width: '47%',
     flexGrow: 1,
-    borderRadius: 9,
-    paddingVertical: 7,
-    paddingHorizontal: 4,
-    alignItems: 'center',
-    gap: 4,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    boxShadow: Shadows.card,
   },
+  tasteFooter: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 6 },
   chooseTastes: {
     flex: 1,
     minHeight: 120,
@@ -351,7 +356,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.chipBorderStrong,
   },
   chooseTastesText: { fontFamily: Fonts.sansSemiBold, fontSize: 12, color: Colors.primary, textAlign: 'center' },
-  tasteLabel: { fontFamily: Fonts.sans, fontSize: 10, lineHeight: 12, color: Colors.textBody, textAlign: 'center' },
+  tasteLabel: { flexShrink: 1, fontFamily: Fonts.sansMedium, fontSize: 10, lineHeight: 12, color: Colors.text },
   profileStatus: { marginTop: 40, alignItems: 'center', gap: 12 },
   profileError: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted },
   retryButton: {

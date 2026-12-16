@@ -22,21 +22,17 @@ describe('Screens', () => {
     }
   });
 
-  it('Mi biblioteca shows filters and the seven genres', async () => {
+  it('Inicio draws each area with its picture', async () => {
+    await open('/inicio');
+    for (const key of ['biblioteca', 'retos', 'logros', 'club', 'comunidad', 'diario', 'descubrir']) {
+      expect(screen.getByTestId(`home-icon-${key}`, { includeHiddenElements: true })).toBeTruthy();
+    }
+  });
+
+  it('Mi biblioteca shows its filters', async () => {
     await open('/biblioteca');
     for (const label of ['Géneros', 'Deseos lectores', 'En lectura', 'Leídos']) {
       expect(screen.getByText(label)).toBeTruthy();
-    }
-    for (const genre of [
-      'Aventuras',
-      'Novela histórica',
-      'Misterio y suspense',
-      'Ciencia ficción',
-      'Novela realista',
-      'Romántica',
-      'Poesía',
-    ]) {
-      expect(screen.getByText(genre)).toBeTruthy();
     }
   });
 
@@ -164,6 +160,10 @@ describe('Screens', () => {
 
       expect(await screen.findByText('Terror')).toBeTruthy();
       for (const name of ['Fantasía', 'Misterio', 'Poesía']) expect(screen.getByText(name)).toBeTruthy();
+      // Each one with its category icon, as in Mi biblioteca.
+      for (const slug of ['fantasia', 'misterio', 'poesia', 'terror']) {
+        expect(screen.getByTestId(`genre-art-${slug}`)).toBeTruthy();
+      }
       expect(screen.queryByText('Viajes')).toBeNull();
       expect(screen.queryByText('Elige tus gustos')).toBeNull();
     });

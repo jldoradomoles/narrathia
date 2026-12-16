@@ -61,7 +61,7 @@ const sent = (pattern: RegExp) => calls.filter((c) => pattern.test(c.text));
 
 const challenge = (extra: Record<string, unknown>) => ({
   id: 'c1', slug: 'descubre-un-genero', title: 'Descubre un género', description: 'Lee un libro de un género diferente al habitual.',
-  type: 'new_genre', target_value: 1, genre_slugs: null, audience: 'todos', is_monthly: true, art: 'books', narra_quantity: 2,
+  type: 'new_genre', target_value: 1, genre_slugs: null, audience: 'todos', is_monthly: true, art: 'books', narra_quantity: 2, narra_tier: 'bronce',
   starts_on: null, ends_on: null, created_by: null, creator_username: null, creator_name: null, genre_names: null,
   ...extra,
 });
@@ -69,7 +69,7 @@ const challenge = (extra: Record<string, unknown>) => ({
 const CHALLENGES = [
   challenge({}),
   challenge({ id: 'c2', slug: 'la-vuelta-al-mundo', title: 'La vuelta al mundo', type: 'manual', is_monthly: false, art: 'globe', narra_quantity: 3 }),
-  challenge({ id: 'c3', slug: 'maraton-lector', title: 'Maratón lector', type: 'books_count', target_value: 10, audience: 'expertos', is_monthly: false, art: 'stack', narra_quantity: 5 }),
+  challenge({ id: 'c3', slug: 'maraton-lector', title: 'Maratón lector', type: 'books_count', target_value: 10, audience: 'expertos', is_monthly: false, art: 'stack', narra_quantity: 5, narra_tier: 'plata' }),
 ];
 
 function boardAnswers({ finished = [] as unknown[], completed = [] as unknown[], manual = [] as unknown[] } = {}) {
@@ -103,8 +103,9 @@ describe('GET /api/challenge-board', () => {
       ['c3', 1, 10, 'active'],
     ]);
     expect(items[0]).toMatchObject({
-      title: 'Descubre un género', audience: 'todos', isMonthly: true, art: 'books', reward: 2, manual: false,
+      title: 'Descubre un género', audience: 'todos', isMonthly: true, art: 'books', reward: 2, tier: 'bronce', manual: false,
     });
+    expect(items[2]).toMatchObject({ tier: 'plata' });
     expect(items[1]).toMatchObject({ manual: true });
     // The month window of the reviews and posts counts follows the app's day.
     expect(sent(/AS reviews_total/)[0].values).toContain('2026-12-01');

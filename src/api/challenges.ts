@@ -20,6 +20,9 @@ export function useMyActiveChallenges() {
 
 export type ChallengeAudience = 'todos' | 'expertos' | 'club' | 'comunidad';
 
+/** Coin of a challenge's reward (`narra_tier`). */
+export type NarraTier = 'bronce' | 'plata' | 'oro';
+
 /** A challenge of the Retos tab with the reader's progress (GET /api/challenge-board). */
 export type BoardChallenge = {
   id: string;
@@ -33,6 +36,8 @@ export type BoardChallenge = {
   art: string | null;
   /** Narras it gives when completed. */
   reward: number;
+  /** Coin of the reward. */
+  tier: NarraTier;
   target: number;
   progress: number;
   /** The reader picks which finished books count. */

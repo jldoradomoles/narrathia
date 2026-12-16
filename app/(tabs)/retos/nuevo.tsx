@@ -189,7 +189,7 @@ export default function NewChallengeScreen() {
           </Card>
 
           <View style={styles.reward}>
-            <NarraCoin size={30} />
+            <NarraCoin size={30} tier="bronce" />
             <Text style={styles.rewardText}>{`Dará ${reward} ${reward === 1 ? 'Narra' : 'Narras'} a quien lo complete`}</Text>
           </View>
 

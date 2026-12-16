@@ -1222,7 +1222,7 @@ async function loadBoard(sql: NeonQueryFunction<false, false>, userId: string, t
   const monthStart = `${month}-01`;
   const [challengeRows, finishedRows, countRows, manualRows, completedRows] = await Promise.all([
     sql`SELECT c.id, c.slug, c.title, c.description, c.type, c.target_value, c.genre_slugs, c.audience, c.is_monthly,
-               c.art, c.narra_quantity, c.starts_on::text AS starts_on, c.ends_on::text AS ends_on, c.created_by,
+               c.art, c.narra_quantity, c.narra_tier, c.starts_on::text AS starts_on, c.ends_on::text AS ends_on, c.created_by,
                u.username AS creator_username, u.display_name AS creator_name,
                (SELECT array_agg(g.name ORDER BY g.name) FROM genres g WHERE g.slug = ANY(c.genre_slugs)) AS genre_names
         FROM challenges c LEFT JOIN users u ON u.id = c.created_by
@@ -1252,7 +1252,7 @@ async function loadBoard(sql: NeonQueryFunction<false, false>, userId: string, t
   const challenges: BoardChallenge[] = challengeRows.map((r) => ({
     id: r.id, slug: r.slug, title: r.title, description: r.description, type: r.type,
     targetValue: r.target_value, genreSlugs: r.genre_slugs, audience: r.audience,
-    isMonthly: r.is_monthly, art: r.art, reward: r.narra_quantity, startsOn: r.starts_on, endsOn: r.ends_on,
+    isMonthly: r.is_monthly, art: r.art, reward: r.narra_quantity, tier: r.narra_tier, startsOn: r.starts_on, endsOn: r.ends_on,
   }));
   const extra = new Map(challengeRows.map((r) => [r.id as string, r]));
   const periodFor = new Map(challenges.map((c) => [c.id, periodOf(c, month)]));
@@ -1287,7 +1287,7 @@ async function loadBoard(sql: NeonQueryFunction<false, false>, userId: string, t
     }
     items.push({
       id: c.id, title: c.title, description: c.description, type: c.type, audience: c.audience,
-      isMonthly: c.isMonthly, art: c.art, reward: c.reward, target: c.targetValue,
+      isMonthly: c.isMonthly, art: c.art, reward: c.reward, tier: c.tier, target: c.targetValue,
       progress: completed ? c.targetValue : progress, manual: c.type === 'manual',
       status: completed ? 'completed' : 'active', endsOn: c.endsOn,
       genreNames: extra.get(c.id)?.genre_names ?? null,

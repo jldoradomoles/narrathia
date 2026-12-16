@@ -7,7 +7,7 @@ jest.setTimeout(20000);
 
 const item = (extra: Record<string, unknown>) => ({
   id: 'c1', title: 'Descubre un género', description: 'Lee un libro de un género diferente al habitual.',
-  type: 'new_genre', audience: 'todos', isMonthly: true, art: 'books', reward: 2,
+  type: 'new_genre', audience: 'todos', isMonthly: true, art: 'books', reward: 2, tier: 'bronce',
   target: 1, progress: 0, manual: false, status: 'active',
   endsOn: null, genreNames: null, createdBy: null, isMine: false,
   ...extra,
@@ -19,7 +19,7 @@ const BOARD = {
     item({ id: 'c2', title: 'La vuelta al mundo', description: 'Lee una historia ambientada en otro país o cultura.',
       type: 'manual', isMonthly: false, art: 'globe', reward: 3, manual: true }),
     item({ id: 'c3', title: 'Maratón lector', description: 'Termina 10 libros.', type: 'books_count',
-      audience: 'expertos', isMonthly: false, art: 'stack', reward: 5, target: 10, progress: 4 }),
+      audience: 'expertos', isMonthly: false, art: 'stack', reward: 5, tier: 'plata', target: 10, progress: 4 }),
     item({ id: 'c4', title: 'Lectura compartida', description: 'Termina un libro que se haya leído en uno de tus clubs.',
       type: 'club_books', audience: 'club', isMonthly: false, art: 'club', reward: 3, status: 'completed', progress: 1 }),
     item({ id: 'c9', title: 'Fantasía a tope', description: 'Lee 10 libros de Fantasía.', type: 'genre_books',
@@ -94,6 +94,7 @@ describe('Retos', () => {
     expect(screen.getByText('La vuelta al mundo')).toBeTruthy();
     expect(screen.getByText('+2')).toBeTruthy();
     expect(screen.getByText('+3')).toBeTruthy();
+    expect(screen.getAllByTestId('narra-coin-bronce')).toHaveLength(2);
     expect(screen.getAllByText('0/1')).toHaveLength(2);
     expect(screen.queryByText('Maratón lector')).toBeNull();
     expect(sent.some((s) => s.url.includes(`/api/challenge-board?today=${toIsoDay(new Date())}`))).toBe(true);
@@ -106,6 +107,8 @@ describe('Retos', () => {
     await fireEvent.press(screen.getByText('Lectores expertos'));
     expect(screen.getByText('Maratón lector')).toBeTruthy();
     expect(screen.getByText('4/10')).toBeTruthy();
+    // Each reward shows the coin of its tier.
+    expect(screen.getAllByTestId('narra-coin-plata')).toHaveLength(1);
     expect(screen.queryByText('Descubre un género')).toBeNull();
     await fireEvent.press(screen.getByText('Club de lectura'));
     expect(screen.getByText('Lectura compartida')).toBeTruthy();
@@ -149,6 +152,18 @@ describe('Ranking', () => {
     expect(screen.getByText('Irene S.')).toBeTruthy();
     expect(screen.getByText('Javier M.')).toBeTruthy();
     expect(screen.getByText('31')).toBeTruthy();
+    // A gold crown in the header and on the first place; silver and bronze on the second and third.
+    expect(screen.getAllByTestId('crown-gold')).toHaveLength(2);
+    expect(screen.getAllByTestId('crown-silver')).toHaveLength(1);
+    expect(screen.getAllByTestId('crown-bronze')).toHaveLength(1);
+    // The place numbers use lining figures, so every digit is centred in its circle.
+    for (const place of ['1', '2', '3', '4', '5', '31']) {
+      expect(screen.getByText(place)).toHaveStyle({ fontVariant: ['lining-nums'] });
+    }
+    // So do the Narras next to each coin.
+    for (const narras of ['1.540', '1.260', '12']) {
+      expect(screen.getByText(narras)).toHaveStyle({ fontVariant: ['lining-nums'] });
+    }
     expect(screen.getByText('Yo')).toBeTruthy();
     expect(screen.getByText('¿Cómo consigo Narras?')).toBeTruthy();
     expect(sent.some((s) => s.url.includes('/api/ranking?scope=general'))).toBe(true);

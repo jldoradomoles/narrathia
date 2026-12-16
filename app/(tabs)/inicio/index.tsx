@@ -1,18 +1,29 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
+import { Image, type ImageSource } from 'expo-image';
 import { router, type Href } from 'expo-router';
 import { Screen } from '@/components/Screen';
 import { CircleButton } from '@/components/ui';
-import { Icon, type IconName } from '@/components/Icon';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
-const AREAS: { label: string; icon: IconName; href: Href }[] = [
-  { label: 'Mi biblioteca', icon: 'book', href: '/biblioteca' },
-  { label: 'Retos de lectura', icon: 'target', href: '/retos' },
-  { label: 'Mis logros', icon: 'trophy', href: '/perfil' },
-  { label: 'Club de lectura', icon: 'calendarDots', href: { pathname: '/comunidad', params: { seccion: 'clubs' } } },
-  { label: 'Comunidad lectora', icon: 'users', href: '/comunidad' },
-  { label: 'Diario lector', icon: 'fileText', href: '/inicio/diario' },
+const HOME_IMAGES = {
+  biblioteca: require('../../../assets/images/home/mi_biblioteca.webp'),
+  retos: require('../../../assets/images/home/retos_de_lectura.webp'),
+  logros: require('../../../assets/images/home/mis_logros.webp'),
+  club: require('../../../assets/images/home/club_de_lectura.webp'),
+  comunidad: require('../../../assets/images/home/comunidad_lectora.webp'),
+  diario: require('../../../assets/images/home/diario_lector.webp'),
+  descubrir: require('../../../assets/images/home/descubrir.webp'),
+} satisfies Record<string, ImageSource>;
+
+type HomeIcon = keyof typeof HOME_IMAGES;
+
+const AREAS: { label: string; icon: HomeIcon; href: Href }[] = [
+  { label: 'Mi biblioteca', icon: 'biblioteca', href: '/biblioteca' },
+  { label: 'Retos de lectura', icon: 'retos', href: '/retos' },
+  { label: 'Mis logros', icon: 'logros', href: '/perfil' },
+  { label: 'Club de lectura', icon: 'club', href: { pathname: '/comunidad', params: { seccion: 'clubs' } } },
+  { label: 'Comunidad lectora', icon: 'comunidad', href: '/comunidad' },
+  { label: 'Diario lector', icon: 'diario', href: '/inicio/diario' },
 ];
 
 export default function InicioScreen() {
@@ -46,7 +57,7 @@ export default function InicioScreen() {
           onPress={() => router.push('/inicio/descubrir')}
           style={({ pressed }) => [styles.tileBase, styles.tileWide, pressed && styles.pressed]}
         >
-          <Icon name="search" size={24} color={Colors.primary} strokeWidth={1.7} />
+          <HomeImage icon="descubrir" size={40} />
           <Text style={styles.tileText}>Descubrir</Text>
         </Pressable>
       </View>
@@ -61,9 +72,22 @@ function Tile({ label, icon, href }: (typeof AREAS)[number]) {
       onPress={() => router.navigate(href)}
       style={({ pressed }) => [styles.tileBase, styles.tile, pressed && styles.pressed]}
     >
-      <Icon name={icon} size={26} color={Colors.primary} strokeWidth={1.7} />
+      <HomeImage icon={icon} size={52} />
       <Text style={styles.tileText}>{label}</Text>
     </Pressable>
+  );
+}
+
+function HomeImage({ icon, size }: { icon: HomeIcon; size: number }) {
+  return (
+    <Image
+      testID={`home-icon-${icon}`}
+      source={HOME_IMAGES[icon]}
+      style={{ width: size, height: size }}
+      contentFit="contain"
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+    />
   );
 }
 
@@ -87,10 +111,10 @@ const styles = StyleSheet.create({
     borderColor: Colors.cardBorder,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
+    gap: 4,
     boxShadow: Shadows.card,
   },
-  tileWide: { height: 60, flexDirection: 'row', gap: 10 },
+  tileWide: { height: 60, flexDirection: 'row', gap: 8 },
   tileText: { fontFamily: Fonts.sansMedium, fontSize: 12, color: Colors.text, textAlign: 'center' },
   pressed: { opacity: 0.85 },
 });
