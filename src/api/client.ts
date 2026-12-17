@@ -39,10 +39,22 @@ export function useOnboardingRedirect(enabled: boolean, onMissingProfile: () => 
 
 /** An API answer outside 2xx (or a network failure, with status 0). */
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  /** `status`: HTTP status, 0 when the request failed. `code`: the API's `error` text, read on 403 answers. */
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+  ) {
     super(`HTTP ${status}`);
     this.name = 'ApiError';
   }
+}
+
+/** What a banned reader (read-only mode) sees when the API refuses to publish what they wrote. */
+export const BANNED_MESSAGE = 'Tu cuenta está en modo solo lectura';
+
+/** True when the API refused the request because the user is banned (403 { error: 'banned' }). */
+export function isBanned(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 403 && e.code === 'banned';
 }
 
 /** Sends a request as the signed-in user. Throws ApiError when it fails or answers outside 2xx. */
@@ -60,7 +72,18 @@ async function apiSend(method: string, path: string, token: string | null, body?
   } catch {
     throw new ApiError(0);
   }
-  if (!res.ok) throw new ApiError(res.status);
+  if (!res.ok) {
+    let code: string | undefined;
+    if (res.status === 403) {
+      try {
+        const body = (await res.json()) as { error?: unknown };
+        if (typeof body?.error === 'string') code = body.error;
+      } catch {
+        // No JSON body: a plain 403.
+      }
+    }
+    throw new ApiError(res.status, code);
+  }
   return res;
 }
 
@@ -87,6 +110,11 @@ export async function apiPut<T>(path: string, body: unknown, token: string | nul
 /** DELETEs an API resource. Throws ApiError on failure. */
 export async function apiDelete(path: string, token: string | null): Promise<void> {
   await apiSend('DELETE', path, token);
+}
+
+/** DELETEs an API resource that answers JSON. Throws ApiError on failure. */
+export async function apiDeleteJson<T>(path: string, token: string | null): Promise<T> {
+  return (await (await apiSend('DELETE', path, token)).json()) as T;
 }
 
 /**

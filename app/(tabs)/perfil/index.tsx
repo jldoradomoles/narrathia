@@ -76,7 +76,7 @@ function ProfileBody() {
     );
   }
 
-  const { displayName, username, bio, avatarUrl, level, stats, favoriteGenres } = me.data;
+  const { displayName, username, bio, avatarUrl, level, stats, favoriteGenres, role, bannedAt, banReason } = me.data;
   const stars = levelStars(level, stats.booksRead);
 
   return (
@@ -135,6 +135,17 @@ function ProfileBody() {
         </View>
       </View>
 
+      {bannedAt ? (
+        <View style={[styles.whiteCard, styles.notice]} accessibilityRole="alert">
+          <Text style={styles.noticeTitle}>Tu cuenta está en modo solo lectura</Text>
+          <Text style={styles.noticeText}>
+            {banReason
+              ? `Puedes leer y registrar tus lecturas, pero no publicar. Motivo: ${banReason}`
+              : 'Puedes leer y registrar tus lecturas, pero no publicar.'}
+          </Text>
+        </View>
+      ) : null}
+
       <View style={[styles.whiteCard, styles.stats]}>
         <Stat art={<OpenBookStat />} value={stats.booksRead} label="libros leídos" />
         <View style={styles.statDivider} />
@@ -156,6 +167,19 @@ function ProfileBody() {
           </View>
         </View>
       </View>
+
+      {role === 'admin' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Panel de administración"
+          onPress={() => router.push('/perfil/admin')}
+          style={({ pressed }) => [styles.whiteCard, styles.adminRow, pressed && { opacity: 0.7 }]}
+        >
+          <Icon name="sliders" size={18} color={Colors.primary} />
+          <Text style={styles.adminText}>Panel de administración</Text>
+          <Icon name="chevronRight" size={16} color={Colors.textSecondary} />
+        </Pressable>
+      ) : null}
     </>
   );
 }
@@ -313,6 +337,11 @@ const styles = StyleSheet.create({
   statLabel: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
   statDivider: { width: 1, height: 40, backgroundColor: Colors.divider },
   columns: { marginHorizontal: 14, marginTop: 10, flexDirection: 'row', gap: 10 },
+  notice: { marginHorizontal: 14, marginTop: 10, padding: 12, gap: 4, borderColor: Colors.primary },
+  noticeTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
+  noticeText: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.text },
+  adminRow: { marginHorizontal: 14, marginTop: 10, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  adminText: { flex: 1, fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.text },
   column: { flex: 1, borderRadius: Radius.lg, overflow: 'hidden' },
   // The wine header runs under the body, whose rounded top corners overlap it like a tab.
   panelHeader: {

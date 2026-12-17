@@ -11,6 +11,10 @@ export type Me = {
   level: { id: number; slug: string; name: string; minBooks: number; nextMinBooks: number | null } | null;
   stats: { booksRead: number; toRead: number };
   favoriteGenres: { slug: string; name: string }[];
+  role: 'user' | 'admin';
+  /** When an admin banned the user (read-only mode), or null. */
+  bannedAt: string | null;
+  banReason: string | null;
 };
 
 /** Body of PATCH /api/users/me: send only the fields that changed. */
@@ -25,9 +29,21 @@ export type UpdateMe = {
 /** Loads the signed-in user's profile. */
 export function useMe() {
   const result = useApiGet<Me>('/api/users/me');
-  // Deployments older than SPEC 10 send no favoriteGenres: treat that as "none chosen".
-  if (result.state === 'ready' && !Array.isArray(result.data.favoriteGenres)) {
-    return { ...result, data: { ...result.data, favoriteGenres: [] } };
+  // Older deployments send no favoriteGenres (SPEC 10) nor ban fields (SPEC 14): fill in the defaults.
+  if (result.state === 'ready') {
+    const d = result.data;
+    if (!Array.isArray(d.favoriteGenres) || d.role === undefined || d.bannedAt === undefined) {
+      return {
+        ...result,
+        data: {
+          ...d,
+          favoriteGenres: Array.isArray(d.favoriteGenres) ? d.favoriteGenres : [],
+          role: d.role ?? 'user',
+          bannedAt: d.bannedAt ?? null,
+          banReason: d.banReason ?? null,
+        },
+      };
+    }
   }
   return result;
 }

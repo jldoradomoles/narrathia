@@ -13,7 +13,7 @@ import {
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { useCreateChallenge } from '@/api/challenges';
-import { ApiError } from '@/api/client';
+import { ApiError, BANNED_MESSAGE, isBanned } from '@/api/client';
 import { useGenres } from '@/api/genres';
 import { useUploadImage } from '@/api/uploads';
 import { NarraCoin } from '@/components/art/ChallengeArt';
@@ -93,8 +93,8 @@ export default function NewChallengeScreen() {
       try {
         uploaded = await upload('challenge', image.base64);
         setImageUrl(uploaded);
-      } catch {
-        setError('No se pudo subir la imagen. Inténtalo de nuevo.');
+      } catch (e) {
+        setError(isBanned(e) ? BANNED_MESSAGE : 'No se pudo subir la imagen. Inténtalo de nuevo.');
         return;
       }
     }
@@ -111,7 +111,9 @@ export default function NewChallengeScreen() {
       router.replace({ pathname: '/retos/[id]', params: { id } });
     } catch (e) {
       setError(
-        e instanceof ApiError && e.status === 429
+        isBanned(e)
+          ? BANNED_MESSAGE
+          : e instanceof ApiError && e.status === 429
           ? 'Ya has creado un reto este mes. Podrás crear otro el mes que viene.'
           : 'No se pudo crear el reto. Inténtalo de nuevo.',
       );

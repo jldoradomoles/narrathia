@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, Vie
 import { router } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { coverColors, type BookType, type IsbnLookup, type NewBook, type SimilarBook } from '@/api/books';
-import { ApiError } from '@/api/client';
+import { ApiError, BANNED_MESSAGE, isBanned } from '@/api/client';
 import { useGenres } from '@/api/genres';
 import { useNewBook } from '@/api/newBook';
 import { useUploadImage } from '@/api/uploads';
@@ -118,8 +118,8 @@ export default function NewBookScreen() {
       try {
         url = await upload('book-cover', cover.base64);
         setCoverUploaded(url);
-      } catch {
-        setError('No se pudo subir la portada. Inténtalo de nuevo.');
+      } catch (e) {
+        setError(isBanned(e) ? BANNED_MESSAGE : 'No se pudo subir la portada. Inténtalo de nuevo.');
         return null;
       }
     }
@@ -218,7 +218,9 @@ export default function NewBookScreen() {
         }
       }
       setError(
-        e instanceof ApiError && e.status === 429
+        isBanned(e)
+          ? BANNED_MESSAGE
+          : e instanceof ApiError && e.status === 429
           ? 'Has dado de alta muchos libros hoy. Podrás añadir más mañana.'
           : 'No se pudo dar de alta el libro. Inténtalo de nuevo.',
       );
