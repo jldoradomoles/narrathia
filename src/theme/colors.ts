@@ -22,6 +22,7 @@ export const Colors = {
   sage: '#A3A58A',
   rosePowder: '#C58D91',
   starEmpty: '#E0D8C8',
+  overlay: 'rgba(42, 18, 24, 0.45)', // behind a modal message (text colour, translucent)
 } as const;
 
 export type ColorKey = keyof typeof Colors;

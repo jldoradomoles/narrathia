@@ -1,7 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { useChallengeBoard, type BoardChallenge, type ChallengeAudience, type NarraTier } from '@/api/challenges';
+import {
+  useCelebrateAnnualWin,
+  useChallengeBoard,
+  type AnnualSummary,
+  type BoardChallenge,
+  type ChallengeAudience,
+  type NarraTier,
+} from '@/api/challenges';
+import { AnnualCard } from '@/components/AnnualChallenge';
+import { AnnualWinCelebration } from '@/components/AnnualWinCelebration';
 import { ChallengeArt, NarraCoin } from '@/components/art/ChallengeArt';
 import { Icon } from '@/components/Icon';
 import { Chip } from '@/components/ui';
@@ -21,6 +30,15 @@ export function ChallengeBoard({ header }: { header: ReactNode }) {
   const board = useChallengeBoard();
   useRefreshOnFocus(board.refresh);
   const [audience, setAudience] = useState<ChallengeAudience>('todos');
+  const celebrate = useCelebrateAnnualWin();
+  const [celebrated, setCelebrated] = useState<number | null>(null);
+  const win = board.state === 'ready' ? board.data.annualWin : null;
+  const closeCelebration = () => {
+    if (!win) return;
+    setCelebrated(win.year);
+    // If it fails, the celebration shows again next time.
+    celebrate(win.year).catch(() => {});
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
@@ -49,17 +67,22 @@ export function ChallengeBoard({ header }: { header: ReactNode }) {
             </Pressable>
           </View>
         ) : (
-          <ChallengeCards items={board.data.items.filter((c) => c.audience === audience)} />
+          <ChallengeCards
+            items={board.data.items.filter((c) => c.audience === audience)}
+            annual={audience === 'todos' ? board.data.annual : undefined}
+          />
         )}
       </View>
+      {win && celebrated !== win.year ? <AnnualWinCelebration win={win} onClose={closeCelebration} /> : null}
     </ScrollView>
   );
 }
 
-function ChallengeCards({ items }: { items: BoardChallenge[] }) {
-  if (items.length === 0) return <Text style={[styles.statusText, styles.status]}>No hay retos aquí por ahora</Text>;
+function ChallengeCards({ items, annual }: { items: BoardChallenge[]; annual?: AnnualSummary }) {
+  if (items.length === 0 && !annual) return <Text style={[styles.statusText, styles.status]}>No hay retos aquí por ahora</Text>;
   return (
     <View style={styles.cards}>
+      {annual ? <AnnualCard summary={annual} /> : null}
       {items.map((c) => (
         <ChallengeCard key={c.id} challenge={c} />
       ))}
