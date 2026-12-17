@@ -171,3 +171,62 @@ describe('challenge moderation', () => {
     expect(sent.some((s) => s.method === 'DELETE' && s.url.endsWith('/api/admin/challenges/ch1'))).toBe(true);
   });
 });
+
+describe('users and bans', () => {
+  const U2 = {
+    id: 'u2', username: 'lector', displayName: 'Lector Uno', avatarUrl: null, role: 'user',
+    bannedAt: null, createdAt: '2026-11-01T10:00:00Z',
+  };
+  const DETAIL = { ...U2, banReason: null, counts: { posts: 4, comments: 7, booksRead: 12, clubs: 2, challenges: 1 } };
+
+  it('lists users and marks the banned ones', async () => {
+    mockApi(ME, (url) =>
+      url.includes('/api/admin/users?') ? page([U2, { ...U2, id: 'u3', username: 'malo', displayName: 'Malo', bannedAt: '2026-12-10T10:00:00Z' }]) : undefined);
+    await renderRouter('./app', { initialUrl: '/perfil/admin/usuarios' });
+    expect(await screen.findByText('@lector')).toBeTruthy();
+    expect(screen.getByText('Baneado')).toBeTruthy();
+  });
+
+  it('shows only banned users with the filter', async () => {
+    const sent = mockApi();
+    await renderRouter('./app', { initialUrl: '/perfil/admin/usuarios' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Solo baneados' }));
+    await waitFor(() => expect(sent.some((s) => s.url.includes('/api/admin/users?banned=1'))).toBe(true));
+  });
+
+  it('bans a user with a reason', async () => {
+    const sent = mockApi(ME, (url, method) => {
+      if (method === 'GET' && url.endsWith('/api/admin/users/u2')) return json(200, DETAIL);
+      if (method === 'PUT' && url.endsWith('/api/admin/users/u2/ban')) return json(200, { ...DETAIL, bannedAt: '2026-12-17T12:00:00Z', banReason: 'spam' });
+      return undefined;
+    });
+    await renderRouter('./app', { initialUrl: '/perfil/admin/usuarios/u2' });
+    expect(await screen.findByText('Lector Uno')).toBeTruthy();
+    expect(screen.getByText('12')).toBeTruthy();
+    await fireEvent.changeText(screen.getByPlaceholderText('Motivo (opcional)'), 'spam');
+    await fireEvent.press(screen.getByRole('button', { name: 'Banear' }));
+    expect(await screen.findByRole('button', { name: 'Quitar baneo' })).toBeTruthy();
+    expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ reason: 'spam' });
+  });
+
+  it('lifts a ban', async () => {
+    const sent = mockApi(ME, (url, method) => {
+      if (method === 'GET' && url.endsWith('/api/admin/users/u2')) return json(200, { ...DETAIL, bannedAt: '2026-12-17T12:00:00Z', banReason: 'spam' });
+      if (method === 'DELETE' && url.endsWith('/api/admin/users/u2/ban')) return json(200, DETAIL);
+      return undefined;
+    });
+    await renderRouter('./app', { initialUrl: '/perfil/admin/usuarios/u2' });
+    expect(await screen.findByText(/spam/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Quitar baneo' }));
+    expect(await screen.findByRole('button', { name: 'Banear' })).toBeTruthy();
+    expect(sent.some((s) => s.method === 'DELETE')).toBe(true);
+  });
+
+  it('offers no ban for another admin', async () => {
+    mockApi(ME, (url) => (url.endsWith('/api/admin/users/u2') ? json(200, { ...DETAIL, role: 'admin' }) : undefined));
+    await renderRouter('./app', { initialUrl: '/perfil/admin/usuarios/u2' });
+    expect(await screen.findByText('Lector Uno')).toBeTruthy();
+    expect(screen.getByText('Es administrador: no se puede banear.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Banear' })).toBeNull();
+  });
+});
