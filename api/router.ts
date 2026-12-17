@@ -651,8 +651,15 @@ async function handleBooks(req: VercelRequest, res: VercelResponse) {
   const qPattern   = q ? `%${q}%` : null;
   const sortKey    = typeof req.query.sort === 'string' ? req.query.sort : 'title';
   if (!Object.hasOwn(BOOK_SORTS, sortKey)) return res.status(400).json({ error: 'Unknown sort' });
+  // With a seed, the random order of `popular` is the same on every page, so «Más» adds new books.
+  let order = BOOK_SORTS[sortKey];
+  if (req.query.seed !== undefined) {
+    const seed = typeof req.query.seed === 'string' && /^\d{1,10}$/.test(req.query.seed) ? Number(req.query.seed) : 0;
+    if (seed < 1 || seed > 2147483647) return res.status(400).json({ error: 'Invalid seed' });
+    if (sortKey === 'popular') order = `b.rating_count DESC, md5(b.id::text || '${seed}'), b.id`;
+  }
   const sql = neon(process.env.DATABASE_URL!);
-  const orderBy = sql.unsafe(BOOK_SORTS[sortKey]);
+  const orderBy = sql.unsafe(order);
   const items = await sql`
       SELECT b.id, b.title, b.author, b.type, b.cover_url, b.avg_rating, b.rating_count,
         COUNT(*) OVER ()::int AS total,

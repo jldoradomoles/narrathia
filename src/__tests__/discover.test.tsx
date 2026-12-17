@@ -107,6 +107,71 @@ describe('Descubrir', () => {
     expect(requested(fetchMock)).toContainEqual(expect.stringContaining('genre=misterio'));
   });
 
+  it('adds more featured books each time «Más» is pressed', async () => {
+    const books = Array.from({ length: 25 }, (_, i) => ({
+      ...SOMBRA,
+      id: `6f1c0f7e-0000-4000-8000-1000000000${String(i).padStart(2, '0')}`,
+      title: `Libro ${i + 1}`,
+    }));
+    const fetchMock = mockApi((url) => {
+      if (!url.includes('sort=popular')) return undefined;
+      const offset = Number(/offset=(\d+)/.exec(url)?.[1] ?? 0);
+      return ok({ items: books.slice(offset, offset + 10), total: books.length, limit: 10, offset });
+    });
+    await open('/inicio/descubrir');
+    expect(await screen.findByText('Libro 10')).toBeTruthy();
+    expect(screen.queryByText('Libro 11')).toBeNull();
+
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Más' })[0]);
+    expect(await screen.findByText('Libro 20')).toBeTruthy();
+    expect(screen.getByText('Libro 1')).toBeTruthy();
+
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Más' })[0]);
+    expect(await screen.findByText('Libro 25')).toBeTruthy();
+    expect(screen.getByText('Libro 1')).toBeTruthy();
+    // Nothing left to load: the button goes away.
+    expect(screen.queryAllByRole('button', { name: 'Más' })).toHaveLength(1);
+
+    const popular = requested(fetchMock).filter((u) => u.includes('sort=popular'));
+    const seeds = new Set(popular.map((u) => /seed=(\d+)/.exec(u)?.[1]));
+    expect(seeds.size).toBe(1);
+    expect([...seeds][0]).toBeDefined();
+    expect(popular.map((u) => /offset=(\d+)/.exec(u)?.[1] ?? '0')).toEqual(['0', '10', '20']);
+  });
+
+  it('keeps the featured books when more cannot be loaded', async () => {
+    mockApi((url) => {
+      if (!url.includes('sort=popular')) return undefined;
+      if (url.includes('offset=')) return status(500);
+      return ok({ items: [ALQUIMISTA], total: 30, limit: 10, offset: 0 });
+    });
+    await open('/inicio/descubrir');
+    expect(await screen.findByText('El alquimista')).toBeTruthy();
+
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Más' })[0]);
+    expect(await screen.findByText('No se pudieron cargar más libros')).toBeTruthy();
+    expect(screen.getByText('El alquimista')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Más' }).length).toBe(2);
+  });
+
+  it('shows every genre at once with «Ver todos» and goes back with «Ver menos»', async () => {
+    mockApi();
+    await open('/inicio/descubrir');
+    await screen.findByText('Misterio');
+    expect(screen.queryByTestId('all-genres')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver todos' }));
+    expect(screen.getByTestId('all-genres')).toBeTruthy();
+    expect(screen.getByText('Romántica')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Misterio'));
+    expect(await screen.findByText('La sombra del viento')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver menos' }));
+    expect(screen.queryByTestId('all-genres')).toBeNull();
+    expect(screen.getByText('Misterio')).toBeTruthy();
+  });
+
   it('searches the catalogue by title or author', async () => {
     const fetchMock = mockApi();
     await open('/inicio/descubrir');

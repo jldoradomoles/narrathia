@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { coverColors, ratingOf, useBooks, type BookPage, type BookSummary } from '@/api/books';
+import { coverColors, newBookSeed, ratingOf, useBookPages, useBooks, type BookPage, type BookSummary } from '@/api/books';
 import type { ApiResult } from '@/api/client';
 import { useGenres } from '@/api/genres';
 import { Icon } from '@/components/Icon';
@@ -15,11 +15,25 @@ export default function DescubrirScreen() {
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
   const [genre, setGenre] = useState<string | undefined>(undefined);
+  const [allGenres, setAllGenres] = useState(false);
+  const [seed] = useState(newBookSeed);
 
   const genres = useGenres();
   // The most reviewed books; while there are no reviews, a few at random.
-  const featured = useBooks({ sort: 'popular', genre, limit: SECTION_SIZE });
+  // «Más» adds the next ones; the seed keeps the random order the same from one page to the next.
+  const featured = useBookPages({ sort: 'popular', seed, genre, limit: SECTION_SIZE });
   const manga = useBooks({ genre: 'manga', sort: 'recent', limit: SECTION_SIZE });
+
+  const genreChips = (list: { slug: string; name: string }[]) =>
+    list.map((g) => (
+      <Chip
+        key={g.slug}
+        label={g.name}
+        tone="soft"
+        active={g.slug === genre}
+        onPress={() => setGenre((current) => (current === g.slug ? undefined : g.slug))}
+      />
+    ));
 
   const onChangeText = (value: string) => {
     setText(value);
@@ -78,24 +92,30 @@ export default function DescubrirScreen() {
         <SearchResults query={search} />
       ) : (
         <>
-          <SectionTitle title="Géneros populares" action="Ver todos" />
+          <SectionTitle
+            title="Géneros populares"
+            action={allGenres ? 'Ver menos' : 'Ver todos'}
+            onAction={() => setAllGenres((all) => !all)}
+          />
           {genres.state === 'ready' ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
-              {genres.data.map((g) => (
-                <Chip
-                  key={g.slug}
-                  label={g.name}
-                  tone="soft"
-                  active={g.slug === genre}
-                  onPress={() => setGenre((current) => (current === g.slug ? undefined : g.slug))}
-                />
-              ))}
-            </ScrollView>
+            allGenres ? (
+              <View testID="all-genres" style={styles.genreGrid}>
+                {genreChips(genres.data)}
+              </View>
+            ) : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
+                {genreChips(genres.data)}
+              </ScrollView>
+            )
           ) : (
             <SectionState result={genres} errorText="No se pudieron cargar los géneros" />
           )}
 
-          <SectionTitle title="Destacados esta semana" action="Más" />
+          <SectionTitle
+            title="Destacados esta semana"
+            action={featured.hasMore ? 'Más' : undefined}
+            onAction={featured.loadMore}
+          />
           <BookSection result={featured} empty="Todavía no hay libros de este género">
             {(books) => (
               <ScrollView
@@ -106,9 +126,15 @@ export default function DescubrirScreen() {
                 {books.map((book) => (
                   <FeaturedCard key={book.id} book={book} />
                 ))}
+                {featured.loadingMore ? (
+                  <View style={styles.moreLoading}>
+                    <ActivityIndicator color={Colors.primary} />
+                  </View>
+                ) : null}
               </ScrollView>
             )}
           </BookSection>
+          {featured.moreFailed ? <Text style={styles.stateText}>No se pudieron cargar más libros</Text> : null}
 
           <SectionTitle title="Novedades en manga" action="Más" />
           <BookSection result={manga} empty="Aún no hay libros en esta sección">
@@ -272,7 +298,9 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontFamily: Fonts.sans, fontSize: 15, color: Colors.text, paddingVertical: 0 },
   searchDivider: { width: 1, height: 24, backgroundColor: Colors.divider },
   hRow: { paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
+  genreGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
   cards: { gap: 12, paddingBottom: 16 },
+  moreLoading: { width: 60, alignItems: 'center', justifyContent: 'center' },
   results: { paddingHorizontal: 16, paddingBottom: 16, gap: 10 },
   state: { minHeight: 48, paddingHorizontal: 16, paddingBottom: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
   stateText: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted, paddingHorizontal: 16, paddingBottom: 14 },

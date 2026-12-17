@@ -1,4 +1,6 @@
-import { useApiGet } from './client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth } from '@clerk/expo';
+import { apiGet, useApiGet } from './client';
 
 export type BookType = 'book' | 'comic' | 'manga' | 'graphic_novel';
 type GenreRef = { slug: string; name: string };
@@ -29,7 +31,10 @@ export type BookFilters = {
   genre?: string;
   type?: BookType;
   sort?: 'title' | 'rating' | 'popular' | 'recent';
+  /** Keeps the random order of `popular` the same on every page. */
+  seed?: number;
   limit?: number;
+  offset?: number;
 };
 
 /** Path of GET /api/books with the filters that are set. */
@@ -43,6 +48,60 @@ export function bookQuery(filters: BookFilters): string {
 /** Lists catalogue books. */
 export function useBooks(filters: BookFilters) {
   return useApiGet<BookPage>(bookQuery(filters));
+}
+
+/** A random seed for `BookFilters.seed`. */
+export const newBookSeed = () => 1 + Math.floor(Math.random() * 2147483646);
+
+/**
+ * Lists catalogue books like `useBooks`, and `loadMore` appends the next `limit` books.
+ * `hasMore` says whether there are any left; `moreFailed`, whether the last `loadMore` failed.
+ */
+export function useBookPages(filters: BookFilters & { limit: number }) {
+  const first = useBooks(filters);
+  const { getToken } = useAuth();
+  const key = bookQuery(filters);
+  const [more, setMore] = useState<{ key: string; items: BookSummary[] }>({ key, items: [] });
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const keyRef = useRef(key);
+  keyRef.current = key;
+
+  // New filters (or a reload) start again from the first page.
+  useEffect(() => {
+    setMore({ key, items: [] });
+    setMoreFailed(false);
+    setLoadingMore(false);
+  }, [key, first.state]);
+
+  const extra = more.key === key ? more.items : [];
+  const items =
+    first.state === 'ready'
+      ? [...first.data.items, ...extra].filter((b, i, all) => all.findIndex((o) => o.id === b.id) === i)
+      : [];
+  const total = first.state === 'ready' ? first.data.total : 0;
+  // Books received so far, repeated ones included: where the next page starts.
+  const received = first.state === 'ready' ? first.data.items.length + extra.length : 0;
+  const hasMore = first.state === 'ready' && received < total;
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    const startKey = key;
+    setLoadingMore(true);
+    setMoreFailed(false);
+    try {
+      const page = await apiGet<BookPage>(bookQuery({ ...filters, offset: received }), await getToken());
+      if (keyRef.current !== startKey) return;
+      setMore((m) => ({ key: startKey, items: [...(m.key === startKey ? m.items : []), ...page.items] }));
+    } catch {
+      if (keyRef.current === startKey) setMoreFailed(true);
+    } finally {
+      if (keyRef.current === startKey) setLoadingMore(false);
+    }
+  }, [loadingMore, hasMore, key, filters, received, getToken]);
+
+  const result = first.state === 'ready' ? { ...first, data: { ...first.data, items } } : first;
+  return { ...result, hasMore, loadMore, loadingMore, moreFailed };
 }
 
 /** Loads one catalogue book. */
