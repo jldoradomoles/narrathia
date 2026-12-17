@@ -1,5 +1,7 @@
 // Progress of the challenges of the Retos tab, worked out from the reader's own data.
 
+import { isUploadedImage } from './_uploads';
+
 export type ChallengeAudience = 'todos' | 'expertos' | 'club' | 'comunidad';
 export type NarraTier = 'bronce' | 'plata' | 'oro';
 
@@ -137,6 +139,8 @@ export type UserChallengeInput = {
   /** Only for genre_books. */
   genreSlugs: string[] | null;
   months: number;
+  /** A picture uploaded for challenges (POST /api/uploads, kind `challenge`), or null for the illustration. */
+  imageUrl: string | null;
 };
 
 /** Checks a reader's new challenge and tidies it (trimmed texts, empty description → null). */
@@ -165,7 +169,11 @@ export function validateUserChallenge(body: unknown): { ok: true; value: UserCha
   const months = b.months;
   if (typeof months !== 'number' || !Number.isInteger(months) || months < 1 || months > MAX_CHALLENGE_MONTHS)
     return { ok: false, error: `months must be 1 to ${MAX_CHALLENGE_MONTHS}` };
-  return { ok: true, value: { title, description: description || null, type, targetValue: target, genreSlugs, months } };
+  const rawImage = b.imageUrl ?? null;
+  if (rawImage !== null && !(typeof rawImage === 'string' && isUploadedImage(rawImage, 'challenge')))
+    return { ok: false, error: 'imageUrl must be an image uploaded for challenges' };
+  const imageUrl = rawImage as string | null;
+  return { ok: true, value: { title, description: description || null, type, targetValue: target, genreSlugs, months, imageUrl } };
 }
 
 /** The rule of a reader's challenge in words, used when its creator writes no description. */

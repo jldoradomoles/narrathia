@@ -8,7 +8,9 @@ export const UPLOAD_SETTINGS: Record<UploadKind, { aspect: [number, number]; max
   avatar: { aspect: [1, 1], maxWidth: 512 },
   'book-cover': { aspect: [2, 3], maxWidth: 800 },
   club: { aspect: [1, 1], maxWidth: 512 },
-  challenge: { aspect: [4, 3], maxWidth: 800 },
+  // Shown in the square of the challenge's illustration.
+  challenge: { aspect: [1, 1], maxWidth: 512 },
+  post: { aspect: [4, 3], maxWidth: 1080 },
 };
 
 /** Bytes of the file a base64 string holds. */

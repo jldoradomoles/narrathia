@@ -69,7 +69,7 @@ function Summary({ item }: { item: BoardChallenge }) {
           <Text style={styles.monthlyText}>Reto mensual</Text>
         </View>
       ) : null}
-      <ChallengeArt art={item.art} size={104} />
+      <ChallengeArt art={item.art} imageUrl={item.imageUrl} size={104} />
       <Text accessibilityRole="header" style={styles.title}>
         {item.title}
       </Text>

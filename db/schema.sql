@@ -361,6 +361,7 @@ CREATE TABLE challenges (
   is_monthly    BOOLEAN        NOT NULL DEFAULT false,  -- se repite cada mes
   genre_slugs   TEXT[],                                 -- para genre_books
   art           TEXT,                                   -- ilustración en la app
+  image_url     TEXT,                                   -- imagen subida por quien lo crea (migración 006)
   sort_order    SMALLINT       NOT NULL DEFAULT 0,
   -- días (incluidos) en que cuenta un reto creado por un lector; nulos en los de Narrathia (migración 005)
   starts_on     DATE,
@@ -501,6 +502,7 @@ CREATE TABLE posts (
   book_id    UUID        REFERENCES books(id) ON DELETE SET NULL, -- enlace opcional a un libro
   title      TEXT,                                                -- opcional (migración 003)
   content    TEXT        NOT NULL,
+  image_url  TEXT,                                                -- imagen subida, opcional (migración 006)
   category   TEXT        NOT NULL DEFAULT 'varios'
              CONSTRAINT posts_category_check CHECK (category IN ('recomendaciones', 'preguntas', 'varios')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

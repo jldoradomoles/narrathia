@@ -3,9 +3,11 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, V
 import { router } from 'expo-router';
 import { POST_CATEGORIES, useForum, type ForumPost, type PostCategory } from '@/api/forum';
 import { useMe } from '@/api/me';
+import { useUploadImage } from '@/api/uploads';
 import { Composer, PostCard, sendErrorText } from '@/components/forum';
 import { Chip } from '@/components/ui';
 import { confirmAction } from '@/lib/confirm';
+import type { PickedImage } from '@/lib/imagePicker';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
@@ -18,13 +20,23 @@ export function ForumFeed({ header, clubId, canPost = true }: { header: ReactNod
   const [sendError, setSendError] = useState<string | null>(null);
   const forum = useForum({ category, clubId });
   const me = useMe();
+  const { upload, uploading } = useUploadImage();
   const myId = me.state === 'ready' ? me.data.id : null;
   useRefreshOnFocus(forum.refresh);
 
-  const publish = async (text: string, title?: string) => {
+  const publish = async (text: string, title?: string, image?: PickedImage) => {
     setSendError(null);
+    let imageUrl: string | undefined;
+    if (image) {
+      try {
+        imageUrl = await upload('post', image.base64);
+      } catch (e) {
+        setSendError('No se pudo subir la imagen. Inténtalo de nuevo.');
+        throw e;
+      }
+    }
     try {
-      await forum.publish(text, category ?? 'varios', title);
+      await forum.publish(text, category ?? 'varios', title, imageUrl);
     } catch (e) {
       setSendError(sendErrorText(e));
       throw e;
@@ -49,8 +61,9 @@ export function ForumFeed({ header, clubId, canPost = true }: { header: ReactNod
           <Composer
             placeholder="Escribe un mensaje..."
             titlePlaceholder="Título (opcional)"
+            allowImage
             sendLabel="Publicar mensaje"
-            sending={forum.publishing}
+            sending={forum.publishing || uploading}
             onSend={publish}
           />
           {sendError ? <Text style={styles.sendError}>{sendError}</Text> : null}

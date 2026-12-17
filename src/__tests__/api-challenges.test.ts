@@ -340,7 +340,7 @@ describe('DELETE /api/challenge-board/:id', () => {
   const deleteAnswers = ({ createdBy = 'u1', role = 'user', taken = false, audience = 'comunidad' } = {}) => {
     answers = [
       [/SELECT id FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
-      [/SELECT created_by, audience FROM challenges/, () => [{ created_by: createdBy, audience }]],
+      [/SELECT created_by, audience, image_url FROM challenges/, () => [{ created_by: createdBy, audience }]],
       [/SELECT role FROM users/, () => [{ role }]],
       [/AS taken/, () => [{ taken }]],
     ];

@@ -1,7 +1,7 @@
 // Rules for POST /api/uploads; the app reuses them from src/lib/uploads.ts.
 
 /** What an uploaded image is for; it is also the folder it is stored in. */
-export const UPLOAD_KINDS = ['avatar', 'book-cover', 'club', 'challenge'] as const;
+export const UPLOAD_KINDS = ['avatar', 'book-cover', 'club', 'challenge', 'post'] as const;
 export type UploadKind = (typeof UPLOAD_KINDS)[number];
 
 /** Largest image the API stores. The app shrinks images well below it before sending them. */

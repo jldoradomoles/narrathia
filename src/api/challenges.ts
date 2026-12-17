@@ -34,6 +34,8 @@ export type BoardChallenge = {
   isMonthly: boolean;
   /** Illustration key (`ChallengeArt`). */
   art: string | null;
+  /** Picture uploaded by the creator of a community challenge, shown instead of `art`; null otherwise. */
+  imageUrl?: string | null;
   /** Narras it gives when completed. */
   reward: number;
   /** Coin of the reward. */
@@ -105,6 +107,8 @@ export type NewChallenge = {
   /** Only for genre_books; null otherwise. */
   genreSlugs: string[] | null;
   months: number;
+  /** A picture already uploaded (useUploadImage, kind `challenge`); left out for the illustration. */
+  imageUrl?: string;
 };
 
 /** Creates a public challenge; readers may create one a month (the API answers 429 past that). */

@@ -37,8 +37,22 @@ export const CHALLENGE_IMAGES: Record<string, ImageSource> = {
   chat: require('../../../assets/images/challenges/chat.webp'),
 };
 
-/** The illustration of a challenge; an unknown key draws the stack of books. */
-export function ChallengeArt({ art, size = 72 }: { art: string | null; size?: number }) {
+/**
+ * The picture of a challenge: the one its creator uploaded (`imageUrl`) or its illustration; an unknown
+ * illustration key draws the stack of books.
+ */
+export function ChallengeArt({ art, imageUrl, size = 72 }: { art: string | null; imageUrl?: string | null; size?: number }) {
+  if (imageUrl) {
+    return (
+      <Image
+        testID="challenge-photo"
+        source={{ uri: imageUrl }}
+        style={{ width: size, height: size, borderRadius: size * 0.18 }}
+        contentFit="cover"
+        accessibilityLabel="Imagen del reto"
+      />
+    );
+  }
   const image = art ? CHALLENGE_IMAGES[art] : undefined;
   if (image) {
     return <Image testID="challenge-art-image" source={image} style={{ width: size, height: size }} contentFit="contain" />;

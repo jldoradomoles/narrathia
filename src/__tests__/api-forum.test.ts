@@ -85,7 +85,7 @@ describe('GET /api/posts', () => {
       items: [
         {
           id: 'p1', title: null, content: '¿Alguna novela histórica?', category: 'preguntas',
-          clubId: null, bookId: null, likeCount: 12, commentCount: 5, likedByMe: true,
+          clubId: null, bookId: null, imageUrl: null, likeCount: 12, commentCount: 5, likedByMe: true,
           createdAt: '2026-12-15T14:20:00Z',
           user: { id: 'u2', username: 'clotilde', displayName: 'Clotilde R.', avatarUrl: 'preset:avatar-2' },
         },
@@ -145,7 +145,7 @@ describe('POST /api/posts', () => {
     expect(res.statusCode).toBe(201);
     expect(res.body).toEqual({
       id: 'p9', title: null, content: 'Acabo de terminar Dune', category: 'varios',
-      clubId: null, bookId: null, likeCount: 0, commentCount: 0, likedByMe: false,
+      clubId: null, bookId: null, imageUrl: null, likeCount: 0, commentCount: 0, likedByMe: false,
       createdAt: '2026-12-15T15:00:00Z',
       user: { id: 'u1', username: 'ana', displayName: 'Ana', avatarUrl: null },
     });

@@ -11,13 +11,17 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import { Image } from 'expo-image';
 import { useCreateChallenge } from '@/api/challenges';
 import { ApiError } from '@/api/client';
 import { useGenres } from '@/api/genres';
+import { useUploadImage } from '@/api/uploads';
 import { NarraCoin } from '@/components/art/ChallengeArt';
 import { Icon } from '@/components/Icon';
+import { ImagePickerButton } from '@/components/ImagePickerButton';
 import { Screen } from '@/components/Screen';
 import { Card, Chip, ScreenHeader } from '@/components/ui';
+import type { PickedImage } from '@/lib/imagePicker';
 import {
   MAX_CHALLENGE_DESCRIPTION,
   MAX_CHALLENGE_GENRES,
@@ -42,6 +46,11 @@ const MONTHS = Array.from({ length: MAX_CHALLENGE_MONTHS }, (_, i) => i + 1);
 export default function NewChallengeScreen() {
   const genres = useGenres();
   const { create, creating } = useCreateChallenge();
+  const { upload, uploading } = useUploadImage();
+  // Picked on the device; uploaded when the challenge is created.
+  const [image, setImage] = useState<PickedImage | null>(null);
+  // Set once uploaded, so trying again does not upload it twice.
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [type, setType] = useState<UserChallengeType>('genre_books');
@@ -53,8 +62,14 @@ export default function NewChallengeScreen() {
   const limits = USER_CHALLENGE_TYPES[type];
   const unit = TYPES.find((t) => t.value === type)!.unit;
   const reward = userChallengeReward(target);
+  const working = creating || uploading;
   const canSubmit =
-    title.trim().length >= MIN_CHALLENGE_TITLE && (type !== 'genre_books' || genreSlugs.length > 0) && !creating;
+    title.trim().length >= MIN_CHALLENGE_TITLE && (type !== 'genre_books' || genreSlugs.length > 0) && !working;
+
+  const chooseImage = (picked: PickedImage | null) => {
+    setImage(picked);
+    setImageUrl(null);
+  };
 
   const chooseType = (next: UserChallengeType) => {
     setType(next);
@@ -73,6 +88,16 @@ export default function NewChallengeScreen() {
 
   const submit = async () => {
     setError(null);
+    let uploaded = imageUrl;
+    if (image && !uploaded) {
+      try {
+        uploaded = await upload('challenge', image.base64);
+        setImageUrl(uploaded);
+      } catch {
+        setError('No se pudo subir la imagen. Inténtalo de nuevo.');
+        return;
+      }
+    }
     try {
       const id = await create({
         title,
@@ -81,6 +106,7 @@ export default function NewChallengeScreen() {
         targetValue: target,
         genreSlugs: type === 'genre_books' ? genreSlugs : null,
         months,
+        ...(uploaded ? { imageUrl: uploaded } : {}),
       });
       router.replace({ pathname: '/retos/[id]', params: { id } });
     } catch (e) {
@@ -188,6 +214,38 @@ export default function NewChallengeScreen() {
             </View>
           </Card>
 
+          <Card style={styles.section}>
+            <Text style={styles.label}>Imagen (opcional)</Text>
+            {image ? (
+              <View style={styles.imageRow}>
+                <Image
+                  source={{ uri: image.uri }}
+                  style={styles.image}
+                  contentFit="cover"
+                  accessible
+                  accessibilityLabel="Imagen elegida"
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Quitar imagen"
+                  onPress={() => chooseImage(null)}
+                  disabled={working}
+                  hitSlop={8}
+                >
+                  <Text style={styles.removeImage}>Quitar imagen</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={styles.hint}>Si no eliges una, el reto llevará una ilustración.</Text>
+            )}
+            <ImagePickerButton
+              kind="challenge"
+              label={image ? 'Cambiar imagen' : 'Añadir imagen'}
+              onPicked={chooseImage}
+              disabled={working}
+            />
+          </Card>
+
           <View style={styles.reward}>
             <NarraCoin size={30} tier="bronce" />
             <Text style={styles.rewardText}>{`Dará ${reward} ${reward === 1 ? 'Narra' : 'Narras'} a quien lo complete`}</Text>
@@ -202,7 +260,7 @@ export default function NewChallengeScreen() {
             onPress={submit}
             style={({ pressed }) => [styles.button, !canSubmit && styles.buttonDisabled, pressed && styles.pressed]}
           >
-            <Text style={styles.buttonText}>{creating ? 'Creando…' : 'Crear reto'}</Text>
+            <Text style={styles.buttonText}>{working ? 'Creando…' : 'Crear reto'}</Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -273,6 +331,10 @@ const styles = StyleSheet.create({
   },
   minus: { width: 14, height: 2.2, borderRadius: 1, backgroundColor: Colors.primary },
   target: { minWidth: 110, textAlign: 'center', fontFamily: Fonts.serifSemiBold, fontSize: 20, color: Colors.text },
+  imageRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
+  image: { width: 88, height: 88, borderRadius: Radius.md, backgroundColor: Colors.chip },
+  removeImage: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
+  hint: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted },
   reward: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   rewardText: { fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.primary },
   error: { fontFamily: Fonts.sansMedium, fontSize: 14, color: Colors.primary, textAlign: 'center' },

@@ -15,6 +15,7 @@ npx tsx db/apply-migration.ts db/migrations/002-scale.sql
 npx tsx db/apply-migration.ts db/migrations/003-forum.sql
 npx tsx db/apply-migration.ts db/migrations/004-challenges.sql
 npx tsx db/apply-migration.ts db/migrations/005-user-challenges.sql
+npx tsx db/apply-migration.ts db/migrations/006-own-images.sql
 ```
 
 Aplícalas **en orden**.
@@ -28,6 +29,7 @@ Aplícalas **en orden**.
 | `003-forum.sql` | Columna `posts.category` (`recomendaciones`, `preguntas`, `varios`), `posts.title` opcional e índices del foro global | Aplicada (2026-12-15) | Aplicada (2026-12-15) |
 | `004-challenges.sql` | Retos de la pestaña Retos: `challenges.type` pasa a texto con CHECK (se borra el enum `challenge_type`), columnas `slug`, `audience`, `is_monthly`, `genre_slugs`, `art`, `sort_order`; `user_challenges.period` (único por usuario, reto y periodo); tabla `challenge_books`; el trigger de monedas también actúa al insertar; inserta los 10 retos de la pestaña | Aplicada (2026-12-15) | Aplicada (2026-12-15) |
 | `005-user-challenges.sql` | Retos creados por los lectores: público `comunidad` en `challenges.audience`, columnas `starts_on` y `ends_on`, índice `challenges_created_by_idx` | Aplicada (2026-12-15) | **Pendiente** |
+| `006-own-images.sql` | Columnas `posts.image_url` y `challenges.image_url` (imágenes subidas a Vercel Blob) | Aplicada (2026-12-17) | **Pendiente** |
 
 ## Antes de desplegar la API en producción
 

@@ -12,7 +12,7 @@ import { overRateLimit } from './_rateLimit';
 import { isValidClubCover } from './_clubEmblems';
 import { randomUUID } from 'node:crypto';
 import { del, put } from '@vercel/blob';
-import { MAX_UPLOAD_BYTES, isJpeg, isUploadKind, isUploadedImage } from './_uploads';
+import { MAX_UPLOAD_BYTES, isJpeg, isUploadKind, isUploadedImage, type UploadKind } from './_uploads';
 import {
   challengeProgress, NARRAS_PER_ACTIVE_DAY, NARRAS_PER_BOOK, periodOf, userChallengeDescription, userChallengeEnd,
   userChallengeReward, validateUserChallenge, type BoardChallenge, type ReaderStats,
@@ -101,6 +101,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 }
 
 // ─── Uploads ───────────────────────────────────────────────────────────────
+
+/**
+ * Deletes from Blob the images this app uploaded (`folder`) that a change or a deletion has left unused.
+ * Anything else (gallery presets, other URLs, null) is ignored. A failure is only logged: the data is already saved.
+ */
+async function deleteUploadedImages(urls: unknown[], folder: UploadKind | UploadKind[]) {
+  const folders = Array.isArray(folder) ? folder : [folder];
+  const images = urls.filter((u): u is string => folders.some((f) => isUploadedImage(u as string | null, f)));
+  if (images.length === 0) return;
+  try { await del(images.length === 1 ? images[0] : images); }
+  catch (err) { console.error('Could not delete images from Blob:', err); }
+}
 
 /** POST /api/uploads { kind, data: base64 JPEG } → { url } of the image stored in Vercel Blob. */
 async function handleUploads(req: VercelRequest, res: VercelResponse) {
@@ -1302,6 +1314,8 @@ type BoardItem = Omit<BoardChallenge, 'targetValue' | 'genreSlugs' | 'slug' | 's
   /** Who created a community challenge; null for Narrathia's own. */
   createdBy: { username: string; displayName: string } | null;
   isMine: boolean;
+  /** Picture its creator uploaded (shown instead of `art`); null for the illustration. */
+  imageUrl: string | null;
 };
 
 /**
@@ -1315,7 +1329,7 @@ async function loadBoard(sql: NeonQueryFunction<false, false>, userId: string, t
   const monthStart = `${month}-01`;
   const [challengeRows, finishedRows, countRows, manualRows, completedRows] = await Promise.all([
     sql`SELECT c.id, c.slug, c.title, c.description, c.type, c.target_value, c.genre_slugs, c.audience, c.is_monthly,
-               c.art, c.narra_quantity, c.narra_tier, c.starts_on::text AS starts_on, c.ends_on::text AS ends_on, c.created_by,
+               c.art, c.image_url, c.narra_quantity, c.narra_tier, c.starts_on::text AS starts_on, c.ends_on::text AS ends_on, c.created_by,
                u.username AS creator_username, u.display_name AS creator_name,
                (SELECT array_agg(g.name ORDER BY g.name) FROM genres g WHERE g.slug = ANY(c.genre_slugs)) AS genre_names
         FROM challenges c LEFT JOIN users u ON u.id = c.created_by
@@ -1380,7 +1394,8 @@ async function loadBoard(sql: NeonQueryFunction<false, false>, userId: string, t
     }
     items.push({
       id: c.id, title: c.title, description: c.description, type: c.type, audience: c.audience,
-      isMonthly: c.isMonthly, art: c.art, reward: c.reward, tier: c.tier, target: c.targetValue,
+      isMonthly: c.isMonthly, art: c.art, imageUrl: extra.get(c.id)?.image_url ?? null,
+      reward: c.reward, tier: c.tier, target: c.targetValue,
       progress: completed ? c.targetValue : progress, manual: c.type === 'manual',
       status: completed ? 'completed' : 'active', endsOn: c.endsOn,
       genreNames: extra.get(c.id)?.genre_names ?? null,
@@ -1434,12 +1449,12 @@ async function createUserChallenge(
   const rows = await sql`
     INSERT INTO challenges
       (title, description, type, target_value, genre_slugs, audience, is_monthly, art, sort_order,
-       is_system, created_by, narra_tier, narra_quantity, starts_on, ends_on)
+       is_system, created_by, narra_tier, narra_quantity, starts_on, ends_on, image_url)
     VALUES
       (${input.title}, ${description}, ${input.type}, ${input.targetValue}, ${input.genreSlugs}, 'comunidad', false,
        ${input.type === 'genre_variety' ? 'compass' : 'books'}, 0,
        false, ${userId}, 'bronce', ${userChallengeReward(input.targetValue)},
-       ${today}, ${userChallengeEnd(today, input.months)})
+       ${today}, ${userChallengeEnd(today, input.months)}, ${input.imageUrl})
     RETURNING id`;
   return res.status(201).json({ id: rows[0].id });
 }
@@ -1477,7 +1492,7 @@ async function deleteUserChallenge(req: VercelRequest, res: VercelResponse) {
   const userId = await boardUserId(req, res, sql);
   if (!userId) return;
   const id = req.query.id as string;
-  const rows = await sql`SELECT created_by, audience FROM challenges WHERE id = ${id}`;
+  const rows = await sql`SELECT created_by, audience, image_url FROM challenges WHERE id = ${id}`;
   if (rows.length === 0) return res.status(404).json({ error: 'Challenge not found' });
   if (rows[0].audience !== 'comunidad') return res.status(403).json({ error: 'Forbidden' });
   const [roleRows, takenRows] = await Promise.all([
@@ -1489,6 +1504,7 @@ async function deleteUserChallenge(req: VercelRequest, res: VercelResponse) {
   if (!isAdmin && rows[0].created_by !== userId) return res.status(403).json({ error: 'Forbidden' });
   if (!isAdmin && takenRows[0]?.taken) return res.status(409).json({ error: 'Someone has already completed it' });
   await sql`DELETE FROM challenges WHERE id = ${id}`;
+  await deleteUploadedImages([rows[0].image_url], 'challenge');
   return res.status(204).end();
 }
 
@@ -1667,7 +1683,7 @@ function clubFields(body: Record<string, unknown>, partial: boolean): { error: s
     fields.description = description;
   }
   if (body.coverUrl !== undefined) {
-    if (!isValidClubCover(body.coverUrl)) return { error: 'coverUrl must be null or a known club emblem' };
+    if (!isValidClubCover(body.coverUrl)) return { error: 'coverUrl must be null, a known club emblem or a club photo' };
     fields.coverUrl = body.coverUrl;
   }
   return fields;
@@ -1779,7 +1795,10 @@ async function handleClubsId(req: VercelRequest, res: VercelResponse) {
   if (!(await isClubAdmin(sql, id, club.creator_id as string, userId)))
     return res.status(403).json({ error: 'Forbidden: club admin required' });
   if (req.method === 'DELETE') {
+    // The club's posts go with it (ON DELETE CASCADE), and so do their images.
+    const postImages = await sql`SELECT p.image_url FROM posts p WHERE p.club_id = ${id} AND p.image_url IS NOT NULL`;
     await sql`DELETE FROM clubs WHERE id = ${id}`;
+    await deleteUploadedImages([club.cover_url, ...postImages.map((r) => r.image_url)], ['club', 'post']);
     return res.status(204).end();
   }
   const fields = clubFields(req.body ?? {}, true);
@@ -1792,6 +1811,8 @@ async function handleClubsId(req: VercelRequest, res: VercelResponse) {
       cover_url   = ${coverUrl    !== undefined ? coverUrl    : sql.unsafe('cover_url')}
     WHERE id = ${id}
   `;
+  // The photo this change replaces, deleted once the new cover is saved.
+  if (coverUrl !== undefined && coverUrl !== club.cover_url) await deleteUploadedImages([club.cover_url], 'club');
   return res.status(200).json(await clubDetail(sql, id, clerkId));
 }
 
@@ -2043,7 +2064,7 @@ function forumText(value: unknown): string | null {
 type PostRow = Record<string, unknown>;
 const postJson = (r: PostRow) => ({
   id: r.id, title: r.title, content: r.content, category: r.category, clubId: r.club_id, bookId: r.book_id,
-  likeCount: r.like_count, commentCount: r.comment_count, likedByMe: r.liked_by_me === true,
+  imageUrl: r.image_url ?? null, likeCount: r.like_count, commentCount: r.comment_count, likedByMe: r.liked_by_me === true,
   createdAt: r.created_at,
   user: { id: r.user_id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url },
 });
@@ -2063,7 +2084,7 @@ async function handlePosts(req: VercelRequest, res: VercelResponse) {
     if (clubId && !(await canSeeClub(sql, clubId, clerkId))) return res.status(404).json({ error: 'Club not found' });
     const [items, countRows] = await Promise.all([
       sql`
-        SELECT p.id, p.title, p.content, p.category, p.club_id, p.book_id, p.created_at,
+        SELECT p.id, p.title, p.content, p.category, p.club_id, p.book_id, p.image_url, p.created_at,
                u.id AS user_id, u.username, u.display_name, u.avatar_url,
                (SELECT COUNT(*)::int FROM post_likes pl WHERE pl.post_id = p.id) AS like_count,
                (SELECT COUNT(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count,
@@ -2087,7 +2108,7 @@ async function handlePosts(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
-  const { title, content, category = 'varios', clubId, bookId } = req.body ?? {};
+  const { title, content, category = 'varios', clubId, bookId, imageUrl = null } = req.body ?? {};
   const text = forumText(content);
   if (!text) return res.status(400).json({ error: `content is required (at most ${MAX_FORUM_TEXT} characters)` });
   if (!(POST_CATEGORIES as readonly string[]).includes(category))
@@ -2095,6 +2116,8 @@ async function handlePosts(req: VercelRequest, res: VercelResponse) {
   const cleanTitle = typeof title === 'string' && title.trim() ? title.trim() : null;
   if (cleanTitle && cleanTitle.length > MAX_POST_TITLE)
     return res.status(400).json({ error: `title must be at most ${MAX_POST_TITLE} characters` });
+  if (imageUrl !== null && !isUploadedImage(imageUrl, 'post'))
+    return res.status(400).json({ error: 'imageUrl must be an image uploaded for posts' });
   if (await overRateLimit(sql, clerkId, 'post-create')) return res.status(429).json({ error: 'Too many requests' });
   const callerRows = await sql`SELECT id, username, display_name, avatar_url FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
@@ -2107,9 +2130,9 @@ async function handlePosts(req: VercelRequest, res: VercelResponse) {
     if (memberRows.length === 0) return res.status(403).json({ error: 'Forbidden: must be a member of this club' });
   }
   const inserted = await sql`
-    INSERT INTO posts (user_id, title, content, category, club_id, book_id)
-    VALUES (${userId}, ${cleanTitle}, ${text}, ${category}, ${clubId ?? null}, ${bookId ?? null})
-    RETURNING id, title, content, category, club_id, book_id, created_at
+    INSERT INTO posts (user_id, title, content, category, club_id, book_id, image_url)
+    VALUES (${userId}, ${cleanTitle}, ${text}, ${category}, ${clubId ?? null}, ${bookId ?? null}, ${imageUrl})
+    RETURNING id, title, content, category, club_id, book_id, image_url, created_at
   `;
   return res.status(201).json(postJson({
     ...inserted[0], like_count: 0, comment_count: 0, liked_by_me: false,
@@ -2124,7 +2147,7 @@ async function handlePostsId(req: VercelRequest, res: VercelResponse) {
   const id  = req.query.id as string;
   const viewer = await viewerClerkId(req);
   const postRows = await sql`
-    SELECT p.id, p.user_id, p.title, p.content, p.category, p.club_id, p.book_id, p.created_at, p.updated_at,
+    SELECT p.id, p.user_id, p.title, p.content, p.category, p.club_id, p.book_id, p.image_url, p.created_at, p.updated_at,
            u.username, u.display_name, u.avatar_url,
            (SELECT COUNT(*)::int FROM post_likes pl WHERE pl.post_id = p.id) AS like_count,
            (SELECT COUNT(*)::int FROM comments c WHERE c.post_id = p.id) AS comment_count,
@@ -2150,6 +2173,7 @@ async function handlePostsId(req: VercelRequest, res: VercelResponse) {
   if (!isAuthor && !isAdmin) return res.status(403).json({ error: 'Forbidden: author or admin required' });
   if (req.method === 'DELETE') {
     await sql`DELETE FROM posts WHERE id = ${id}`;
+    await deleteUploadedImages([post.image_url], 'post');
     return res.status(204).end();
   }
   const { title, content } = req.body ?? {};

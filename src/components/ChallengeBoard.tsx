@@ -98,7 +98,7 @@ function ChallengeCard({ challenge }: { challenge: BoardChallenge }) {
       onPress={() => router.push({ pathname: '/retos/[id]', params: { id: challenge.id } })}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
-      <ChallengeArt art={challenge.art} size={68} />
+      <ChallengeArt art={challenge.art} imageUrl={challenge.imageUrl} size={68} />
       <View style={styles.body}>
         <Text style={styles.title}>{challenge.title}</Text>
         {challenge.description ? <Text style={styles.description}>{challenge.description}</Text> : null}

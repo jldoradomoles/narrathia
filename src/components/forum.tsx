@@ -4,9 +4,11 @@ import { Image } from 'expo-image';
 import { ApiError } from '@/api/client';
 import { POST_CATEGORIES, type ForumPost, type ForumUser, type PostCategory } from '@/api/forum';
 import { avatarSource, isRemoteAvatar } from '@/lib/avatars';
+import type { PickedImage } from '@/lib/imagePicker';
 import { formatPostDate } from '@/lib/forumDate';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 import { Icon, type IconName } from './Icon';
+import { ImagePickerButton } from './ImagePickerButton';
 
 const MAX_LENGTH = 2000;
 const MAX_TITLE_LENGTH = 120;
@@ -81,6 +83,15 @@ export function PostCard({
           </Text>
         </View>
       </View>
+      {post.imageUrl ? (
+        <Image
+          source={{ uri: post.imageUrl }}
+          style={styles.postImage}
+          contentFit="cover"
+          accessible
+          accessibilityLabel="Imagen del mensaje"
+        />
+      ) : null}
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
@@ -110,24 +121,28 @@ export function PostCard({
 
 /**
  * The pill where a message or comment is written, with its send button.
- * With `titlePlaceholder`, an optional one-line title goes above it (forum messages, not comments).
+ * With `titlePlaceholder`, an optional one-line title goes above it, and with `allowImage` an image from the
+ * device can go with it (forum messages, not comments). The image is not uploaded here: `onSend` gets it.
  */
 export function Composer({
   placeholder,
   titlePlaceholder,
+  allowImage = false,
   sendLabel,
   sending,
   onSend,
 }: {
   placeholder: string;
   titlePlaceholder?: string;
+  allowImage?: boolean;
   sendLabel: string;
   sending: boolean;
-  /** Resolves when sent (the text and title are then cleared); rejects to keep them. */
-  onSend: (text: string, title?: string) => Promise<void>;
+  /** Resolves when sent (the text, title and image are then cleared); rejects to keep them. */
+  onSend: (text: string, title?: string, image?: PickedImage) => Promise<void>;
 }) {
   const [text, setText] = useState('');
   const [title, setTitle] = useState('');
+  const [image, setImage] = useState<PickedImage | null>(null);
   const trimmed = text.trim();
   const canSend = !!trimmed && !sending;
 
@@ -135,9 +150,10 @@ export function Composer({
     if (!canSend) return;
     try {
       const cleanTitle = title.trim();
-      await (titlePlaceholder && cleanTitle ? onSend(trimmed, cleanTitle) : onSend(trimmed));
+      await onSend(trimmed, titlePlaceholder && cleanTitle ? cleanTitle : undefined, image ?? undefined);
       setText('');
       setTitle('');
+      setImage(null);
     } catch {
       // The caller tells the user; the text stays so they can try again.
     }
@@ -173,20 +189,47 @@ export function Composer({
     </View>
   );
 
-  if (!titlePlaceholder) return pill;
+  if (!titlePlaceholder && !allowImage) return pill;
   return (
     <View style={styles.composerStack}>
-      <TextInput
-        placeholder={titlePlaceholder}
-        placeholderTextColor={Colors.placeholder}
-        style={styles.titleInput}
-        value={title}
-        onChangeText={setTitle}
-        maxLength={MAX_TITLE_LENGTH}
-        editable={!sending}
-        returnKeyType="next"
-      />
+      {titlePlaceholder ? (
+        <TextInput
+          placeholder={titlePlaceholder}
+          placeholderTextColor={Colors.placeholder}
+          style={styles.titleInput}
+          value={title}
+          onChangeText={setTitle}
+          maxLength={MAX_TITLE_LENGTH}
+          editable={!sending}
+          returnKeyType="next"
+        />
+      ) : null}
       {pill}
+      {allowImage ? (
+        image ? (
+          <View style={styles.attached}>
+            <Image
+              source={{ uri: image.uri }}
+              style={styles.attachedImage}
+              contentFit="cover"
+              accessible
+              accessibilityLabel="Imagen elegida"
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Quitar imagen"
+              onPress={() => setImage(null)}
+              disabled={sending}
+              hitSlop={8}
+              style={({ pressed }) => [styles.removeImage, pressed && styles.pressed]}
+            >
+              <Icon name="x" size={16} color={Colors.white} strokeWidth={2.2} />
+            </Pressable>
+          </View>
+        ) : (
+          <ImagePickerButton kind="post" label="Añadir imagen" onPicked={setImage} disabled={sending} />
+        )
+      ) : null}
     </View>
   );
 }
@@ -223,6 +266,20 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: 22, marginTop: 12, paddingLeft: 74 },
   action: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   count: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.text },
+  postImage: { width: '100%', aspectRatio: 4 / 3, borderRadius: Radius.md, marginTop: 12, backgroundColor: Colors.chip },
+  attached: { alignSelf: 'center' },
+  attachedImage: { width: 160, aspectRatio: 4 / 3, borderRadius: Radius.md, backgroundColor: Colors.chip },
+  removeImage: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primary,
+  },
   spacer: { flex: 1 },
   composer: {
     flexDirection: 'row',

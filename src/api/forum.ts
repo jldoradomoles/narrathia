@@ -20,6 +20,8 @@ export type ForumPost = {
   category: PostCategory;
   clubId: string | null;
   bookId: string | null;
+  /** Image uploaded with the message (POST /api/uploads, kind `post`), or null. */
+  imageUrl: string | null;
   likeCount: number;
   commentCount: number;
   likedByMe: boolean;
@@ -117,9 +119,9 @@ export function useForum({ category = null, clubId }: ForumFilter) {
     }
   }, [hasMore, loadingMore, offset, pagePath]);
 
-  /** Publishes a message, with an optional title. Rejects with an ApiError when it fails. */
+  /** Publishes a message, with an optional title and image (already uploaded). Rejects with an ApiError when it fails. */
   const publish = useCallback(
-    async (content: string, postCategory: PostCategory, title?: string) => {
+    async (content: string, postCategory: PostCategory, title?: string, imageUrl?: string) => {
       setPublishing(true);
       try {
         const body = {
@@ -127,6 +129,7 @@ export function useForum({ category = null, clubId }: ForumFilter) {
           content,
           category: postCategory,
           ...(clubId ? { clubId } : {}),
+          ...(imageUrl ? { imageUrl } : {}),
         };
         const created = await apiPost<ForumPost>('/api/posts', body, await getTokenRef.current());
         markDataChanged();

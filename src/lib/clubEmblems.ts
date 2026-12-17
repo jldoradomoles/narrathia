@@ -24,3 +24,6 @@ export function clubEmblemOf(coverUrl: string | null): ClubEmblemInfo | null {
   if (!coverUrl?.startsWith('preset:')) return null;
   return CLUB_EMBLEMS.find((e) => e.key === coverUrl.slice(7)) ?? null;
 }
+
+/** Whether a club's cover_url is a photo uploaded for it (and not an emblem). */
+export const isClubPhoto = (coverUrl: string | null): coverUrl is string => !!coverUrl?.startsWith('https://');

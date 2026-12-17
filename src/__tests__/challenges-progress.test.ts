@@ -121,7 +121,7 @@ describe('validateUserChallenge', () => {
   it('accepts and tidies a valid challenge', () => {
     expect(validateUserChallenge(good)).toEqual({
       ok: true,
-      value: { title: 'Fantasía a tope', description: null, type: 'genre_books', targetValue: 10, genreSlugs: ['fantasia'], months: 2 },
+      value: { title: 'Fantasía a tope', description: null, type: 'genre_books', targetValue: 10, genreSlugs: ['fantasia'], months: 2, imageUrl: null },
     });
     expect(validateUserChallenge({ ...good, type: 'genre_variety', targetValue: 6, genreSlugs: ['x'] })).toMatchObject({
       ok: true,
@@ -141,6 +141,8 @@ describe('validateUserChallenge', () => {
     ['one distinct genre', { type: 'genre_variety', targetValue: 1 }],
     ['four months', { months: 4 }],
     ['a broken number', { targetValue: 2.5 }],
+    ['an image from elsewhere', { imageUrl: 'https://example.com/challenge/a.jpg' }],
+    ['an image uploaded for something else', { imageUrl: 'https://abc.public.blob.vercel-storage.com/avatar/a.jpg' }],
   ])('refuses %s', (_label, change) => {
     expect(validateUserChallenge({ ...good, ...change }).ok).toBe(false);
   });

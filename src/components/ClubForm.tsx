@@ -1,16 +1,20 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MAX_CLUB_DESCRIPTION, MAX_CLUB_NAME } from '@/api/clubs';
+import { useUploadImage } from '@/api/uploads';
 import { ClubEmblem } from '@/components/ClubEmblem';
+import { ImagePickerButton } from '@/components/ImagePickerButton';
 import { Card } from '@/components/ui';
-import { CLUB_EMBLEMS, clubEmblemUrl } from '@/lib/clubEmblems';
+import { CLUB_EMBLEMS, clubEmblemUrl, isClubPhoto } from '@/lib/clubEmblems';
+import type { PickedImage } from '@/lib/imagePicker';
 import { Colors, Fonts, Radius, Shadows, Spacing } from '@/theme';
 
 export type ClubFormValues = { name: string; description: string; coverUrl: string | null };
 
 /**
- * A club's emblem, name and description, for creating or editing it. The button stays disabled while the
- * name is empty, while `busy`, and (when editing, i.e. `initial.name` is set) while nothing changed.
+ * A club's emblem (or its own photo), name and description, for creating or editing it. The button stays
+ * disabled while the name is empty, while `busy`, and (when editing, i.e. `initial.name` is set) while nothing
+ * changed. A photo just picked is uploaded on submit, and `onSubmit` gets its URL as `coverUrl`.
  */
 export function ClubForm({
   initial,
@@ -29,11 +33,52 @@ export function ClubForm({
 }) {
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description);
-  const [coverUrl, setCoverUrl] = useState(initial.coverUrl);
+  const { upload, uploading } = useUploadImage();
+  // The club's photo: the saved one (only `uri`) or one just picked (with `base64`, not uploaded yet).
+  const [photo, setPhoto] = useState<{ uri: string; base64?: string } | null>(
+    isClubPhoto(initial.coverUrl) ? { uri: initial.coverUrl } : null,
+  );
+  const [photoSelected, setPhotoSelected] = useState(isClubPhoto(initial.coverUrl));
+  // The emblem (or none) chosen in the grid, used while the photo is not selected.
+  const [emblemUrl, setEmblemUrl] = useState<string | null>(isClubPhoto(initial.coverUrl) ? null : initial.coverUrl);
+  const [uploadFailed, setUploadFailed] = useState(false);
+  const working = busy || uploading;
+  const photoToUpload = photoSelected && photo?.base64 ? photo.base64 : null;
+  const coverUrl = photoSelected && photo ? photo.uri : emblemUrl;
   const editing = initial.name.length > 0;
   const changed =
-    name.trim() !== initial.name.trim() || description.trim() !== initial.description.trim() || coverUrl !== initial.coverUrl;
-  const canSubmit = name.trim().length > 0 && !busy && (!editing || changed);
+    name.trim() !== initial.name.trim() ||
+    description.trim() !== initial.description.trim() ||
+    coverUrl !== initial.coverUrl ||
+    photoToUpload !== null;
+  const canSubmit = name.trim().length > 0 && !working && (!editing || changed);
+
+  const chooseEmblem = (url: string | null) => {
+    setEmblemUrl(url);
+    setPhotoSelected(false);
+  };
+
+  const choosePhoto = (image: PickedImage) => {
+    setPhoto(image);
+    setPhotoSelected(true);
+    setUploadFailed(false);
+  };
+
+  const submit = async () => {
+    setUploadFailed(false);
+    let cover = coverUrl;
+    if (photoToUpload) {
+      try {
+        cover = await upload('club', photoToUpload);
+        // Uploaded: a second try must not upload it again.
+        setPhoto({ uri: cover });
+      } catch {
+        setUploadFailed(true);
+        return;
+      }
+    }
+    onSubmit({ name, description, coverUrl: cover });
+  };
 
   const options: { url: string | null; label: string }[] = [
     { url: null, label: 'Sin emblema' },
@@ -46,15 +91,28 @@ export function ClubForm({
         <Card style={styles.section}>
           <Text style={styles.label}>Emblema</Text>
           <View style={styles.grid}>
+            {photo ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Foto del club"
+                accessibilityState={{ selected: photoSelected }}
+                onPress={() => setPhotoSelected(true)}
+                style={[styles.option, photoSelected && styles.optionSelected]}
+              >
+                <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                  <ClubEmblem coverUrl={photo.uri} size={52} />
+                </View>
+              </Pressable>
+            ) : null}
             {options.map((o) => {
-              const selected = coverUrl === o.url;
+              const selected = !photoSelected && emblemUrl === o.url;
               return (
                 <Pressable
                   key={o.label}
                   accessibilityRole="button"
                   accessibilityLabel={o.label}
                   accessibilityState={{ selected }}
-                  onPress={() => setCoverUrl(o.url)}
+                  onPress={() => chooseEmblem(o.url)}
                   style={[styles.option, selected && styles.optionSelected]}
                 >
                   <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
@@ -64,6 +122,7 @@ export function ClubForm({
               );
             })}
           </View>
+          <ImagePickerButton kind="club" label="Usar una foto" onPicked={choosePhoto} disabled={working} />
         </Card>
         <Card style={styles.section}>
           <View style={styles.field}>
@@ -95,16 +154,20 @@ export function ClubForm({
             />
           </View>
         </Card>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {uploadFailed ? (
+          <Text style={styles.error}>No se pudo subir la foto. Inténtalo de nuevo.</Text>
+        ) : error ? (
+          <Text style={styles.error}>{error}</Text>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={submitLabel}
           accessibilityState={{ disabled: !canSubmit }}
           disabled={!canSubmit}
-          onPress={() => onSubmit({ name, description, coverUrl })}
+          onPress={() => void submit()}
           style={[styles.button, !canSubmit && styles.buttonDisabled]}
         >
-          <Text style={styles.buttonText}>{busy ? busyLabel : submitLabel}</Text>
+          <Text style={styles.buttonText}>{working ? busyLabel : submitLabel}</Text>
         </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
