@@ -63,6 +63,21 @@ describe('GET /api/books sort', () => {
     expect(orderOf()).toBe('b.avg_rating DESC NULLS LAST, b.rating_count DESC, b.title');
   });
 
+  it('orders by most reviews, and at random among equals, with sort=popular', async () => {
+    await list({ sort: 'popular' });
+    expect(orderOf()).toBe('b.rating_count DESC, random()');
+  });
+
+  it('keeps the same random order on every page when sort=popular has a seed', async () => {
+    await list({ sort: 'popular', seed: '12345', offset: '10' });
+    expect(orderOf()).toBe("b.rating_count DESC, md5(b.id::text || '12345'), b.id");
+  });
+
+  it.each(['abc', '0', '-1', '2147483648', "1' OR '1"])('rejects the seed %p', async (seed) => {
+    const res = await list({ sort: 'popular', seed });
+    expect(res.statusCode).toBe(400);
+  });
+
   it('orders by newest with sort=recent', async () => {
     await list({ sort: 'recent' });
     expect(orderOf()).toBe('b.created_at DESC, b.title');

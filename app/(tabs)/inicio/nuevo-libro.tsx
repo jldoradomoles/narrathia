@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { coverColors, type BookType, type IsbnLookup, type NewBook } from '@/api/books';
+import { coverColors, type BookType, type IsbnLookup, type NewBook, type SimilarBook } from '@/api/books';
 import { ApiError } from '@/api/client';
 import { useGenres } from '@/api/genres';
 import { useNewBook } from '@/api/newBook';
@@ -82,7 +82,7 @@ function toNewBook(form: Form): NewBook | string {
 }
 
 export default function NewBookScreen() {
-  const { lookup, create } = useNewBook();
+  const { lookup, create, similar, addIsbn } = useNewBook();
   const [mode, setMode] = useState<Mode>('scan');
   const [form, setForm] = useState<Form>(EMPTY);
   const [notice, setNotice] = useState<string | null>(null);
@@ -91,6 +91,8 @@ export default function NewBookScreen() {
   const [scanMessage, setScanMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Catalogue books that seem to be the one being added: the person says whether it is one of them. */
+  const [matches, setMatches] = useState<{ book: NewBook; items: SimilarBook[] } | null>(null);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -149,6 +151,22 @@ export default function NewBookScreen() {
     setError(null);
     setSaving(true);
     try {
+      // A book imported without ISBN would be added twice when someone scans it: ask first.
+      let items: SimilarBook[] = [];
+      try {
+        items = await similar(book.title, book.author);
+      } catch {
+        // The check must not stop the person from adding the book.
+      }
+      if (items.length) setMatches({ book, items });
+      else await addNew(book);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addNew = async (book: NewBook) => {
+    try {
       const id = await create(book);
       router.replace(`/biblioteca/${id}`);
     } catch (e) {
@@ -157,6 +175,7 @@ export default function NewBookScreen() {
         try {
           const result = await lookup(book.isbn);
           if (result.book) {
+            setMatches(null);
             setExisting(result.book);
             return;
           }
@@ -169,6 +188,33 @@ export default function NewBookScreen() {
           ? 'Has dado de alta muchos libros hoy. Podrás añadir más mañana.'
           : 'No se pudo dar de alta el libro. Inténtalo de nuevo.',
       );
+    }
+  };
+
+  /** It is this catalogue book: it gets the ISBN if it had none, and its page opens. */
+  const chooseMatch = async (match: SimilarBook) => {
+    if (!matches) return;
+    const { book } = matches;
+    setError(null);
+    setSaving(true);
+    try {
+      if (book.isbn && !match.isbn) await addIsbn(match.id, book);
+      router.replace(`/biblioteca/${match.id}`);
+    } catch (e) {
+      // 409: someone gave it an ISBN meanwhile. The book is still the right one.
+      if (e instanceof ApiError && e.status === 409) router.replace(`/biblioteca/${match.id}`);
+      else setError('No se pudo guardar. Inténtalo de nuevo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addAnyway = async () => {
+    if (!matches) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await addNew(matches.book);
     } finally {
       setSaving(false);
     }
@@ -176,6 +222,7 @@ export default function NewBookScreen() {
 
   const startOver = () => {
     setExisting(null);
+    setMatches(null);
     setForm(EMPTY);
     setNotice(null);
     setError(null);
@@ -192,6 +239,19 @@ export default function NewBookScreen() {
 
         {existing ? (
           <ExistingBook book={existing} onAnother={startOver} />
+        ) : matches ? (
+          <PossibleMatches
+            items={matches.items}
+            saving={saving}
+            error={error}
+            onChoose={chooseMatch}
+            onAddAnyway={addAnyway}
+            onBack={() => {
+              setMatches(null);
+              setError(null);
+              setMode('manual');
+            }}
+          />
         ) : mode === 'scan' ? (
           <Scanner searching={searching} message={scanMessage} onMessage={setScanMessage} onIsbn={search} />
         ) : (
@@ -344,6 +404,69 @@ function ExistingBook({ book, onAnother }: { book: Existing; onAnother: () => vo
       </Pressable>
       <Pressable accessibilityRole="button" onPress={onAnother} hitSlop={8}>
         <Text style={styles.link}>Dar de alta otro libro</Text>
+      </Pressable>
+    </Card>
+  );
+}
+
+function PossibleMatches({
+  items,
+  saving,
+  error,
+  onChoose,
+  onAddAnyway,
+  onBack,
+}: {
+  items: SimilarBook[];
+  saving: boolean;
+  error: string | null;
+  onChoose: (book: SimilarBook) => void;
+  onAddAnyway: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <Card style={[styles.block, styles.center]}>
+      <Text style={styles.existingTitle}>¿Es alguno de estos libros?</Text>
+      <Text style={styles.centerText}>
+        Ya hay en Narrathia libros con el mismo título y autor. Si es uno de ellos, no hace falta darlo de alta.
+      </Text>
+      {items.map((book) => (
+        <View key={book.id} style={styles.matchRow}>
+          <Cover colors={coverColors(book.id)} width={44} height={60} />
+          <View style={styles.flex}>
+            <Text style={styles.matchTitle} numberOfLines={2}>
+              {book.title}
+            </Text>
+            <Text style={styles.matchAuthor} numberOfLines={1}>
+              {book.author}
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Es este: ${book.title}`}
+            accessibilityState={{ disabled: saving }}
+            disabled={saving}
+            onPress={() => onChoose(book)}
+            style={({ pressed }) => [styles.matchButton, pressed && { opacity: 0.85 }]}
+          >
+            <Text style={styles.secondaryText}>Es este</Text>
+          </Pressable>
+        </View>
+      ))}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="No, es otro libro"
+        accessibilityState={{ busy: saving, disabled: saving }}
+        disabled={saving}
+        onPress={onAddAnyway}
+        style={({ pressed }) => [styles.save, styles.full, (pressed || saving) && { opacity: 0.9 }]}
+      >
+        {saving ? <ActivityIndicator color={Colors.white} /> : <Icon name="plus" size={18} color={Colors.white} />}
+        <Text style={styles.saveText}>No, es otro libro</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Volver al formulario" onPress={onBack} hitSlop={8}>
+        <Text style={styles.link}>Volver al formulario</Text>
       </Pressable>
     </Card>
   );
@@ -599,6 +722,29 @@ const styles = StyleSheet.create({
   hint: { marginTop: 8, fontFamily: Fonts.sansItalic, fontSize: 12, color: Colors.textMuted, textAlign: 'center' },
   center: { alignItems: 'center', gap: 12 },
   centerText: { fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20, color: Colors.textBody, textAlign: 'center' },
+  matchRow: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    backgroundColor: Colors.white,
+  },
+  matchTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 15, color: Colors.text },
+  matchAuthor: { marginTop: 2, fontFamily: Fonts.sans, fontSize: 12.5, color: Colors.textMuted },
+  matchButton: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.chipBorderStrong,
+    backgroundColor: Colors.chip,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   existingTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 18, color: Colors.primary, textAlign: 'center' },
   notice: {
     marginTop: 14,

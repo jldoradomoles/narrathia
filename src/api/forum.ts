@@ -20,6 +20,8 @@ export type ForumPost = {
   category: PostCategory;
   clubId: string | null;
   bookId: string | null;
+  /** Image uploaded with the message (POST /api/uploads, kind `post`), or null. */
+  imageUrl: string | null;
   likeCount: number;
   commentCount: number;
   likedByMe: boolean;
@@ -50,11 +52,14 @@ type ForumState =
   | { state: 'error'; status: number }
   | { state: 'ready'; items: ForumPost[]; total: number };
 
+/** Which posts a forum shows: a club's wall (`clubId`) or the global forum, optionally by `category`. */
+export type ForumFilter = { category?: PostCategory | null; clubId?: string };
+
 /**
- * The global forum, newest first, filtered by `category` (null = every category), 20 posts at a time.
- * Also publishes, likes and deletes posts, updating the list in place.
+ * A forum, newest first, 20 posts at a time: the global one filtered by `category` (none = every category),
+ * or a club's wall. Also publishes, likes and deletes posts, updating the list in place.
  */
-export function useForum(category: PostCategory | null) {
+export function useForum({ category = null, clubId }: ForumFilter) {
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -66,8 +71,9 @@ export function useForum(category: PostCategory | null) {
 
   const pagePath = useCallback(
     (offset: number) =>
-      `/api/posts?scope=global${category ? `&category=${category}` : ''}&limit=${PAGE_SIZE}&offset=${offset}`,
-    [category],
+      `/api/posts?${clubId ? `clubId=${encodeURIComponent(clubId)}&` : ''}${category ? `category=${category}&` : ''}` +
+      `limit=${PAGE_SIZE}&offset=${offset}`,
+    [category, clubId],
   );
 
   useEffect(() => {
@@ -113,12 +119,19 @@ export function useForum(category: PostCategory | null) {
     }
   }, [hasMore, loadingMore, offset, pagePath]);
 
-  /** Publishes a message. Rejects with an ApiError when it fails. */
+  /** Publishes a message, with an optional title and image (already uploaded). Rejects with an ApiError when it fails. */
   const publish = useCallback(
-    async (content: string, postCategory: PostCategory) => {
+    async (content: string, postCategory: PostCategory, title?: string, imageUrl?: string) => {
       setPublishing(true);
       try {
-        const created = await apiPost<ForumPost>('/api/posts', { content, category: postCategory }, await getTokenRef.current());
+        const body = {
+          ...(title?.trim() ? { title: title.trim() } : {}),
+          content,
+          category: postCategory,
+          ...(clubId ? { clubId } : {}),
+          ...(imageUrl ? { imageUrl } : {}),
+        };
+        const created = await apiPost<ForumPost>('/api/posts', body, await getTokenRef.current());
         markDataChanged();
         if (!category || created.category === category) {
           updateItems((items, total) => ({ items: [created, ...items], total: total + 1 }));
@@ -128,7 +141,7 @@ export function useForum(category: PostCategory | null) {
         setPublishing(false);
       }
     },
-    [category],
+    [category, clubId],
   );
 
   /** Likes or unlikes a post at once, and puts it back if the API fails. */

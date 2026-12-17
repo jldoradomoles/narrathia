@@ -43,6 +43,14 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Narrathia usa tus fotos para que elijas una imagen, como tu foto de perfil.",
+          "cameraPermission": "Narrathia usa la cámara para que hagas una foto, como tu foto de perfil.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {

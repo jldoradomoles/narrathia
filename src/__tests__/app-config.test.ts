@@ -19,6 +19,14 @@ describe('app.json', () => {
     });
   });
 
+  it('explains in Spanish why the image picker needs the photos and the camera, without the microphone', () => {
+    expect(optionsOf('expo-image-picker')).toEqual({
+      photosPermission: 'Narrathia usa tus fotos para que elijas una imagen, como tu foto de perfil.',
+      cameraPermission: 'Narrathia usa la cámara para que hagas una foto, como tu foto de perfil.',
+      microphonePermission: false,
+    });
+  });
+
   it('requires Android 10 (API 29) or later', () => {
     expect(optionsOf('expo-build-properties')).toMatchObject({
       android: { minSdkVersion: 29 },

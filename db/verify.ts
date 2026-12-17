@@ -33,6 +33,11 @@ const EXPECTED_TABLES = [
   // Migración 002
   'isbn_lookups',
   'api_rate_limits',
+  // Migración 004
+  'challenge_books',
+  // Migración 007
+  'annual_reading_winners',
+  'annual_reading_results',
 ];
 
 async function verify() {

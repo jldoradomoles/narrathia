@@ -45,12 +45,18 @@ function mockApi({
   lookup = { isbn: ISBN, book: null, found: FOUND } as unknown,
   createStatus = 201,
   lookupStatus = 200,
+  similar = [] as unknown[],
+  addIsbnStatus = 200,
 } = {}) {
   const calls: Call[] = [];
   global.fetch = jest.fn((url: string, init?: { method?: string; body?: string }) => {
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(init.body) : undefined;
     calls.push({ method, url, body });
+    if (url.includes('/api/books/similar?')) return json(200, { items: similar });
+    if (method === 'POST' && /\/api\/books\/[^/]+\/isbn$/.test(url)) {
+      return addIsbnStatus === 200 ? json(200, { id: 'x' }) : json(addIsbnStatus, { error: 'x' });
+    }
     if (url.includes('/api/books/isbn/')) return lookupStatus === 200 ? json(200, lookup) : json(lookupStatus, { error: 'x' });
     if (method === 'POST' && url.endsWith('/api/books')) {
       return createStatus === 201 ? json(201, { id: NEW_ID }) : json(createStatus, { error: 'x' });
@@ -258,5 +264,72 @@ describe('Dar de alta un libro', () => {
     expect(
       await screen.findByText('Has buscado muchos libros en poco tiempo. Espera un rato o rellena los datos a mano.'),
     ).toBeTruthy();
+  });
+
+  describe('when a similar book is already in Narrathia', () => {
+    const OLD = { id: 'b-old', title: 'Cien años de soledad', author: 'García Márquez, Gabriel', isbn: null };
+
+    it('asks first, and gives the scanned ISBN to the chosen book instead of adding another', async () => {
+      const calls = mockApi({ similar: [OLD] });
+      await openAddBook();
+      await scan(ISBN);
+      await screen.findByText('Hemos rellenado los datos que encontramos. Revísalos antes de guardar.');
+      await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+
+      expect(await screen.findByText('¿Es alguno de estos libros?')).toBeTruthy();
+      const asked = calls.find((c) => c.url.includes('/api/books/similar?'));
+      expect(asked?.url).toContain(`title=${encodeURIComponent('Cien años de soledad')}`);
+      expect(asked?.url).toContain(`author=${encodeURIComponent('Gabriel García Márquez')}`);
+      expect(screen.getByText('García Márquez, Gabriel')).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Es este: Cien años de soledad' }));
+      const added = calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/books/b-old/isbn'));
+      expect(added?.body).toMatchObject({ isbn: ISBN, title: 'Cien años de soledad', coverUrl: FOUND.coverUrl });
+      expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/books'))).toBe(false);
+      expect(screen).toHavePathname('/biblioteca/b-old');
+    });
+
+    it('adds the book anyway when the person says it is another one', async () => {
+      const calls = mockApi({ similar: [OLD] });
+      await openManual();
+      await fireEvent.changeText(screen.getByLabelText('Título'), 'Cien años de soledad');
+      await fireEvent.changeText(screen.getByLabelText('Autor o autora'), 'Gabriel García Márquez');
+      await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+      await fireEvent.press(await screen.findByRole('button', { name: 'No, es otro libro' }));
+      expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/books'))).toBe(true);
+      expect(screen).toHavePathname(`/biblioteca/${NEW_ID}`);
+    });
+
+    it('only opens the chosen book when there is no ISBN to give it', async () => {
+      const calls = mockApi({ similar: [{ ...OLD, isbn: '9788420471839' }] });
+      await openManual();
+      await fireEvent.changeText(screen.getByLabelText('Título'), 'Cien años de soledad');
+      await fireEvent.changeText(screen.getByLabelText('Autor o autora'), 'Gabriel García Márquez');
+      await fireEvent.changeText(screen.getByLabelText('ISBN'), ISBN);
+      await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+      await fireEvent.press(await screen.findByRole('button', { name: 'Es este: Cien años de soledad' }));
+      expect(calls.some((c) => c.method === 'POST')).toBe(false);
+      expect(screen).toHavePathname('/biblioteca/b-old');
+    });
+
+    it('still opens the chosen book when someone gave it an ISBN meanwhile', async () => {
+      mockApi({ similar: [OLD], addIsbnStatus: 409 });
+      await openAddBook();
+      await scan(ISBN);
+      await screen.findByText('Hemos rellenado los datos que encontramos. Revísalos antes de guardar.');
+      await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+      await fireEvent.press(await screen.findByRole('button', { name: 'Es este: Cien años de soledad' }));
+      expect(screen).toHavePathname('/biblioteca/b-old');
+    });
+
+    it('goes back to the form', async () => {
+      mockApi({ similar: [OLD] });
+      await openManual();
+      await fireEvent.changeText(screen.getByLabelText('Título'), 'Cien años de soledad');
+      await fireEvent.changeText(screen.getByLabelText('Autor o autora'), 'Gabriel García Márquez');
+      await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+      await fireEvent.press(await screen.findByRole('button', { name: 'Volver al formulario' }));
+      expect(valueOf('Título')).toBe('Cien años de soledad');
+    });
   });
 });

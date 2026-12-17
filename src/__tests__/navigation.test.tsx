@@ -60,7 +60,7 @@ describe('Navigation', () => {
 
   it('shows the five tabs in the bottom bar', async () => {
     await renderRouter('./app', { initialUrl: '/inicio' });
-    for (const label of ['Inicio', 'Retos', 'El Foro', 'Perfil']) {
+    for (const label of ['Inicio', 'Retos', 'Comunidad', 'Perfil']) {
       expect(screen.getByRole('tab', { name: label })).toBeTruthy();
     }
     expect(screen.getByRole('tab', { name: 'Mi biblioteca' })).toBeTruthy();
@@ -83,11 +83,5 @@ describe('Navigation', () => {
     await renderRouter('./app', { initialUrl: '/inicio' });
     await fireEvent.press(screen.getByText('Descubrir'));
     expect(screen).toHavePathname('/inicio/descubrir');
-  });
-
-  it('opens a book detail from a diary entry', async () => {
-    await renderRouter('./app', { initialUrl: '/inicio/diario' });
-    await fireEvent.press(screen.getByText('La sombra del viento'));
-    expect(screen).toHavePathname('/biblioteca/la-sombra-del-viento');
   });
 });

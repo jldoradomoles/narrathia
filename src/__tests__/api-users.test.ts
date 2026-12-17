@@ -91,6 +91,7 @@ describe('PATCH /api/users/me', () => {
         const asked = values[0] as string[];
         return Promise.resolve(asked.filter((s) => knownGenres.includes(s)).map((slug) => ({ slug })));
       }
+      if (text.includes('SELECT avatar_url FROM users')) return Promise.resolve([{ avatar_url: null }]);
       if (text.includes('LEFT JOIN reader_levels')) return Promise.resolve([{ ...ME_ROW, username: 'nueva_ana', favorite_genres: [] }]);
       return { text, values }; // queries passed to sql.transaction
     });

@@ -1,8 +1,5 @@
 import { Image } from 'expo-image';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
-import { Icon } from '@/components/Icon';
-import { genreArt } from '@/lib/genreArt';
-import { Colors } from '@/theme';
 
 const GOLD = '#C6A66B';
 const GOLD_LIGHT = '#D4B87A';
@@ -136,13 +133,6 @@ export function BookmarkStat() {
       contentFit="contain"
     />
   );
-}
-
-/** A genre's illustration, or the generic book icon for genres without one. */
-export function TasteIcon({ slug }: { slug: string }) {
-  const { icon } = genreArt(slug);
-  if (!icon) return <Icon name="book" size={20} color={Colors.primary} />;
-  return <Image source={icon} style={{ width: 24, height: 24 }} contentFit="contain" />;
 }
 
 export function FavouriteCover({ art }: { art: 'pride' | 'prince' | 'macondo' }) {

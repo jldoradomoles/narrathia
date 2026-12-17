@@ -43,6 +43,17 @@ const LIBRARY = [
   entry(4, 'El nombre de la rosa', 'Umberto Eco', 'want', {}, ['novela-historica', 'misterio']),
 ];
 
+const GENRES = [
+  ['aventuras', 'Aventuras'],
+  ['ciencia-ficcion', 'Ciencia ficción'],
+  ['contemporanea', 'Contemporánea'],
+  ['ensayo', 'Ensayo'],
+  ['infantil', 'Infantil'],
+  ['misterio', 'Misterio'],
+  ['novela-historica', 'Novela histórica'],
+  ['poesia', 'Poesía'],
+].map(([slug, name], i) => ({ id: i + 1, slug, name }));
+
 const json = (status: number, body?: unknown) =>
   Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 
@@ -57,6 +68,7 @@ function mockApi(library: unknown[] | 'error' = LIBRARY) {
   global.fetch = jest.fn((url: string) => {
     urls.push(url);
     if (url.includes('/api/user-books')) return library === 'error' ? json(500, {}) : json(200, library);
+    if (url.endsWith('/api/genres')) return json(200, GENRES);
     // What the reading log form needs to open.
     const book = url.match(/\/api\/books\/([^/?]+)$/);
     if (book) {
@@ -183,44 +195,65 @@ describe('Mis registros de lectura', () => {
 });
 
 describe('Mi biblioteca: géneros', () => {
+  it('shows one card per genre of the books the user wants, is reading or has read', async () => {
+    mockApi([
+      ...LIBRARY,
+      entry(5, 'Ensayo sobre la ceguera', 'José Saramago', 'abandoned', {}, ['ensayo']),
+    ]);
+    await renderRouter('./app', { initialUrl: '/biblioteca' });
+    for (const name of ['Aventuras', 'Infantil', 'Ciencia ficción', 'Contemporánea', 'Novela histórica', 'Misterio']) {
+      expect(await screen.findByLabelText(name)).toBeTruthy();
+    }
+    // Only an abandoned book has it, and no book is of poetry.
+    expect(screen.queryByLabelText('Ensayo')).toBeNull();
+    expect(screen.queryByLabelText('Poesía')).toBeNull();
+  });
+
   it('tapping a genre lists only the books of that genre', async () => {
     mockApi();
     await renderRouter('./app', { initialUrl: '/biblioteca' });
-    await fireEvent.press(screen.getByLabelText('Novela histórica'));
+    await fireEvent.press(await screen.findByLabelText('Novela histórica'));
 
     expect(await screen.findByText('El nombre de la rosa')).toBeTruthy();
     expect(screen.queryByText('El principito')).toBeNull();
     expect(screen.queryByText('Dune')).toBeNull();
   });
 
-  it('a grid genre groups several genres of the catalogue', async () => {
-    mockApi();
+  it('leaves the abandoned books out of the genre', async () => {
+    mockApi([
+      ...LIBRARY,
+      entry(5, 'La isla del tesoro', 'Robert Louis Stevenson', 'abandoned', {}, ['aventuras']),
+    ]);
     await renderRouter('./app', { initialUrl: '/biblioteca' });
-    await fireEvent.press(screen.getByLabelText('Misterio y suspense'));
-    expect(await screen.findByText('El nombre de la rosa')).toBeTruthy();
-
-    await fireEvent.press(screen.getByLabelText('Todos los géneros'));
-    await fireEvent.press(screen.getByLabelText('Novela realista'));
-    expect(await screen.findByText('Rayuela')).toBeTruthy();
-    expect(screen.queryByText('El nombre de la rosa')).toBeNull();
+    await fireEvent.press(await screen.findByLabelText('Aventuras'));
+    expect(await screen.findByText('El principito')).toBeTruthy();
+    expect(screen.queryByText('La isla del tesoro')).toBeNull();
   });
 
   it("'Todos los géneros' goes back to the grid", async () => {
     mockApi();
     await renderRouter('./app', { initialUrl: '/biblioteca' });
-    await fireEvent.press(screen.getByLabelText('Aventuras'));
+    await fireEvent.press(await screen.findByLabelText('Aventuras'));
     expect(await screen.findByText('El principito')).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText('Todos los géneros'));
     expect(screen.queryByText('El principito')).toBeNull();
-    expect(screen.getByLabelText('Poesía')).toBeTruthy();
+    expect(screen.getByLabelText('Ciencia ficción')).toBeTruthy();
   });
 
-  it('says so when no book of the library has that genre', async () => {
+  it('says so when no book of the library has a genre yet', async () => {
+    mockApi([entry(1, 'Sin género', 'Anónimo', 'want')]);
+    await renderRouter('./app', { initialUrl: '/biblioteca' });
+    expect(await screen.findByText('Los géneros de tus libros aparecerán aquí.')).toBeTruthy();
+  });
+
+  it('searches the genres by name', async () => {
     mockApi();
     await renderRouter('./app', { initialUrl: '/biblioteca' });
-    await fireEvent.press(screen.getByLabelText('Poesía'));
-    expect(await screen.findByText('No tienes libros de este género.')).toBeTruthy();
+    await screen.findByLabelText('Aventuras');
+    await fireEvent.changeText(screen.getByLabelText('Buscar en mi biblioteca'), 'ciencia');
+    expect(screen.getByLabelText('Ciencia ficción')).toBeTruthy();
+    expect(screen.queryByLabelText('Aventuras')).toBeNull();
   });
 
   it('searches within the chosen genre', async () => {
@@ -229,13 +262,14 @@ describe('Mi biblioteca: géneros', () => {
       entry(5, 'La isla del tesoro', 'Robert Louis Stevenson', 'want', {}, ['aventuras']),
     ]);
     await renderRouter('./app', { initialUrl: '/biblioteca' });
-    await fireEvent.press(screen.getByLabelText('Aventuras'));
+    await fireEvent.press(await screen.findByLabelText('Aventuras'));
     await screen.findByText('El principito');
     await fireEvent.changeText(screen.getByLabelText('Buscar en mi biblioteca'), 'stevenson');
     expect(screen.getByText('La isla del tesoro')).toBeTruthy();
     expect(screen.queryByText('El principito')).toBeNull();
   });
 });
+
 
 describe('Mi biblioteca: sin tope de 50 libros', () => {
   it('loads every page of the library', async () => {

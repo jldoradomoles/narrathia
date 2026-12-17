@@ -100,37 +100,6 @@ export const bookById = (id: string) => BOOKS.find((b) => b.id === id);
 export const FEATURED_IDS = ['la-casa-de-los-espiritus', 'el-nombre-del-viento', 'el-alquimista'];
 export const COMIC_IDS = ['mafalda', 'maus'];
 
-export const DIARY = {
-  month: 'Noviembre 2026',
-  stats: [
-    { value: '3', label: 'libros\nleídos' },
-    { value: '842', label: 'páginas\nleídas' },
-    { value: '12', label: 'días\nseguidos' },
-  ],
-  entries: [
-    {
-      id: 'e1',
-      bookId: 'la-sombra-del-viento',
-      when: 'hace 2 h',
-      text: 'La atmósfera de la Barcelona de posguerra está impecablemente recreada. Cada página me atrapa más...',
-      rating: 4,
-    },
-    {
-      id: 'e2',
-      bookId: 'cien-anos-de-soledad',
-      when: 'ayer',
-      text: 'Macondo me transporta. El realismo mágico de García Márquez no tiene igual. ¡Terminado!',
-      rating: 5,
-    },
-    {
-      id: 'e3',
-      bookId: 'ficciones',
-      when: '5 nov',
-      text: 'Laberintos mentales extraordinarios. Borges juega con la realidad de una forma única e irrepetible.',
-    },
-  ],
-};
-
 export const POPULAR_GENRES = ['Misterio', 'Romántica', 'Sci-fi', 'Poesía'];
 
 export const PROFILE = {

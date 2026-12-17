@@ -22,21 +22,17 @@ describe('Screens', () => {
     }
   });
 
-  it('Mi biblioteca shows filters and the seven genres', async () => {
+  it('Inicio draws each area with its picture', async () => {
+    await open('/inicio');
+    for (const key of ['biblioteca', 'retos', 'logros', 'club', 'comunidad', 'diario', 'descubrir']) {
+      expect(screen.getByTestId(`home-icon-${key}`, { includeHiddenElements: true })).toBeTruthy();
+    }
+  });
+
+  it('Mi biblioteca shows its filters', async () => {
     await open('/biblioteca');
     for (const label of ['Géneros', 'Deseos lectores', 'En lectura', 'Leídos']) {
       expect(screen.getByText(label)).toBeTruthy();
-    }
-    for (const genre of [
-      'Aventuras',
-      'Novela histórica',
-      'Misterio y suspense',
-      'Ciencia ficción',
-      'Novela realista',
-      'Romántica',
-      'Poesía',
-    ]) {
-      expect(screen.getByText(genre)).toBeTruthy();
     }
   });
 
@@ -53,13 +49,9 @@ describe('Screens', () => {
     expect(screen.getByText('Quiero leerlo')).toBeTruthy();
   });
 
-  it('Mi diario shows monthly stats and recent entries', async () => {
+  it('Mi diario opens with its title', async () => {
     await open('/inicio/diario');
-    expect(screen.getByText('Noviembre 2026')).toBeTruthy();
-    expect(screen.getByText('842')).toBeTruthy();
-    expect(screen.getByText('Entradas recientes')).toBeTruthy();
-    expect(screen.getByText('Cien años de soledad')).toBeTruthy();
-    expect(screen.getByText('Ficciones')).toBeTruthy();
+    expect(screen.getByText('Mi diario lector')).toBeTruthy();
   });
 
   describe('Mi perfil', () => {
@@ -168,6 +160,10 @@ describe('Screens', () => {
 
       expect(await screen.findByText('Terror')).toBeTruthy();
       for (const name of ['Fantasía', 'Misterio', 'Poesía']) expect(screen.getByText(name)).toBeTruthy();
+      // Each one with its category icon, as in Mi biblioteca.
+      for (const slug of ['fantasia', 'misterio', 'poesia', 'terror']) {
+        expect(screen.getByTestId(`genre-art-${slug}`)).toBeTruthy();
+      }
       expect(screen.queryByText('Viajes')).toBeNull();
       expect(screen.queryByText('Elige tus gustos')).toBeNull();
     });
@@ -227,11 +223,5 @@ describe('Screens', () => {
       await open('/perfil');
       expect(await screen.findByText('No se pudieron cargar tus retos')).toBeTruthy();
     });
-  });
-
-  it.each([['/retos', 'Retos de lectura']])('%s shows a coming-soon screen', async (path, title) => {
-    await open(path);
-    expect(screen.getByText(title)).toBeTruthy();
-    expect(screen.getByText('Muy pronto')).toBeTruthy();
   });
 });
