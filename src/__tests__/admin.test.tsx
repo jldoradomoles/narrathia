@@ -1,6 +1,11 @@
+import { Alert, type AlertButton } from 'react-native';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { pickImage } from '@/lib/imagePicker';
 
 jest.setTimeout(20000);
+
+jest.mock('@/lib/imagePicker', () => ({ pickImage: jest.fn() }));
+const mockPick = pickImage as jest.Mock;
 
 const mockConfirm = jest.fn(async () => true);
 jest.mock('@/lib/confirm', () => ({ confirmAction: () => mockConfirm() }));
@@ -228,5 +233,84 @@ describe('users and bans', () => {
     expect(await screen.findByText('Lector Uno')).toBeTruthy();
     expect(screen.getByText('Es administrador: no se puede banear.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Banear' })).toBeNull();
+  });
+});
+
+describe('catalogue books', () => {
+  const BLOB = 'https://abc123.public.blob.vercel-storage.com';
+  const B1 = {
+    id: 'b1', title: 'Rayuela', author: 'Julio Cortázar', type: 'book', isbn: null, synopsis: null,
+    coverUrl: null, pageCount: null, publishedDate: '1963-06-28', publisher: null, language: 'es',
+    genres: [{ slug: 'clasicos', name: 'Clásicos' }], missing: ['cover', 'pages', 'synopsis', 'publisher', 'isbn'],
+  };
+  const DETAIL = { ...B1, avgRating: null, ratingCount: 0, createdAt: '2026-12-01T10:00:00Z' };
+  const GENRES = [{ id: 1, slug: 'clasicos', name: 'Clásicos' }, { id: 2, slug: 'fantasia', name: 'Fantasía' }];
+
+  let alertSpy: jest.SpyInstance;
+  beforeEach(() => {
+    mockPick.mockReset();
+    mockPick.mockResolvedValue({ status: 'picked', image: { uri: 'file:///c.jpg', base64: '/9j/AAAA' } });
+    alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  });
+  afterEach(() => alertSpy.mockRestore());
+
+  const bookRoutes = (patch: () => Promise<unknown> = () => json(200, DETAIL)): Route => (url, method) => {
+    if (url.includes('/api/genres')) return json(200, GENRES);
+    if (method === 'GET' && url.endsWith('/api/books/b1')) return json(200, DETAIL);
+    if (method === 'PATCH' && url.endsWith('/api/admin/books/b1')) return patch();
+    if (method === 'POST' && url.endsWith('/api/uploads')) return json(200, { url: `${BLOB}/book-cover/new.jpg` });
+    if (method === 'GET' && url.includes('/api/admin/books?')) return page([B1]);
+    return undefined;
+  };
+
+  it('filters by what books lack and says what each one misses', async () => {
+    const sent = mockApi(ME, bookRoutes());
+    await renderRouter('./app', { initialUrl: '/perfil/admin/libros' });
+    for (const label of ['Todo', 'Sin portada', 'Sin páginas', 'Sin sinopsis', 'Sin editorial', 'Sin género', 'Sin ISBN']) {
+      expect(await screen.findByRole('button', { name: label })).toBeTruthy();
+    }
+    expect(await screen.findByText('Falta: portada, páginas, sinopsis, editorial, ISBN')).toBeTruthy();
+    expect(sent.some((s) => s.url.includes('/api/admin/books?missing=any'))).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Sin portada' }));
+    await waitFor(() => expect(sent.some((s) => s.url.includes('/api/admin/books?missing=cover'))).toBe(true));
+  });
+
+  it('saves only the fields that changed', async () => {
+    const sent = mockApi(ME, bookRoutes());
+    await renderRouter('./app', { initialUrl: '/perfil/admin/libros/b1' });
+    await fireEvent.changeText(await screen.findByLabelText('Páginas'), '320');
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Cambios guardados')).toBeTruthy();
+    expect(sent.find((s) => s.method === 'PATCH')?.body).toEqual({ pageCount: 320 });
+  });
+
+  it('uploads a new cover before saving it', async () => {
+    const sent = mockApi(ME, bookRoutes());
+    await renderRouter('./app', { initialUrl: '/perfil/admin/libros/b1' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Añadir portada' }));
+    const buttons = alertSpy.mock.calls.at(-1)![2] as AlertButton[];
+    buttons.find((b) => b.text === 'Elegir de la galería')!.onPress?.();
+    await waitFor(() => expect(mockPick).toHaveBeenCalled());
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await screen.findByText('Cambios guardados');
+    expect(sent.find((s) => s.url.endsWith('/api/uploads'))?.body).toEqual({ kind: 'book-cover', data: '/9j/AAAA' });
+    expect(sent.find((s) => s.method === 'PATCH')?.body).toEqual({ coverUrl: `${BLOB}/book-cover/new.jpg` });
+  });
+
+  it('explains when another book has the ISBN', async () => {
+    mockApi(ME, bookRoutes(() => json(409, { error: 'Another book has that ISBN' })));
+    await renderRouter('./app', { initialUrl: '/perfil/admin/libros/b1' });
+    await fireEvent.changeText(await screen.findByLabelText('ISBN'), '9788420412146');
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Ese ISBN ya lo tiene otro libro')).toBeTruthy();
+  });
+
+  it('changes the genres', async () => {
+    const sent = mockApi(ME, bookRoutes());
+    await renderRouter('./app', { initialUrl: '/perfil/admin/libros/b1' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Fantasía' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await screen.findByText('Cambios guardados');
+    expect(sent.find((s) => s.method === 'PATCH')?.body).toEqual({ genres: ['clasicos', 'fantasia'] });
   });
 });

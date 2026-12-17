@@ -251,6 +251,17 @@ export function useAdminActionsApi() {
       [run],
     ),
     unban: useCallback((id: string) => run((t) => apiDeleteJson<AdminUserDetail>(`/api/admin/users/${id}/ban`, t)), [run]),
-    editBook: useCallback((id: string, patch: BookPatch) => run((t) => apiPatch<BookDetail>(`/api/admin/books/${id}`, patch, t)), [run]),
+    editBook: useCallback((id: string, patch: BookPatch) => run((t) => apiPatch<AdminBookDetail>(`/api/admin/books/${id}`, patch, t)), [run]),
   };
 }
+
+/** A book as GET /api/books/:id answers it, with the fields the panel edits. */
+export type AdminBookDetail = Omit<BookDetail, 'publishedDate'> & {
+  isbn: string | null;
+  publisher: string | null;
+  language: string;
+  publishedDate: string | null;
+};
+
+/** The book the panel edits (the public GET /api/books/:id). */
+export const useAdminBook = (id: string) => useApiGet<AdminBookDetail>(`/api/books/${id}`);
