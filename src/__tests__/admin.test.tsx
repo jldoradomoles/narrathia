@@ -214,6 +214,21 @@ describe('users and bans', () => {
     expect(sent.find((s) => s.method === 'PUT')?.body).toEqual({ reason: 'spam' });
   });
 
+  it('keeps the activity when the ban answer leaves it out', async () => {
+    // A deployment older than the fix answers the ban without counts.
+    const { counts: _, ...withoutCounts } = DETAIL;
+    mockApi(ME, (url, method) => {
+      if (method === 'GET' && url.endsWith('/api/admin/users/u2')) return json(200, DETAIL);
+      if (method === 'PUT' && url.endsWith('/api/admin/users/u2/ban')) return json(200, { ...withoutCounts, bannedAt: '2026-12-17T12:00:00Z' });
+      return undefined;
+    });
+    await renderRouter('./app', { initialUrl: '/perfil/admin/usuarios/u2' });
+    expect(await screen.findByText('Lector Uno')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Banear' }));
+    expect(await screen.findByRole('button', { name: 'Quitar baneo' })).toBeTruthy();
+    expect(screen.getByText('12')).toBeTruthy();
+  });
+
   it('lifts a ban', async () => {
     const sent = mockApi(ME, (url, method) => {
       if (method === 'GET' && url.endsWith('/api/admin/users/u2')) return json(200, { ...DETAIL, bannedAt: '2026-12-17T12:00:00Z', banReason: 'spam' });

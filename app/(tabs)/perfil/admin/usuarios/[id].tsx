@@ -43,10 +43,12 @@ function UserDetail({ id }: { id: string }) {
   }
 
   const isMe = me.state === 'ready' && me.data.id === user.id;
+  // Keep what the answer leaves out (an older API answers without the activity counts).
+  const update = (answer: Partial<AdminUserDetail>) => setUser((prev) => (prev ? { ...prev, ...answer } : prev));
   const ban = async () => {
     setError(null);
     try {
-      setUser(await api.ban(user.id, reason));
+      update(await api.ban(user.id, reason));
       setReason('');
     } catch {
       setError('No se pudo banear. Inténtalo de nuevo.');
@@ -55,7 +57,7 @@ function UserDetail({ id }: { id: string }) {
   const unban = async () => {
     setError(null);
     try {
-      setUser(await api.unban(user.id));
+      update(await api.unban(user.id));
     } catch {
       setError('No se pudo quitar el baneo. Inténtalo de nuevo.');
     }
