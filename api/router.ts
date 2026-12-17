@@ -10,6 +10,7 @@ import { dateOf, lookupIsbn } from './_bookLookup';
 import { findSimilarBooks, giveIsbn } from './_bookMatch';
 import { overRateLimit } from './_rateLimit';
 import { isValidClubCover } from './_clubEmblems';
+import { annualCloseAt, madridYear, yearsToClose } from './_annualReading';
 import { randomUUID } from 'node:crypto';
 import { del, put } from '@vercel/blob';
 import { MAX_UPLOAD_BYTES, isJpeg, isUploadKind, isUploadedImage, type UploadKind } from './_uploads';
@@ -50,6 +51,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (s0 === 'user-challenges')  return handleUserChallenges(req, res);
       if (s0 === 'challenge-board')  return handleChallengeBoard(req, res);
       if (s0 === 'ranking')          return handleRanking(req, res);
+      if (s0 === 'annual-ranking')   return handleAnnualRanking(req, res);
       if (s0 === 'clubs')            return handleClubs(req, res);
       if (s0 === 'posts')            return handlePosts(req, res);
       if (s0 === 'uploads')          return handleUploads(req, res);
@@ -75,6 +77,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (len === 3) {
+      if (s0 === 'annual-ranking' && s2 === 'celebrated') { req.query.year = s1; return handleAnnualCelebrated(req, res); }
       if (s0 === 'books' && s1 === 'isbn')      { req.query.isbn = s2; return handleBooksIsbn(req, res); }
       if (s0 === 'books' && s2 === 'isbn')      { req.query.id = s1; return handleBooksIdIsbn(req, res); }
       if (s0 === 'users' && s2 === 'followers') { req.query.id = s1; return handleUsersIdFollowers(req, res); }
@@ -1424,7 +1427,19 @@ async function handleChallengeBoard(req: VercelRequest, res: VercelResponse) {
   const sql = neon(process.env.DATABASE_URL!);
   const userId = await boardUserId(req, res, sql);
   if (!userId) return;
-  if (req.method === 'GET') return res.status(200).json({ items: await loadBoard(sql, userId, today) });
+  if (req.method === 'GET') {
+    const [items, ranking, wins] = await Promise.all([
+      loadBoard(sql, userId, today),
+      loadAnnualRanking(sql, userId, new Date()),
+      sql`SELECT year, books_count FROM annual_reading_winners WHERE user_id = ${userId} AND celebrated_at IS NULL
+          ORDER BY year DESC LIMIT 1`,
+    ]);
+    return res.status(200).json({
+      items,
+      annual: annualSummary(ranking),
+      annualWin: wins[0] ? { year: Number(wins[0].year), books: wins[0].books_count } : null,
+    });
+  }
   return createUserChallenge(req, res, sql, userId, today);
 }
 
@@ -1623,6 +1638,118 @@ async function handleRanking(req: VercelRequest, res: VercelResponse) {
       avatarUrl: r.avatar_url, narras: r.narras, isMe: r.id === userId,
     })),
   });
+}
+
+// ─── Annual reading challenge ────────────────────────────────────────────────
+// «Más libros leídos del año»: every reader takes part. Finished books with end_date in the year count;
+// the year closes on 31 December at noon (Madrid). Nothing runs on a schedule: the first request after the
+// cut-off closes it (closeAnnualYears), freezing the standings and the winner in one idempotent statement.
+
+type AnnualReader = {
+  position: number; id: string; username: string; displayName: string; avatarUrl: string | null; books: number; isMe: boolean;
+};
+type AnnualWinner = { username: string; displayName: string; books: number };
+type AnnualRanking = { year: number; closed: boolean; closesAt: string; items: AnnualReader[]; winner: AnnualWinner | null };
+
+/** Closes every year whose cut-off has gone by and is not closed yet. Safe to run concurrently. */
+async function closeAnnualYears(sql: NeonQueryFunction<false, false>, now: Date): Promise<void> {
+  const due = yearsToClose(now);
+  if (due.length === 0) return;
+  const closed = await sql`SELECT year FROM annual_reading_winners WHERE year = ANY(${due}::smallint[])`;
+  const done = new Set(closed.map((r) => Number(r.year)));
+  for (const year of due.filter((y) => !done.has(y))) {
+    await sql`
+      WITH ranked AS (
+        SELECT ub.user_id, COUNT(*)::int AS books,
+               ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, MAX(ub.end_date), u.created_at, u.id)::int AS position
+          FROM user_books ub JOIN users u ON u.id = ub.user_id
+         WHERE ub.status = 'finished' AND ub.end_date BETWEEN ${`${year}-01-01`}::date AND ${`${year}-12-31`}::date
+         GROUP BY ub.user_id, u.id
+      ),
+      claimed AS (
+        INSERT INTO annual_reading_winners (year, user_id, books_count)
+        SELECT ${year}, (SELECT user_id FROM ranked WHERE position = 1),
+               COALESCE((SELECT books FROM ranked WHERE position = 1), 0)
+        ON CONFLICT (year) DO NOTHING
+        RETURNING year
+      )
+      INSERT INTO annual_reading_results (year, user_id, position, books_count)
+      SELECT ${year}, user_id, position, books FROM ranked WHERE EXISTS (SELECT 1 FROM claimed)`;
+  }
+}
+
+/** The standings of the current year (Madrid): the top RANKING_SIZE plus the caller, if they read anything. */
+async function loadAnnualRanking(sql: NeonQueryFunction<false, false>, userId: string, now: Date): Promise<AnnualRanking> {
+  await closeAnnualYears(sql, now);
+  const year = madridYear(now);
+  const closesAt = annualCloseAt(year).toISOString();
+  const toReader = (r: Record<string, any>): AnnualReader => ({
+    position: r.position, id: r.id, username: r.username, displayName: r.display_name,
+    avatarUrl: r.avatar_url, books: r.books, isMe: r.id === userId,
+  });
+  const winnerRows = await sql`
+    SELECT w.year, w.books_count, u.username, u.display_name
+      FROM annual_reading_winners w LEFT JOIN users u ON u.id = w.user_id WHERE w.year = ${year}`;
+  if (winnerRows.length > 0) {
+    const w = winnerRows[0];
+    const rows = await sql`
+      SELECT r.position, u.id, u.username, u.display_name, u.avatar_url, r.books_count AS books
+        FROM annual_reading_results r JOIN users u ON u.id = r.user_id
+       WHERE r.year = ${year} AND (r.position <= ${RANKING_SIZE} OR r.user_id = ${userId})
+       ORDER BY r.position`;
+    return {
+      year, closed: true, closesAt, items: rows.map(toReader),
+      winner: w.username ? { username: w.username, displayName: w.display_name, books: w.books_count } : null,
+    };
+  }
+  const rows = await sql`
+    WITH ranked AS (
+      SELECT u.id, u.username, u.display_name, u.avatar_url, COUNT(*)::int AS books,
+             ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, MAX(ub.end_date), u.created_at, u.id)::int AS position
+        FROM user_books ub JOIN users u ON u.id = ub.user_id
+       WHERE ub.status = 'finished' AND ub.end_date BETWEEN ${`${year}-01-01`}::date AND ${`${year}-12-31`}::date
+       GROUP BY u.id
+    )
+    SELECT * FROM ranked WHERE position <= ${RANKING_SIZE} OR id = ${userId} ORDER BY position`;
+  return { year, closed: false, closesAt, items: rows.map(toReader), winner: null };
+}
+
+/** What the challenge's card in the board needs. */
+function annualSummary(r: AnnualRanking) {
+  const me = r.items.find((i) => i.isMe);
+  const first = r.items.find((i) => i.position === 1);
+  return {
+    year: r.year,
+    closed: r.closed,
+    me: me ? { position: me.position, books: me.books } : null,
+    leader: r.closed ? r.winner : first ? { username: first.username, displayName: first.displayName, books: first.books } : null,
+  };
+}
+
+/** GET /api/annual-ranking: the standings of the current year (closing it first if its time has come). */
+async function handleAnnualRanking(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const sql = neon(process.env.DATABASE_URL!);
+  const userId = await boardUserId(req, res, sql);
+  if (!userId) return;
+  return res.status(200).json(await loadAnnualRanking(sql, userId, new Date()));
+}
+
+/** POST /api/annual-ranking/:year/celebrated: the winner has seen their celebration. 404 for anyone else. */
+async function handleAnnualCelebrated(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const raw = req.query.year;
+  if (typeof raw !== 'string' || !/^\d{4}$/.test(raw)) return res.status(400).json({ error: 'year must be YYYY' });
+  const year = Number(raw);
+  const sql = neon(process.env.DATABASE_URL!);
+  const userId = await boardUserId(req, res, sql);
+  if (!userId) return;
+  const updated = await sql`
+    UPDATE annual_reading_winners SET celebrated_at = now()
+     WHERE year = ${year} AND user_id = ${userId} AND celebrated_at IS NULL RETURNING year`;
+  if (updated.length > 0) return res.status(204).end();
+  const winner = await sql`SELECT 1 FROM annual_reading_winners WHERE year = ${year} AND user_id = ${userId}`;
+  return winner.length > 0 ? res.status(204).end() : res.status(404).json({ error: 'Not found' });
 }
 
 // ─── Follows ───────────────────────────────────────────────────────────────
