@@ -43,7 +43,7 @@ El foro, los clubs y los retos de la comunidad ya están abiertos a todos, y el 
 
 Un usuario con `banned_at` no nulo sigue iniciando sesión y leyendo, pero la API responde **403 `{ error: 'banned' }`** en:
 
-- `POST /api/posts`, `PATCH /api/posts/:id`, `POST /api/posts/:id/comments`
+- `POST /api/posts`, `PATCH /api/posts/:id`, `POST /api/posts/:id/comments`, `PATCH /api/comments/:id`
 - `POST /api/clubs`, `PATCH /api/clubs/:id`
 - `POST /api/challenge-board`
 - `POST /api/books`, `POST /api/books/:id/isbn`

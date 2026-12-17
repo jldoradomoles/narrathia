@@ -82,6 +82,7 @@ describe('read-only ban', () => {
     [/FROM posts p JOIN users u/, () => [{ id: 'p1', club_id: null, user_id: 'u1' }]],
     [/SELECT \* FROM clubs WHERE id/, () => [{ id: 'c1', creator_id: 'u1' }]],
     [/SELECT id FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
+    [/FROM comments c JOIN posts p/, () => [{ id: 'c1', user_id: 'u1', post_author_id: 'u1', content: 'x' }]],
   ];
   const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0xff, 0xd9]).toString('base64');
   const cases: [string, string, unknown][] = [
@@ -94,6 +95,7 @@ describe('read-only ban', () => {
     ['POST', 'books', { title: 'Libro', author: 'Autora' }],
     ['POST', `books/${UUID1}/isbn`, { title: 'Libro', author: 'Autora', isbn: '9788420412146' }],
     ['POST', 'uploads', { kind: 'post', data: jpeg }],
+    ['PATCH', 'comments/c1', { content: 'Hola' }],
   ];
 
   it.each(cases)('%s /api/%s answers 403 banned and writes nothing', async (method, path, body) => {
@@ -385,6 +387,14 @@ describe('admin books', () => {
     answers = [ADMIN, current({ ...ROW, cover_url: old })];
     await call('PATCH', `admin/books/${BID}`, { body: { coverUrl: `${BLOB}/book-cover/new.jpg` } });
     expect(mockDel).toHaveBeenCalledWith(old);
+  });
+
+  it('deletes the cover uploaded for an edit it refuses as invalid', async () => {
+    const fresh = `${BLOB}/book-cover/new.jpg`;
+    answers = [ADMIN, current()];
+    const res = await call('PATCH', `admin/books/${BID}`, { body: { coverUrl: fresh, pageCount: -1 } });
+    expect(res.statusCode).toBe(400);
+    expect(mockDel).toHaveBeenCalledWith(fresh);
   });
 
   it('leaves an outside cover it replaces alone', async () => {

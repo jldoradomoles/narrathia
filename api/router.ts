@@ -2461,6 +2461,7 @@ async function handleCommentsId(req: VercelRequest, res: VercelResponse) {
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
   const sql = neon(process.env.DATABASE_URL!);
+  if (req.method === 'PATCH' && (await rejectBanned(sql, res, { clerkId }))) return;
   const id  = req.query.id as string;
   const commentRows = await sql`
     SELECT c.id, c.user_id, c.content, c.post_id, c.created_at, c.updated_at, p.user_id AS post_author_id
@@ -2805,7 +2806,11 @@ async function adminEditBook(req: VercelRequest, res: VercelResponse, sql: Sql, 
   const merged: Record<string, unknown> = { ...before };
   for (const f of BOOK_FIELDS) if (f in body) merged[f] = body[f];
   const book = parseNewBook(merged);
-  if (typeof book === 'string') return res.status(400).json({ error: book });
+  if (typeof book === 'string') {
+    // A cover uploaded for this refused edit would be left unused in Blob.
+    if (body.coverUrl !== before.coverUrl) await deleteUploadedImages([body.coverUrl], 'book-cover');
+    return res.status(400).json({ error: book });
+  }
   const after: Record<string, unknown> = { ...book };
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const fields = BOOK_FIELDS.filter((f) =>
