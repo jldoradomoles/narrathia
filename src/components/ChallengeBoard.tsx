@@ -69,7 +69,7 @@ export function ChallengeBoard({ header }: { header: ReactNode }) {
         ) : (
           <ChallengeCards
             items={board.data.items.filter((c) => c.audience === audience)}
-            annual={audience === 'todos' ? board.data.annual : undefined}
+            annual={audience === 'todos' ? (board.data.annual ?? undefined) : undefined}
           />
         )}
       </View>

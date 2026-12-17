@@ -1428,17 +1428,8 @@ async function handleChallengeBoard(req: VercelRequest, res: VercelResponse) {
   const userId = await boardUserId(req, res, sql);
   if (!userId) return;
   if (req.method === 'GET') {
-    const [items, ranking, wins] = await Promise.all([
-      loadBoard(sql, userId, today),
-      loadAnnualRanking(sql, userId, new Date()),
-      sql`SELECT year, books_count FROM annual_reading_winners WHERE user_id = ${userId} AND celebrated_at IS NULL
-          ORDER BY year DESC LIMIT 1`,
-    ]);
-    return res.status(200).json({
-      items,
-      annual: annualSummary(ranking),
-      annualWin: wins[0] ? { year: Number(wins[0].year), books: wins[0].books_count } : null,
-    });
+    const [items, annual] = await Promise.all([loadBoard(sql, userId, today), loadAnnualPart(sql, userId)]);
+    return res.status(200).json({ items, ...annual });
   }
   return createUserChallenge(req, res, sql, userId, today);
 }
@@ -1724,6 +1715,27 @@ function annualSummary(r: AnnualRanking) {
     me: me ? { position: me.position, books: me.books } : null,
     leader: r.closed ? r.winner : first ? { username: first.username, displayName: first.displayName, books: first.books } : null,
   };
+}
+
+/**
+ * The annual challenge's part of the board: its summary and a win still to celebrate. The year is closed
+ * (if due) before looking for the win, so the winner sees it on their first visit. If anything fails (say, the
+ * migration is missing), the board still answers, without the annual card.
+ */
+async function loadAnnualPart(sql: NeonQueryFunction<false, false>, userId: string) {
+  try {
+    const ranking = await loadAnnualRanking(sql, userId, new Date());
+    const wins = await sql`
+      SELECT year, books_count FROM annual_reading_winners WHERE user_id = ${userId} AND celebrated_at IS NULL
+       ORDER BY year DESC LIMIT 1`;
+    return {
+      annual: annualSummary(ranking),
+      annualWin: wins[0] ? { year: Number(wins[0].year), books: wins[0].books_count as number } : null,
+    };
+  } catch (err) {
+    console.error('annual reading challenge', err);
+    return { annual: null, annualWin: null };
+  }
 }
 
 /** GET /api/annual-ranking: the standings of the current year (closing it first if its time has come). */

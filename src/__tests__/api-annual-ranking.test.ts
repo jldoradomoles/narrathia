@@ -90,6 +90,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.useRealTimers();
+  jest.restoreAllMocks();
 });
 
 const at = (iso: string) => jest.useFakeTimers({ now: new Date(iso) });
@@ -199,6 +200,28 @@ describe('GET /api/challenge-board with the annual challenge', () => {
       annual: { year: 2026, closed: false, me: null, leader: { username: 'u2', books: 3 } },
       annualWin: null,
     });
+  });
+});
+
+describe('GET /api/challenge-board when the annual part fails or closes', () => {
+  it('closes the year before looking for a win to celebrate', async () => {
+    at('2026-12-31T11:05:00Z');
+    annualAnswers();
+    await call('GET', 'challenge-board', { query: { today: '2026-12-31' } });
+    const closeAt = calls.findIndex((c) => /INSERT INTO annual_reading_winners/.test(c.text));
+    const winAt = calls.findIndex((c) => /WHERE user_id = \? AND celebrated_at IS NULL/.test(c.text));
+    expect(closeAt).toBeGreaterThanOrEqual(0);
+    expect(winAt).toBeGreaterThan(closeAt);
+  });
+
+  it('still lists the challenges if the annual tables are missing', async () => {
+    at('2026-12-17T10:00:00Z');
+    annualAnswers();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    answers.unshift([/annual_reading_winners|WITH ranked AS/, () => Promise.reject(new Error('relation "annual_reading_winners" does not exist'))]);
+    const res = await call('GET', 'challenge-board', { query: { today: '2026-12-17' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ items: [], annual: null, annualWin: null });
   });
 });
 

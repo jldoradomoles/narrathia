@@ -62,7 +62,7 @@ const today = () => toIsoDay(new Date());
 
 /** Every challenge of the Retos tab, with the signed-in user's progress. */
 export function useChallengeBoard() {
-  return useApiGet<{ items: BoardChallenge[]; annual?: AnnualSummary; annualWin?: AnnualWin | null }>(
+  return useApiGet<{ items: BoardChallenge[]; annual?: AnnualSummary | null; annualWin?: AnnualWin | null }>(
     `/api/challenge-board?today=${today()}`,
   );
 }
