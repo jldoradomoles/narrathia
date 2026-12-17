@@ -13,7 +13,7 @@ import { isValidClubCover } from './_clubEmblems';
 import { annualCloseAt, madridYear, yearsToClose } from './_annualReading';
 import { randomUUID } from 'node:crypto';
 import { del, put } from '@vercel/blob';
-import { MAX_UPLOAD_BYTES, isJpeg, isUploadKind, isUploadedImage, type UploadKind } from './_uploads';
+import { MAX_UPLOAD_BYTES, isJpeg, isOwnBlobUrl, isUploadKind, isUploadedImage, type UploadKind } from './_uploads';
 import {
   challengeProgress, NARRAS_PER_ACTIVE_DAY, NARRAS_PER_BOOK, periodOf, userChallengeDescription, userChallengeEnd,
   userChallengeReward, validateUserChallenge, type BoardChallenge, type ReaderStats,
@@ -449,6 +449,8 @@ function parseNewBook(body: any): NewBook | string {
   }
   const coverUrl = optional(body.coverUrl) ? null : body.coverUrl;
   if (coverUrl !== null && !(typeof coverUrl === 'string' && coverUrl.length <= 1000 && /^https:\/\/\S+$/.test(coverUrl))) return 'Invalid coverUrl';
+  // Outside catalogues' covers are any https URL; of our own Blob images, only those uploaded as book covers.
+  if (coverUrl !== null && isOwnBlobUrl(coverUrl) && !isUploadedImage(coverUrl, 'book-cover')) return 'Invalid coverUrl';
   const synopsis = optional(body.synopsis) ? null : str(body.synopsis, MAX_SYNOPSIS);
   if (!optional(body.synopsis) && !synopsis) return 'Invalid synopsis';
   const publisher = optional(body.publisher) ? null : str(body.publisher, MAX_TEXT);
@@ -472,7 +474,11 @@ async function createBook(req: VercelRequest, res: VercelResponse) {
   if (await overRateLimit(sql, clerkId, 'book-create')) return res.status(429).json({ error: 'Too many requests' });
   if (book.isbn) {
     const existing = await sql`SELECT id FROM books WHERE isbn = ${book.isbn} LIMIT 1`;
-    if (existing.length) return res.status(409).json({ error: 'Book already in catalogue', id: existing[0].id });
+    if (existing.length) {
+      // The app shows that book instead: the cover uploaded for this one is not used.
+      await deleteUploadedImages([book.coverUrl], 'book-cover');
+      return res.status(409).json({ error: 'Book already in catalogue', id: existing[0].id });
+    }
   }
   // One statement, so the book never exists without its genres. Unknown genre slugs are skipped.
   let rows: Record<string, any>[];
@@ -492,6 +498,7 @@ async function createBook(req: VercelRequest, res: VercelResponse) {
   } catch (err: any) {
     // Someone added the same ISBN between the check above and this insert: books_isbn_key rejects it.
     if (err?.code !== '23505' || !book.isbn) throw err;
+    await deleteUploadedImages([book.coverUrl], 'book-cover');
     const existing = await sql`SELECT id FROM books WHERE isbn = ${book.isbn} LIMIT 1`;
     return res.status(409).json({ error: 'Book already in catalogue', id: existing[0]?.id });
   }

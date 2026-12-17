@@ -13,6 +13,15 @@ export const isUploadKind = (value: unknown): value is UploadKind =>
 /** JPEG files start with FF D8 FF. */
 export const isJpeg = (bytes: Uint8Array) => bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
 
+/** Whether a URL points to the public Blob store, in any folder. */
+export function isOwnBlobUrl(url: string): boolean {
+  try {
+    return new URL(url).hostname.endsWith('.public.blob.vercel-storage.com');
+  } catch {
+    return false;
+  }
+}
+
 /** Whether a URL is an image this app uploaded to its public Blob store (inside `folder`). */
 export function isUploadedImage(url: string | null | undefined, folder: UploadKind): url is string {
   if (!url) return false;

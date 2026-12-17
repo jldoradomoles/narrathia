@@ -254,3 +254,56 @@ describe('Community challenge image', () => {
     expect(screen.queryByTestId('challenge-art-image')).toBeNull();
   });
 });
+
+describe('Book cover', () => {
+  const BOOK_ID = '6f1c0f7e-0000-4000-8000-0000000000bb';
+  const bookRoutes: Route = (url, method) => {
+    if (url.endsWith('/api/genres')) return json(200, []);
+    if (url.includes('/api/books/similar?')) return json(200, { items: [] });
+    if (method === 'POST' && url.endsWith('/api/books')) return json(201, { id: BOOK_ID });
+    return undefined;
+  };
+  const created = (sent: Sent[]) =>
+    sent.filter((s) => s.method === 'POST' && s.url.endsWith('/api/books')).map((s) => s.body as { coverUrl: string | null });
+
+  async function fillBook() {
+    await renderRouter('./app', { initialUrl: '/inicio/nuevo-libro' });
+    await fireEvent.press(screen.getByRole('tab', { name: 'Introducir a mano' }));
+    await fireEvent.changeText(screen.getByLabelText('Título'), 'Mi libro');
+    await fireEvent.changeText(screen.getByLabelText('Autor o autora'), 'Ana Pérez');
+  }
+
+  it('uploads the chosen cover when the book is added and saves its URL', async () => {
+    const sent = mockApi(bookRoutes);
+    await fillBook();
+    await pickFromGallery('Añadir portada');
+    expect(await screen.findByLabelText('Portada elegida')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    await waitFor(() => expect(created(sent)).toHaveLength(1));
+    expect(mockPick).toHaveBeenCalledWith('library', 'book-cover');
+    expect(uploads(sent)).toEqual([{ kind: 'book-cover', data: PICKED.base64 }]);
+    expect(created(sent)[0].coverUrl).toBe(`${BLOB}/book-cover/nueva-x1.jpg`);
+  });
+
+  it('lets the cover be removed before saving', async () => {
+    const sent = mockApi(bookRoutes);
+    await fillBook();
+    await pickFromGallery('Añadir portada');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Quitar portada' }));
+    expect(screen.queryByLabelText('Portada elegida')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    await waitFor(() => expect(created(sent)).toHaveLength(1));
+    expect(uploads(sent)).toEqual([]);
+    expect(created(sent)[0].coverUrl).toBeNull();
+  });
+
+  it('shows an error and adds nothing when the upload fails', async () => {
+    const sent = mockApi(bookRoutes, { uploadStatus: 500 });
+    await fillBook();
+    await pickFromGallery('Añadir portada');
+    await screen.findByLabelText('Portada elegida');
+    await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta' }));
+    expect(await screen.findByText('No se pudo subir la portada. Inténtalo de nuevo.')).toBeTruthy();
+    expect(created(sent)).toEqual([]);
+  });
+});

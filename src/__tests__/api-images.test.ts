@@ -254,3 +254,29 @@ describe('community challenge images', () => {
     expect(mockDel).toHaveBeenCalledWith(photo('challenge'));
   });
 });
+
+describe('book covers', () => {
+  const createAnswers = (existing: { id: string }[] = []) => {
+    answers = [
+      [/INSERT INTO api_rate_limits/, () => [{ count: 1 }]],
+      [/SELECT id FROM books WHERE isbn/, () => existing],
+      [/INSERT INTO books/, () => [{ id: 'b1' }]],
+    ];
+  };
+  const book = (coverUrl: unknown, isbn: string | null = null) => ({ title: 'Mi libro', author: 'Ana Pérez', isbn, coverUrl });
+
+  it('accepts a photo uploaded for book covers and covers from outside catalogues, but no other Blob image', async () => {
+    createAnswers();
+    expect((await call('POST', 'books', { body: book(photo('avatar')) })).statusCode).toBe(400);
+    expect((await call('POST', 'books', { body: book(photo('club')) })).statusCode).toBe(400);
+    expect((await call('POST', 'books', { body: book(photo('book-cover')) })).statusCode).toBe(201);
+    expect((await call('POST', 'books', { body: book('https://covers.openlibrary.org/b/isbn/1-L.jpg') })).statusCode).toBe(201);
+  });
+
+  it('deletes the uploaded cover when the book was already in the catalogue', async () => {
+    createAnswers([{ id: 'b0' }]);
+    const res = await call('POST', 'books', { body: book(photo('book-cover'), '9788437604947') });
+    expect(res.statusCode).toBe(409);
+    expect(mockDel).toHaveBeenCalledWith(photo('book-cover'));
+  });
+});

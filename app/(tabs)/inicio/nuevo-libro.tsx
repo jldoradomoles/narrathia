@@ -6,9 +6,12 @@ import { coverColors, type BookType, type IsbnLookup, type NewBook, type Similar
 import { ApiError } from '@/api/client';
 import { useGenres } from '@/api/genres';
 import { useNewBook } from '@/api/newBook';
+import { useUploadImage } from '@/api/uploads';
 import { Icon, type IconName } from '@/components/Icon';
+import { ImagePickerButton } from '@/components/ImagePickerButton';
 import { Screen } from '@/components/Screen';
 import { Card, Cover, ScreenHeader, SectionBanner } from '@/components/ui';
+import type { PickedImage } from '@/lib/imagePicker';
 import { normalizeIsbn } from '@/lib/isbn';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
@@ -34,8 +37,9 @@ type Form = {
   publisher: string;
   synopsis: string;
   genres: string[];
-  /** From a lookup: kept as they came, the form has no field for them. */
+  /** The cover found by a lookup (the person can remove it); kept as it came. */
   coverUrl: string | null;
+  /** From a lookup: kept as it came, the form has no field for it. */
   publishedDate: string | null;
 };
 
@@ -83,6 +87,11 @@ function toNewBook(form: Form): NewBook | string {
 
 export default function NewBookScreen() {
   const { lookup, create, similar, addIsbn } = useNewBook();
+  const { upload } = useUploadImage();
+  // Picked on the device; uploaded when the book is saved.
+  const [cover, setCover] = useState<PickedImage | null>(null);
+  // Set once uploaded, so trying again does not upload it twice.
+  const [coverUploaded, setCoverUploaded] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('scan');
   const [form, setForm] = useState<Form>(EMPTY);
   const [notice, setNotice] = useState<string | null>(null);
@@ -95,6 +104,27 @@ export default function NewBookScreen() {
   const [matches, setMatches] = useState<{ book: NewBook; items: SimilarBook[] } | null>(null);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  const chooseCover = (picked: PickedImage | null) => {
+    setCover(picked);
+    setCoverUploaded(null);
+  };
+
+  /** The book with the cover the person picked, uploaded now; null (with the error shown) if the upload fails. */
+  const withOwnCover = async (book: NewBook): Promise<NewBook | null> => {
+    if (!cover) return book;
+    let url = coverUploaded;
+    if (!url) {
+      try {
+        url = await upload('book-cover', cover.base64);
+        setCoverUploaded(url);
+      } catch {
+        setError('No se pudo subir la portada. Inténtalo de nuevo.');
+        return null;
+      }
+    }
+    return { ...book, coverUrl: url };
+  };
 
   /** Looks an ISBN up: points to the catalogue book, or fills the form with what was found. */
   const search = async (isbn: string) => {
@@ -166,11 +196,15 @@ export default function NewBookScreen() {
   };
 
   const addNew = async (book: NewBook) => {
+    const full = await withOwnCover(book);
+    if (!full) return;
     try {
-      const id = await create(book);
+      const id = await create(full);
       router.replace(`/biblioteca/${id}`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && book.isbn) {
+        // The API deleted the uploaded cover: it is not used.
+        setCoverUploaded(null);
         // Someone added it meanwhile: show that book instead.
         try {
           const result = await lookup(book.isbn);
@@ -198,7 +232,11 @@ export default function NewBookScreen() {
     setError(null);
     setSaving(true);
     try {
-      if (book.isbn && !match.isbn) await addIsbn(match.id, book);
+      if (book.isbn && !match.isbn) {
+        const full = await withOwnCover(book);
+        if (!full) return;
+        await addIsbn(match.id, full);
+      }
       router.replace(`/biblioteca/${match.id}`);
     } catch (e) {
       // 409: someone gave it an ISBN meanwhile. The book is still the right one.
@@ -224,6 +262,7 @@ export default function NewBookScreen() {
     setExisting(null);
     setMatches(null);
     setForm(EMPTY);
+    chooseCover(null);
     setNotice(null);
     setError(null);
     setScanMessage(null);
@@ -260,6 +299,8 @@ export default function NewBookScreen() {
             <BookForm
               form={form}
               set={set}
+              cover={cover}
+              onCover={chooseCover}
               searching={searching}
               onSearch={() => {
                 const isbn = normalizeIsbn(form.isbn);
@@ -475,11 +516,16 @@ function PossibleMatches({
 function BookForm({
   form,
   set,
+  cover,
+  onCover,
   searching,
   onSearch,
 }: {
   form: Form;
   set: <K extends keyof Form>(key: K, value: Form[K]) => void;
+  /** The cover picked on the device, shown instead of the one found. */
+  cover: PickedImage | null;
+  onCover: (picked: PickedImage | null) => void;
   searching: boolean;
   onSearch: () => void;
 }) {
@@ -491,11 +537,32 @@ function BookForm({
     <>
       <Card style={styles.block}>
         <SectionBanner icon="book" title="Datos del libro" />
-        {form.coverUrl ? (
-          <View style={styles.coverRow}>
-            <Cover colors={coverColors(form.isbn || form.title)} uri={form.coverUrl} width={70} height={96} />
+        <View style={styles.coverRow}>
+          <View
+            accessible={!!(cover || form.coverUrl)}
+            accessibilityLabel={cover ? 'Portada elegida' : form.coverUrl ? 'Portada encontrada' : undefined}
+          >
+            <Cover colors={coverColors(form.isbn || form.title)} uri={cover?.uri ?? form.coverUrl} width={70} height={96} />
           </View>
-        ) : null}
+          <View style={styles.coverActions}>
+            <ImagePickerButton
+              kind="book-cover"
+              label={cover || form.coverUrl ? 'Cambiar portada' : 'Añadir portada'}
+              onPicked={onCover}
+              style={styles.coverButton}
+            />
+            {cover || form.coverUrl ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Quitar portada"
+                onPress={() => (cover ? onCover(null) : set('coverUrl', null))}
+                hitSlop={8}
+              >
+                <Text style={styles.link}>Quitar portada</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
 
         <Field label="ISBN">
           <View style={styles.isbnRow}>
@@ -756,7 +823,9 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: Colors.textSecondary,
   },
-  coverRow: { alignItems: 'center', marginBottom: 12 },
+  coverRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 12 },
+  coverActions: { flex: 1, alignItems: 'flex-start', gap: 10 },
+  coverButton: { alignSelf: 'flex-start' },
   field: { marginBottom: 12, gap: 6 },
   fieldLabel: { fontFamily: Fonts.sansSemiBold, fontSize: 12.5, color: Colors.text },
   input: {
