@@ -243,3 +243,75 @@ describe('admin challenges', () => {
     expect(mockDel).toHaveBeenCalledWith(image);
   });
 });
+
+describe('admin users and bans', () => {
+  const UID = '55555555-5555-4555-8555-555555555555';
+  const USER = {
+    id: UID, username: 'lector', display_name: 'Lector', avatar_url: null, role: 'user',
+    banned_at: null, ban_reason: null, created_at: '2026-11-01T10:00:00Z',
+  };
+  const target = (row: Record<string, unknown>): [RegExp, () => unknown] =>
+    [/FROM users WHERE id = \?$|FROM users u WHERE u.id/, () => [row]];
+
+  it('lists users, only the banned ones with banned=1', async () => {
+    answers = [ADMIN, [/COUNT\(\*\)::int AS total FROM users/, () => [{ total: 1 }]], [/FROM users u WHERE/, () => [USER]]];
+    const res = await call('GET', 'admin/users', { query: { q: 'lec', banned: '1' } });
+    expect(res.body).toEqual({
+      items: [{ id: UID, username: 'lector', displayName: 'Lector', avatarUrl: null, role: 'user', bannedAt: null, createdAt: '2026-11-01T10:00:00Z' }],
+      total: 1, limit: 20, offset: 0,
+    });
+    const q = sent(/FROM users u WHERE/)[0];
+    expect(q.values).toEqual(expect.arrayContaining(['%lec%', true]));
+    expect(q.text).toMatch(/banned_at IS NOT NULL/);
+  });
+
+  it("shows a user's details and activity", async () => {
+    answers = [ADMIN, target({ ...USER, ban_reason: null, posts: 4, comments: 7, books_read: 12, clubs: 2, challenges: 1 })];
+    const res = await call('GET', `admin/users/${UID}`);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({
+      id: UID, username: 'lector', bannedAt: null, banReason: null,
+      counts: { posts: 4, comments: 7, booksRead: 12, clubs: 2, challenges: 1 },
+    });
+  });
+
+  it('bans a reader with a reason and logs it', async () => {
+    answers = [
+      ADMIN, target(USER),
+      [/UPDATE users SET banned_at/, () => [{ ...USER, banned_at: '2026-12-17T12:00:00Z', ban_reason: 'spam' }]],
+    ];
+    const res = await call('PUT', `admin/users/${UID}/ban`, { body: { reason: ' spam ' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ bannedAt: '2026-12-17T12:00:00Z', banReason: 'spam' });
+    expect(sent(/UPDATE users SET banned_at/)[0].values).toContain('spam');
+    expect(logged()[0].values).toEqual(expect.arrayContaining(['ban_user', 'user', UID]));
+  });
+
+  it('refuses a reason over 300 characters', async () => {
+    answers = [ADMIN, target(USER)];
+    expect((await call('PUT', `admin/users/${UID}/ban`, { body: { reason: 'x'.repeat(301) } })).statusCode).toBe(400);
+    expect(logged()).toHaveLength(0);
+  });
+
+  it('refuses to ban yourself or another admin', async () => {
+    answers = [[/SELECT id, role FROM users WHERE clerk_id/, () => [{ id: UID, role: 'admin' }]], target({ ...USER, role: 'admin' })];
+    expect((await call('PUT', `admin/users/${UID}/ban`, { body: {} })).statusCode).toBe(400);
+    answers = [ADMIN, target({ ...USER, role: 'admin' })];
+    expect((await call('PUT', `admin/users/${UID}/ban`, { body: {} })).statusCode).toBe(403);
+    expect(logged()).toHaveLength(0);
+  });
+
+  it('answers 404 for an unknown user', async () => {
+    answers = [ADMIN];
+    expect((await call('PUT', `admin/users/${UID}/ban`, { body: {} })).statusCode).toBe(404);
+    expect((await call('GET', `admin/users/${UID}`)).statusCode).toBe(404);
+  });
+
+  it('lifts a ban and logs it', async () => {
+    answers = [ADMIN, target({ ...USER, banned_at: '2026-12-17T12:00:00Z' }), [/UPDATE users SET banned_at = NULL/, () => [USER]]];
+    const res = await call('DELETE', `admin/users/${UID}/ban`);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ bannedAt: null, banReason: null });
+    expect(logged()[0].values).toEqual(expect.arrayContaining(['unban_user', 'user', UID]));
+  });
+});

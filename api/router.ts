@@ -2535,13 +2535,18 @@ async function handleAdmin(req: VercelRequest, res: VercelResponse, parts: strin
     if (resource === 'posts')      return adminListPosts(req, res, sql);
     if (resource === 'comments')   return adminListComments(req, res, sql);
     if (resource === 'challenges') return adminListChallenges(req, res, sql);
+    if (resource === 'users')      return adminListUsers(req, res, sql);
+  }
+  if (parts.length === 2 && m === 'GET' && resource === 'users') return adminGetUser(res, sql, id);
+  if (parts.length === 3 && resource === 'users' && sub === 'ban') {
+    if (m === 'PUT')    return adminBan(req, res, sql, adminId, id);
+    if (m === 'DELETE') return adminUnban(res, sql, adminId, id);
   }
   if (parts.length === 2 && m === 'DELETE') {
     if (resource === 'posts')      return adminDeletePost(res, sql, adminId, id);
     if (resource === 'comments')   return adminDeleteComment(res, sql, adminId, id);
     if (resource === 'challenges') return adminDeleteChallenge(res, sql, adminId, id);
   }
-  void sub;
   return res.status(404).json({ error: 'Not found' });
 }
 
@@ -2647,4 +2652,74 @@ async function adminDeleteChallenge(res: VercelResponse, sql: Sql, adminId: stri
   ]);
   await deleteUploadedImages([rows[0].image_url], 'challenge');
   return res.status(204).end();
+}
+
+const MAX_BAN_REASON = 300;
+
+const adminUserJson = (r: Record<string, any>) => ({
+  id: r.id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url, role: r.role,
+  bannedAt: r.banned_at ?? null, createdAt: r.created_at,
+});
+
+async function adminListUsers(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset, like } = adminPage(req);
+  const bannedOnly = req.query.banned === '1';
+  const [items, countRows] = await Promise.all([
+    sql`SELECT u.id, u.username, u.display_name, u.avatar_url, u.role, u.banned_at, u.created_at
+        FROM users u WHERE (${like}::text IS NULL OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})
+          AND (NOT ${bannedOnly}::boolean OR u.banned_at IS NOT NULL)
+        ORDER BY u.username LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM users u
+        WHERE (${like}::text IS NULL OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})
+          AND (NOT ${bannedOnly}::boolean OR u.banned_at IS NOT NULL)`,
+  ]);
+  return res.status(200).json({ items: items.map(adminUserJson), total: countRows[0]?.total ?? 0, limit, offset });
+}
+
+async function adminGetUser(res: VercelResponse, sql: Sql, id: string) {
+  const rows = await sql`
+    SELECT u.id, u.username, u.display_name, u.avatar_url, u.role, u.banned_at, u.ban_reason, u.created_at,
+           (SELECT COUNT(*)::int FROM posts p WHERE p.user_id = u.id) AS posts,
+           (SELECT COUNT(*)::int FROM comments c WHERE c.user_id = u.id) AS comments,
+           (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'finished') AS books_read,
+           (SELECT COUNT(*)::int FROM club_members cm WHERE cm.user_id = u.id) AS clubs,
+           (SELECT COUNT(*)::int FROM challenges ch WHERE ch.created_by = u.id) AS challenges
+    FROM users u WHERE u.id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+  const r = rows[0];
+  return res.status(200).json({
+    ...adminUserJson(r), banReason: r.ban_reason ?? null,
+    counts: { posts: r.posts, comments: r.comments, booksRead: r.books_read, clubs: r.clubs, challenges: r.challenges },
+  });
+}
+
+async function adminBan(req: VercelRequest, res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const raw = (req.body ?? {}).reason;
+  if (raw !== undefined && raw !== null && typeof raw !== 'string') return res.status(400).json({ error: 'reason must be text' });
+  const reason = typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+  if (reason && reason.length > MAX_BAN_REASON) return res.status(400).json({ error: `reason must be at most ${MAX_BAN_REASON} characters` });
+  if (id === adminId) return res.status(400).json({ error: 'An admin cannot ban themselves' });
+  const rows = await sql`SELECT id, username, role FROM users WHERE id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+  if (rows[0].role === 'admin') return res.status(403).json({ error: 'Admins cannot be banned' });
+  // Banning again only updates the reason: the ban keeps its first date.
+  const [updated] = await sql.transaction([
+    sql`UPDATE users SET banned_at = COALESCE(banned_at, now()), ban_reason = ${reason} WHERE id = ${id}
+        RETURNING id, username, display_name, avatar_url, role, banned_at, ban_reason, created_at`,
+    logAction(sql, adminId, 'ban_user', 'user', id, { username: rows[0].username, reason }),
+  ]);
+  const r = (updated as Record<string, any>[])[0];
+  return res.status(200).json({ ...adminUserJson(r), banReason: r.ban_reason ?? null });
+}
+
+async function adminUnban(res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const rows = await sql`SELECT id, username, role FROM users WHERE id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+  const [updated] = await sql.transaction([
+    sql`UPDATE users SET banned_at = NULL, ban_reason = NULL WHERE id = ${id}
+        RETURNING id, username, display_name, avatar_url, role, banned_at, ban_reason, created_at`,
+    logAction(sql, adminId, 'unban_user', 'user', id, { username: rows[0].username }),
+  ]);
+  const r = (updated as Record<string, any>[])[0];
+  return res.status(200).json({ ...adminUserJson(r), banReason: null });
 }
