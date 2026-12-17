@@ -72,7 +72,7 @@ Todas exigen sesión y `role = 'admin'` (helper `requireAdmin`: 401 sin sesión,
 | `PUT /api/admin/users/:id/ban` `{ reason? }` | Banea (motivo de hasta 300 caracteres). Si ya lo estaba, actualiza el motivo. |
 | `DELETE /api/admin/users/:id/ban` | Quita el baneo. |
 | `GET /api/admin/books?missing=&q=&limit=&offset=` | Libros del catálogo. `missing`: `any`, `cover`, `pages`, `synopsis`, `publisher`, `genres`, `isbn`. Cada libro trae la lista `missing` de lo que le falta. |
-| `PATCH /api/admin/books/:id` | Edita `title`, `author`, `type`, `isbn`, `synopsis`, `coverUrl`, `pageCount`, `publisher`, `publishedDate`, `language` y `genreSlugs` (1–3). Solo los campos enviados. Valida igual que `POST /api/books` (ISBN con `normalizeIsbn`, 409 si otro libro lo tiene; portada `https://` o subida a `book-cover/`). Borra del Blob la portada subida que se sustituye. Responde con la ficha completa. |
+| `PATCH /api/admin/books/:id` | Edita `title`, `author`, `type`, `isbn`, `synopsis`, `coverUrl`, `pageCount`, `publisher`, `publishedDate`, `language` y `genres` (slugs, hasta 5, como en `POST /api/books`). Solo los campos enviados. Valida igual que `POST /api/books` (ISBN con `normalizeIsbn`, 409 si otro libro lo tiene; portada `https://` o subida a `book-cover/`). Borra del Blob la portada subida que se sustituye. Responde con la ficha completa. |
 | `GET /api/admin/actions?limit=&offset=` | Historial de acciones, con el administrador que las hizo. |
 
 ## App
