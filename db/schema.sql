@@ -398,6 +398,27 @@ CREATE TABLE challenge_books (
   PRIMARY KEY (user_id, challenge_id, period, book_id)
 );
 
+-- Reto anual «Más libros leídos del año» (migración 007): se cierra el 31-12 a las 12:00, hora de España.
+-- Una fila por año cerrado; user_id nulo = nadie terminó ningún libro. celebrated_at: el ganador ya vio el confeti.
+CREATE TABLE annual_reading_winners (
+  year          SMALLINT    PRIMARY KEY,
+  user_id       UUID        REFERENCES users(id) ON DELETE SET NULL,
+  books_count   INTEGER     NOT NULL DEFAULT 0,
+  closed_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  celebrated_at TIMESTAMPTZ
+);
+
+-- Clasificación final de cada año cerrado.
+CREATE TABLE annual_reading_results (
+  year        SMALLINT NOT NULL,
+  user_id     UUID     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  position    INTEGER  NOT NULL,
+  books_count INTEGER  NOT NULL,
+  PRIMARY KEY (year, user_id)
+);
+
+CREATE INDEX annual_reading_results_position_idx ON annual_reading_results (year, position);
+
 -- Monedas acumuladas por el usuario (una fila por tier)
 CREATE TABLE user_coins (
   user_id  UUID       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
