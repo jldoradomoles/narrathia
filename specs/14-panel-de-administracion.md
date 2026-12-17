@@ -1,6 +1,6 @@
 # SPEC 14 — Panel de administración
 
-**Estado:** implementado; migración `008-admin.sql` pendiente en `dev` y `main`
+**Estado:** implementado; migración `008-admin.sql` aplicada en `dev`, pendiente en `main`
 **Fecha:** 2026-12-17
 **Depende de:** SPEC 09 (foro), SPEC 11 (subida de imágenes), SPEC 12 (retos), SPEC 13 (importar libros)
 **Objetivo:** Que los usuarios con `users.role = 'admin'` puedan moderar la comunidad y mantener el catálogo desde la propia app.
