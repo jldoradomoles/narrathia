@@ -730,8 +730,13 @@ async function handleBooks(req: VercelRequest, res: VercelResponse) {
 
 async function handleBooksId(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-  const id = req.query.id as string;
-  const sql = neon(process.env.DATABASE_URL!);
+  const detail = await bookDetail(neon(process.env.DATABASE_URL!), req.query.id as string);
+  if (!detail) return res.status(404).json({ error: 'Book not found' });
+  return res.status(200).json(detail);
+}
+
+/** A catalogue book as GET /api/books/:id answers it, or null when it does not exist. */
+async function bookDetail(sql: NeonQueryFunction<false, false>, id: string) {
   const rows = await sql`
     SELECT b.id, b.title, b.author, b.type, b.isbn, b.synopsis, b.cover_url, b.page_count,
            b.published_date, b.publisher, b.language, b.avg_rating, b.rating_count, b.created_at,
@@ -739,14 +744,14 @@ async function handleBooksId(req: VercelRequest, res: VercelResponse) {
     FROM books b LEFT JOIN book_genres bg ON bg.book_id = b.id LEFT JOIN genres g ON g.id = bg.genre_id
     WHERE b.id = ${id} GROUP BY b.id
   `;
-  if (rows.length === 0) return res.status(404).json({ error: 'Book not found' });
+  if (rows.length === 0) return null;
   const r = rows[0];
-  return res.status(200).json({
+  return {
     id: r.id, title: r.title, author: r.author, type: r.type, isbn: r.isbn,
     synopsis: r.synopsis, coverUrl: r.cover_url, pageCount: r.page_count,
     publishedDate: r.published_date, publisher: r.publisher, language: r.language,
     avgRating: r.avg_rating, ratingCount: r.rating_count, createdAt: r.created_at, genres: r.genres,
-  });
+  };
 }
 
 // ─── User books ────────────────────────────────────────────────────────────
@@ -2536,7 +2541,10 @@ async function handleAdmin(req: VercelRequest, res: VercelResponse, parts: strin
     if (resource === 'comments')   return adminListComments(req, res, sql);
     if (resource === 'challenges') return adminListChallenges(req, res, sql);
     if (resource === 'users')      return adminListUsers(req, res, sql);
+    if (resource === 'books')      return adminListBooks(req, res, sql);
+    if (resource === 'actions')    return adminListActions(req, res, sql);
   }
+  if (parts.length === 2 && m === 'PATCH' && resource === 'books') return adminEditBook(req, res, sql, adminId, id);
   if (parts.length === 2 && m === 'GET' && resource === 'users') return adminGetUser(res, sql, id);
   if (parts.length === 3 && resource === 'users' && sub === 'ban') {
     if (m === 'PUT')    return adminBan(req, res, sql, adminId, id);
@@ -2722,4 +2730,131 @@ async function adminUnban(res: VercelResponse, sql: Sql, adminId: string, id: st
   ]);
   const r = (updated as Record<string, any>[])[0];
   return res.status(200).json({ ...adminUserJson(r), banReason: null });
+}
+
+/** What a catalogue book can lack, for GET /api/admin/books?missing=. */
+const BOOK_GAPS = ['cover', 'pages', 'synopsis', 'publisher', 'genres', 'isbn'] as const;
+
+function bookGaps(r: Record<string, any>): string[] {
+  const has: Record<(typeof BOOK_GAPS)[number], boolean> = {
+    cover: !!r.cover_url, pages: r.page_count != null, synopsis: !!r.synopsis, publisher: !!r.publisher,
+    genres: Array.isArray(r.genres) && r.genres.length > 0, isbn: !!r.isbn,
+  };
+  return BOOK_GAPS.filter((g) => !has[g]);
+}
+
+async function adminListBooks(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset, like } = adminPage(req);
+  const missing = typeof req.query.missing === 'string' && req.query.missing ? req.query.missing : null;
+  if (missing !== null && missing !== 'any' && !(BOOK_GAPS as readonly string[]).includes(missing))
+    return res.status(400).json({ error: `missing must be any or one of: ${BOOK_GAPS.join(', ')}` });
+  const [items, countRows] = await Promise.all([
+    sql`SELECT b.id, b.title, b.author, b.type, b.isbn, b.synopsis, b.cover_url, b.page_count,
+               to_char(b.published_date, 'YYYY-MM-DD') AS published_date, b.publisher, b.language,
+               COALESCE((SELECT json_agg(json_build_object('slug', g.slug, 'name', g.name) ORDER BY g.name)
+                         FROM book_genres bg JOIN genres g ON g.id = bg.genre_id WHERE bg.book_id = b.id), '[]') AS genres
+        FROM books b WHERE (${like}::text IS NULL OR b.title ILIKE ${like} OR b.author ILIKE ${like} OR b.isbn ILIKE ${like})
+          AND (${missing}::text IS NULL
+               OR (${missing} IN ('any', 'cover')     AND b.cover_url IS NULL)
+               OR (${missing} IN ('any', 'pages')     AND b.page_count IS NULL)
+               OR (${missing} IN ('any', 'synopsis')  AND b.synopsis IS NULL)
+               OR (${missing} IN ('any', 'publisher') AND b.publisher IS NULL)
+               OR (${missing} IN ('any', 'isbn')      AND b.isbn IS NULL)
+               OR (${missing} IN ('any', 'genres')    AND NOT EXISTS (SELECT 1 FROM book_genres x WHERE x.book_id = b.id)))
+        ORDER BY b.title, b.id LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM books b
+        WHERE (${like}::text IS NULL OR b.title ILIKE ${like} OR b.author ILIKE ${like} OR b.isbn ILIKE ${like})
+          AND (${missing}::text IS NULL
+               OR (${missing} IN ('any', 'cover')     AND b.cover_url IS NULL)
+               OR (${missing} IN ('any', 'pages')     AND b.page_count IS NULL)
+               OR (${missing} IN ('any', 'synopsis')  AND b.synopsis IS NULL)
+               OR (${missing} IN ('any', 'publisher') AND b.publisher IS NULL)
+               OR (${missing} IN ('any', 'isbn')      AND b.isbn IS NULL)
+               OR (${missing} IN ('any', 'genres')    AND NOT EXISTS (SELECT 1 FROM book_genres x WHERE x.book_id = b.id)))`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, title: r.title, author: r.author, type: r.type, isbn: r.isbn, synopsis: r.synopsis,
+      coverUrl: r.cover_url, pageCount: r.page_count, publishedDate: r.published_date, publisher: r.publisher,
+      language: r.language, genres: r.genres ?? [], missing: bookGaps(r),
+    })),
+    total: countRows[0]?.total ?? 0, limit, offset,
+  });
+}
+
+/** Fields of PATCH /api/admin/books/:id, as POST /api/books names them. */
+const BOOK_FIELDS = [
+  'title', 'author', 'type', 'isbn', 'synopsis', 'coverUrl', 'pageCount', 'publishedDate', 'publisher', 'language', 'genres',
+] as const;
+
+async function adminEditBook(req: VercelRequest, res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const rows = await sql`
+    SELECT b.id, b.title, b.author, b.type, b.isbn, b.synopsis, b.cover_url, b.page_count,
+           to_char(b.published_date, 'YYYY-MM-DD') AS published_date, b.publisher, b.language,
+           COALESCE(json_agg(g.slug ORDER BY g.slug) FILTER (WHERE g.id IS NOT NULL), '[]') AS genres
+    FROM books b LEFT JOIN book_genres bg ON bg.book_id = b.id LEFT JOIN genres g ON g.id = bg.genre_id
+    WHERE b.id = ${id} GROUP BY b.id`;
+  if (rows.length === 0) return res.status(404).json({ error: 'Book not found' });
+  const r = rows[0];
+  const genreSlugs = (r.genres ?? []).map((g: unknown) => (typeof g === 'string' ? g : (g as { slug: string }).slug));
+  const before: Record<string, unknown> = {
+    title: r.title, author: r.author, type: r.type, isbn: r.isbn, synopsis: r.synopsis, coverUrl: r.cover_url,
+    pageCount: r.page_count, publishedDate: r.published_date, publisher: r.publisher, language: r.language, genres: genreSlugs,
+  };
+  const body = req.body ?? {};
+  const merged: Record<string, unknown> = { ...before };
+  for (const f of BOOK_FIELDS) if (f in body) merged[f] = body[f];
+  const book = parseNewBook(merged);
+  if (typeof book === 'string') return res.status(400).json({ error: book });
+  const after: Record<string, unknown> = { ...book };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const fields = BOOK_FIELDS.filter((f) =>
+    f === 'genres' ? !same([...book.genres].sort(), [...genreSlugs].sort()) : !same(after[f], before[f]));
+  if (fields.length === 0) return res.status(200).json(await bookDetail(sql, id));
+  const refuse = async (status: number, error: string) => {
+    // A cover uploaded for this edit and not kept is removed again.
+    if (book.coverUrl !== before.coverUrl) await deleteUploadedImages([book.coverUrl], 'book-cover');
+    return res.status(status).json({ error });
+  };
+  if (book.isbn && fields.includes('isbn')) {
+    const taken = await sql`SELECT id FROM books WHERE isbn = ${book.isbn} AND id <> ${id} LIMIT 1`;
+    if (taken.length) return refuse(409, 'Another book has that ISBN');
+  }
+  const queries = [
+    sql`UPDATE books SET title = ${book.title}, author = ${book.author}, type = ${book.type}, isbn = ${book.isbn},
+               synopsis = ${book.synopsis}, cover_url = ${book.coverUrl}, page_count = ${book.pageCount},
+               published_date = ${book.publishedDate}, publisher = ${book.publisher}, language = ${book.language}
+        WHERE id = ${id}`,
+  ];
+  if (fields.includes('genres')) {
+    queries.push(sql`DELETE FROM book_genres WHERE book_id = ${id}`);
+    queries.push(sql`INSERT INTO book_genres (book_id, genre_id) SELECT ${id}, g.id FROM genres g WHERE g.slug = ANY(${book.genres}::text[])`);
+  }
+  queries.push(logAction(sql, adminId, 'edit_book', 'book', id, { title: book.title, fields }));
+  try {
+    await sql.transaction(queries);
+  } catch (err: any) {
+    // Someone gave that ISBN to another book between the check and the update.
+    if (err?.code === '23505') return refuse(409, 'Another book has that ISBN');
+    throw err;
+  }
+  if (fields.includes('coverUrl')) await deleteUploadedImages([before.coverUrl], 'book-cover');
+  return res.status(200).json(await bookDetail(sql, id));
+}
+
+async function adminListActions(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset } = adminPage(req);
+  const [items, countRows] = await Promise.all([
+    sql`SELECT a.id, a.action, a.target_type, a.target_id, a.details, a.created_at, u.id AS user_id, u.username, u.display_name
+        FROM admin_actions a LEFT JOIN users u ON u.id = a.admin_id
+        ORDER BY a.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM admin_actions`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, action: r.action, targetType: r.target_type, targetId: r.target_id, details: r.details ?? {},
+      createdAt: r.created_at, admin: adminUser(r),
+    })),
+    total: countRows[0]?.total ?? 0, limit, offset,
+  });
 }

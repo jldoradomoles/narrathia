@@ -315,3 +315,102 @@ describe('admin users and bans', () => {
     expect(logged()[0].values).toEqual(expect.arrayContaining(['unban_user', 'user', UID]));
   });
 });
+
+describe('admin books', () => {
+  const BID = '66666666-6666-4666-8666-666666666666';
+  const ROW = {
+    id: BID, title: 'Rayuela', author: 'Julio Cortázar', type: 'book', isbn: null, synopsis: null,
+    cover_url: null, page_count: null, published_date: '1963-06-28', publisher: null, language: 'es',
+    avg_rating: null, rating_count: 0, created_at: '2026-12-01T10:00:00Z',
+    genres: [{ slug: 'clasicos', name: 'Clásicos' }],
+  };
+  const current = (row: Record<string, unknown> = ROW): [RegExp, () => unknown] => [/FROM books b LEFT JOIN book_genres bg/, () => [row]];
+
+  it('lists catalogue books with what each one lacks', async () => {
+    answers = [ADMIN, [/COUNT\(\*\)::int AS total FROM books/, () => [{ total: 1 }]], [/FROM books b WHERE/, () => [ROW]]];
+    const res = await call('GET', 'admin/books', { query: { missing: 'cover', q: 'rayu' } });
+    expect(res.statusCode).toBe(200);
+    expect((res.body as any).items[0]).toMatchObject({
+      id: BID, title: 'Rayuela', coverUrl: null, genres: [{ slug: 'clasicos', name: 'Clásicos' }],
+      missing: ['cover', 'pages', 'synopsis', 'publisher', 'isbn'],
+    });
+    expect(sent(/FROM books b WHERE/)[0].values).toEqual(expect.arrayContaining(['cover', '%rayu%']));
+  });
+
+  it('refuses an unknown gap', async () => {
+    answers = [ADMIN];
+    expect((await call('GET', 'admin/books', { query: { missing: 'title' } })).statusCode).toBe(400);
+  });
+
+  it('edits only the fields sent and logs which ones changed', async () => {
+    answers = [ADMIN, current()];
+    const res = await call('PATCH', `admin/books/${BID}`, { body: { pageCount: 320 } });
+    expect(res.statusCode).toBe(200);
+    const update = sent(/UPDATE books SET/)[0];
+    expect(update.values).toEqual(expect.arrayContaining(['Rayuela', 'Julio Cortázar', 320, '1963-06-28', BID]));
+    expect(sent(/DELETE FROM book_genres/)).toHaveLength(0);
+    expect(logged()[0].values).toEqual(expect.arrayContaining(['edit_book', 'book', BID]));
+    expect(String(logged()[0].values.find((v) => typeof v === 'string' && v.startsWith('{')))).toContain('"fields":["pageCount"]');
+  });
+
+  it('replaces the genres when they are sent', async () => {
+    answers = [ADMIN, current()];
+    await call('PATCH', `admin/books/${BID}`, { body: { genres: ['fantasia', 'clasicos'] } });
+    expect(sent(/DELETE FROM book_genres/)).toHaveLength(1);
+    expect(sent(/INSERT INTO book_genres/)[0].values).toEqual(expect.arrayContaining([BID, ['fantasia', 'clasicos']]));
+  });
+
+  it('refuses an ISBN another book has and changes nothing', async () => {
+    answers = [ADMIN, current(), [/SELECT id FROM books WHERE isbn = \? AND id <> \?/, () => [{ id: 'other' }]]];
+    const res = await call('PATCH', `admin/books/${BID}`, { body: { isbn: '9788420412146' } });
+    expect(res.statusCode).toBe(409);
+    expect(sent(/UPDATE books SET/)).toHaveLength(0);
+    expect(logged()).toHaveLength(0);
+  });
+
+  it('refuses invalid values', async () => {
+    answers = [ADMIN, current()];
+    expect((await call('PATCH', `admin/books/${BID}`, { body: { pageCount: -1 } })).statusCode).toBe(400);
+    expect((await call('PATCH', `admin/books/${BID}`, { body: { title: '' } })).statusCode).toBe(400);
+    expect(sent(/UPDATE books SET/)).toHaveLength(0);
+  });
+
+  it('answers 404 for an unknown book', async () => {
+    answers = [ADMIN];
+    expect((await call('PATCH', `admin/books/${BID}`, { body: { pageCount: 3 } })).statusCode).toBe(404);
+  });
+
+  it('deletes the uploaded cover it replaces', async () => {
+    const old = `${BLOB}/book-cover/old.jpg`;
+    answers = [ADMIN, current({ ...ROW, cover_url: old })];
+    await call('PATCH', `admin/books/${BID}`, { body: { coverUrl: `${BLOB}/book-cover/new.jpg` } });
+    expect(mockDel).toHaveBeenCalledWith(old);
+  });
+
+  it('leaves an outside cover it replaces alone', async () => {
+    answers = [ADMIN, current({ ...ROW, cover_url: 'https://covers.openlibrary.org/b/id/1-L.jpg' })];
+    await call('PATCH', `admin/books/${BID}`, { body: { coverUrl: `${BLOB}/book-cover/new.jpg` } });
+    expect(mockDel).not.toHaveBeenCalled();
+  });
+});
+
+describe('admin action log', () => {
+  it('lists the actions with the admin who made them', async () => {
+    answers = [
+      ADMIN,
+      [/COUNT\(\*\)::int AS total FROM admin_actions/, () => [{ total: 1 }]],
+      [/FROM admin_actions a LEFT JOIN users u/, () => [{
+        id: 'x1', action: 'edit_book', target_type: 'book', target_id: 'b1', details: { fields: ['pageCount'] },
+        created_at: '2026-12-17T12:00:00Z', user_id: 'a1', username: 'admin', display_name: 'Admin',
+      }]],
+    ];
+    const res = await call('GET', 'admin/actions');
+    expect(res.body).toEqual({
+      items: [{
+        id: 'x1', action: 'edit_book', targetType: 'book', targetId: 'b1', details: { fields: ['pageCount'] },
+        createdAt: '2026-12-17T12:00:00Z', admin: { id: 'a1', username: 'admin', displayName: 'Admin' },
+      }],
+      total: 1, limit: 20, offset: 0,
+    });
+  });
+});
