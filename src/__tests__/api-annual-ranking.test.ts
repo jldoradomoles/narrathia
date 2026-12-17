@@ -206,14 +206,16 @@ describe('POST /api/annual-ranking/:year/celebrated', () => {
   it('marks the win as celebrated for the winner', async () => {
     annualAnswers({ celebrated: [{ year: 2026 }] });
     const res = await call('POST', 'annual-ranking/2026/celebrated');
-    expect(res.statusCode).toBe(204);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ celebrated: true });
     expect(sent(/UPDATE annual_reading_winners SET celebrated_at = now\(\)/)[0].values).toEqual([2026, 'u1']);
   });
 
   it('is fine to celebrate twice', async () => {
     annualAnswers({ celebrated: [], isWinner: [{ '?column?': 1 }] });
     const res = await call('POST', 'annual-ranking/2026/celebrated');
-    expect(res.statusCode).toBe(204);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ celebrated: true });
   });
 
   it('answers 404 to anyone else', async () => {

@@ -62,7 +62,9 @@ const today = () => toIsoDay(new Date());
 
 /** Every challenge of the Retos tab, with the signed-in user's progress. */
 export function useChallengeBoard() {
-  return useApiGet<{ items: BoardChallenge[] }>(`/api/challenge-board?today=${today()}`);
+  return useApiGet<{ items: BoardChallenge[]; annual?: AnnualSummary; annualWin?: AnnualWin | null }>(
+    `/api/challenge-board?today=${today()}`,
+  );
 }
 
 /** One challenge of the board and, for a manual one, the books the reader picked for it. */
@@ -177,4 +179,55 @@ export type RankedReader = {
 export function useRanking(scope: RankingScope) {
   const query = scope === 'monthly' ? `scope=monthly&month=${currentMonthKey()}` : `scope=${scope}`;
   return useApiGet<{ items: RankedReader[] }>(`/api/ranking?${query}`);
+}
+
+/** A reader in the standings of the annual challenge «Más libros leídos del año». */
+export type AnnualReader = {
+  position: number;
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  books: number;
+  isMe: boolean;
+};
+
+export type AnnualLeader = { username: string; displayName: string; books: number };
+
+/** GET /api/annual-ranking: the current year (Madrid); `closed` from 31 December at 12:00, Spanish time. */
+export type AnnualRanking = {
+  year: number;
+  closed: boolean;
+  /** ISO instant of the cut-off. */
+  closesAt: string;
+  /** Top 20 plus the signed-in reader, if they finished a book this year. */
+  items: AnnualReader[];
+  winner: AnnualLeader | null;
+};
+
+/** The annual challenge's card in the board. `leader` is the winner once closed. */
+export type AnnualSummary = {
+  year: number;
+  closed: boolean;
+  me: { position: number; books: number } | null;
+  leader: AnnualLeader | null;
+};
+
+/** A win of the signed-in reader they have not celebrated yet. */
+export type AnnualWin = { year: number; books: number };
+
+/** The standings of the annual challenge. */
+export function useAnnualRanking() {
+  return useApiGet<AnnualRanking>('/api/annual-ranking');
+}
+
+/** Records that the winner has seen their celebration. Throws on failure (it will show again next time). */
+export function useCelebrateAnnualWin() {
+  const { getToken } = useAuth();
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+  return useCallback(async (year: number) => {
+    await apiPost(`/api/annual-ranking/${year}/celebrated`, {}, await getTokenRef.current());
+    markDataChanged();
+  }, []);
 }

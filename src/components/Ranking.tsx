@@ -54,7 +54,11 @@ export function Ranking({ header }: { header: ReactNode }) {
             </Pressable>
           </View>
         ) : (
-          <Standings readers={ranking.data.items} />
+          <Standings
+            readers={ranking.data.items.map((r) => ({ ...r, value: r.narras }))}
+            unit="narras"
+            empty="Aún nadie ha ganado Narras aquí"
+          />
         )}
         <HowToEarn />
       </View>
@@ -62,9 +66,17 @@ export function Ranking({ header }: { header: ReactNode }) {
   );
 }
 
-function Standings({ readers }: { readers: RankedReader[] }) {
-  if (readers.every((r) => r.narras === 0)) {
-    return <Text style={[styles.statusText, styles.status]}>Aún nadie ha ganado Narras aquí</Text>;
+/** A reader in a podium-and-rows standing; `value` is their Narras or books. */
+export type StandingReader = Pick<RankedReader, 'rank' | 'id' | 'username' | 'displayName' | 'avatarUrl' | 'isMe'> & {
+  value: number;
+};
+
+type Unit = 'narras' | 'books';
+
+/** Podium for the first three and rows for the rest; `empty` shows when nobody has anything yet. */
+export function Standings({ readers, unit, empty }: { readers: StandingReader[]; unit: Unit; empty: string }) {
+  if (readers.every((r) => r.value === 0)) {
+    return <Text style={[styles.statusText, styles.status]}>{empty}</Text>;
   }
   const podium = readers.filter((r) => r.rank <= 3);
   const rest = readers.filter((r) => r.rank > 3);
@@ -73,7 +85,7 @@ function Standings({ readers }: { readers: RankedReader[] }) {
       <View style={styles.podium}>
         {[2, 1, 3].map((rank) => {
           const reader = podium.find((r) => r.rank === rank);
-          return reader ? <PodiumPlace key={rank} reader={reader} /> : <View key={rank} style={styles.place} />;
+          return reader ? <PodiumPlace key={rank} reader={reader} unit={unit} /> : <View key={rank} style={styles.place} />;
         })}
       </View>
       {rest.length > 0 ? (
@@ -81,7 +93,7 @@ function Standings({ readers }: { readers: RankedReader[] }) {
           {rest.map((r, i) => (
             <View key={r.id}>
               {i > 0 && r.rank > rest[i - 1].rank + 1 ? <Text style={styles.gap}>···</Text> : null}
-              <RankRow reader={r} />
+              <RankRow reader={r} unit={unit} />
             </View>
           ))}
         </View>
@@ -90,7 +102,7 @@ function Standings({ readers }: { readers: RankedReader[] }) {
   );
 }
 
-function Avatar({ reader, size, ring }: { reader: RankedReader; size: number; ring: string }) {
+function Avatar({ reader, size, ring }: { reader: StandingReader; size: number; ring: string }) {
   return (
     <View style={[styles.avatarRing, { width: size + 8, height: size + 8, borderRadius: (size + 8) / 2, borderColor: ring }]}>
       <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
@@ -115,7 +127,17 @@ function Narras({ value, big }: { value: number; big?: boolean }) {
   );
 }
 
-function PodiumPlace({ reader }: { reader: RankedReader }) {
+/** Narras with their coin, or «N libros». */
+function Score({ reader, unit, big }: { reader: StandingReader; unit: Unit; big?: boolean }) {
+  if (unit === 'narras') return <Narras value={reader.value} big={big} />;
+  return (
+    <Text style={[styles.booksText, big && styles.narrasBig]}>
+      {`${formatCount(reader.value)} ${reader.value === 1 ? 'libro' : 'libros'}`}
+    </Text>
+  );
+}
+
+function PodiumPlace({ reader, unit }: { reader: StandingReader; unit: Unit }) {
   const medal = MEDALS[reader.rank as 1 | 2 | 3];
   const first = reader.rank === 1;
   return (
@@ -129,13 +151,13 @@ function PodiumPlace({ reader }: { reader: RankedReader }) {
         <Text numberOfLines={1} style={styles.podiumName}>
           {reader.displayName}
         </Text>
-        <Narras value={reader.narras} big />
+        <Score reader={reader} unit={unit} big />
       </View>
     </View>
   );
 }
 
-function RankRow({ reader }: { reader: RankedReader }) {
+function RankRow({ reader, unit }: { reader: StandingReader; unit: Unit }) {
   return (
     <View style={[styles.row, reader.isMe && styles.me]}>
       <View style={styles.rank}>
@@ -145,7 +167,7 @@ function RankRow({ reader }: { reader: RankedReader }) {
       <Text numberOfLines={1} style={styles.rowName}>
         {reader.displayName}
       </Text>
-      <Narras value={reader.narras} />
+      <Score reader={reader} unit={unit} />
     </View>
   );
 }
@@ -236,6 +258,7 @@ const styles = StyleSheet.create({
   narras: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   narrasText: { ...centredDigits(17), fontFamily: Fonts.serifSemiBold, color: Colors.text },
   narrasBig: centredDigits(16),
+  booksText: { ...centredDigits(15), fontFamily: Fonts.serifSemiBold, color: Colors.text },
   rows: { gap: 10, marginBottom: 20 },
   gap: { textAlign: 'center', fontFamily: Fonts.sansBold, fontSize: 16, color: Colors.textFaint, marginBottom: 10 },
   row: {

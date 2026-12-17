@@ -1735,7 +1735,7 @@ async function handleAnnualRanking(req: VercelRequest, res: VercelResponse) {
   return res.status(200).json(await loadAnnualRanking(sql, userId, new Date()));
 }
 
-/** POST /api/annual-ranking/:year/celebrated: the winner has seen their celebration. 404 for anyone else. */
+/** POST /api/annual-ranking/:year/celebrated: the winner has seen their celebration ({ celebrated: true }). 404 for anyone else. */
 async function handleAnnualCelebrated(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const raw = req.query.year;
@@ -1747,9 +1747,9 @@ async function handleAnnualCelebrated(req: VercelRequest, res: VercelResponse) {
   const updated = await sql`
     UPDATE annual_reading_winners SET celebrated_at = now()
      WHERE year = ${year} AND user_id = ${userId} AND celebrated_at IS NULL RETURNING year`;
-  if (updated.length > 0) return res.status(204).end();
+  if (updated.length > 0) return res.status(200).json({ celebrated: true });
   const winner = await sql`SELECT 1 FROM annual_reading_winners WHERE year = ${year} AND user_id = ${userId}`;
-  return winner.length > 0 ? res.status(204).end() : res.status(404).json({ error: 'Not found' });
+  return winner.length > 0 ? res.status(200).json({ celebrated: true }) : res.status(404).json({ error: 'Not found' });
 }
 
 // ─── Follows ───────────────────────────────────────────────────────────────
