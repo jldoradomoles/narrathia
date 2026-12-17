@@ -409,6 +409,8 @@ async function handleUsersIdFollowing(req: VercelRequest, res: VercelResponse) {
 const BOOK_SORTS: Record<string, string> = {
   title: 'b.title',
   rating: 'b.avg_rating DESC NULLS LAST, b.rating_count DESC, b.title',
+  // Most reviewed first; books with as many reviews (none, while nobody has written any) come at random.
+  popular: 'b.rating_count DESC, random()',
   recent: 'b.created_at DESC, b.title',
 };
 

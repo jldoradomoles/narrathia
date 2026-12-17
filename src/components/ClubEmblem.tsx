@@ -4,14 +4,24 @@ import { Icon } from '@/components/Icon';
 import { clubEmblemOf, isClubPhoto } from '@/lib/clubEmblems';
 import { Colors } from '@/theme';
 
-/** A club's round badge: its photo, its emblem, or the users icon when it has neither. */
-export function ClubEmblem({ coverUrl, size }: { coverUrl: string | null; size: number }) {
+/**
+ * A club's round badge: its photo, its emblem, or the users icon when it has neither.
+ * `photoUri` shows a photo that is not saved yet (a local file just picked) instead of `coverUrl`.
+ */
+export function ClubEmblem({ coverUrl, photoUri, size }: { coverUrl: string | null; photoUri?: string; size: number }) {
   const emblem = clubEmblemOf(coverUrl);
   const round = { width: size, height: size, borderRadius: size / 2 };
-  if (isClubPhoto(coverUrl)) {
+  const photo = photoUri ?? (isClubPhoto(coverUrl) ? coverUrl : null);
+  if (photo) {
     return (
       <View style={[styles.badge, styles.photo, round]}>
-        <Image source={{ uri: coverUrl }} accessibilityLabel="Foto del club" contentFit="cover" style={styles.fill} />
+        <Image
+          testID="club-photo"
+          source={{ uri: photo }}
+          accessibilityLabel="Foto del club"
+          contentFit="cover"
+          style={styles.fill}
+        />
       </View>
     );
   }

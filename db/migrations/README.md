@@ -28,8 +28,8 @@ Aplícalas **en orden**.
 | `002-scale.sql` | Tablas `isbn_lookups` (caché de búsquedas por ISBN) y `api_rate_limits` (límites de uso); columna `books.rating_sum` y trigger `sync_book_rating` incremental | Aplicada | Aplicada (2026-12-14) |
 | `003-forum.sql` | Columna `posts.category` (`recomendaciones`, `preguntas`, `varios`), `posts.title` opcional e índices del foro global | Aplicada (2026-12-15) | Aplicada (2026-12-15) |
 | `004-challenges.sql` | Retos de la pestaña Retos: `challenges.type` pasa a texto con CHECK (se borra el enum `challenge_type`), columnas `slug`, `audience`, `is_monthly`, `genre_slugs`, `art`, `sort_order`; `user_challenges.period` (único por usuario, reto y periodo); tabla `challenge_books`; el trigger de monedas también actúa al insertar; inserta los 10 retos de la pestaña | Aplicada (2026-12-15) | Aplicada (2026-12-15) |
-| `005-user-challenges.sql` | Retos creados por los lectores: público `comunidad` en `challenges.audience`, columnas `starts_on` y `ends_on`, índice `challenges_created_by_idx` | Aplicada (2026-12-15) | **Pendiente** |
-| `006-own-images.sql` | Columnas `posts.image_url` y `challenges.image_url` (imágenes subidas a Vercel Blob) | Aplicada (2026-12-17) | **Pendiente** |
+| `005-user-challenges.sql` | Retos creados por los lectores: público `comunidad` en `challenges.audience`, columnas `starts_on` y `ends_on`, índice `challenges_created_by_idx` | Aplicada (2026-12-15) | Aplicada (2026-12-17) |
+| `006-own-images.sql` | Columnas `posts.image_url` y `challenges.image_url` (imágenes subidas a Vercel Blob) | Aplicada (2026-12-17) | Aplicada (2026-12-17) |
 
 ## Antes de desplegar la API en producción
 

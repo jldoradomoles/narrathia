@@ -63,6 +63,11 @@ describe('GET /api/books sort', () => {
     expect(orderOf()).toBe('b.avg_rating DESC NULLS LAST, b.rating_count DESC, b.title');
   });
 
+  it('orders by most reviews, and at random among equals, with sort=popular', async () => {
+    await list({ sort: 'popular' });
+    expect(orderOf()).toBe('b.rating_count DESC, random()');
+  });
+
   it('orders by newest with sort=recent', async () => {
     await list({ sort: 'recent' });
     expect(orderOf()).toBe('b.created_at DESC, b.title');

@@ -28,7 +28,7 @@ export type BookFilters = {
   q?: string;
   genre?: string;
   type?: BookType;
-  sort?: 'title' | 'rating' | 'recent';
+  sort?: 'title' | 'rating' | 'popular' | 'recent';
   limit?: number;
 };
 

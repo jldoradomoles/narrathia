@@ -79,6 +79,8 @@ describe('Club photo', () => {
     await pickFromGallery('Usar una foto');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Foto del club' })).toBeSelected());
     expect(mockPick).toHaveBeenCalledWith('library', 'club');
+    // The photo just picked (a local file, not uploaded yet) is what the option shows.
+    expect(screen.getByTestId('club-photo', { includeHiddenElements: true }).props.source).toEqual([{ uri: PICKED.uri }]);
     expect(uploads(sent)).toEqual([]);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Crear club' }));

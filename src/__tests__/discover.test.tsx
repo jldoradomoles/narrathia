@@ -27,15 +27,15 @@ const SOMBRA = {
   ratingCount: 0,
   genres: [{ slug: 'misterio', name: 'Misterio' }],
 };
-const MAUS = {
+const NARUTO = {
   id: '6f1c0f7e-0000-4000-8000-000000000003',
-  title: 'Maus',
-  author: 'Art Spiegelman',
-  type: 'comic',
+  title: 'Naruto 1',
+  author: 'Masashi Kishimoto',
+  type: 'manga',
   coverUrl: null,
   avgRating: null,
   ratingCount: 0,
-  genres: [{ slug: 'historia', name: 'Historia' }],
+  genres: [{ slug: 'manga', name: 'Manga' }],
 };
 
 const page = (items: unknown[]) => ({ items, total: items.length, limit: 10, offset: 0 });
@@ -53,7 +53,7 @@ function mockApi(override?: (url: string) => Promise<unknown> | undefined) {
     const custom = override?.(url);
     if (custom) return custom;
     if (url.includes('/api/genres')) return ok(GENRES);
-    if (url.includes('/api/books?') && url.includes('type=comic')) return ok(page([MAUS]));
+    if (url.includes('/api/books?') && url.includes('genre=manga')) return ok(page([NARUTO]));
     if (url.includes('/api/books?') && url.includes('genre=misterio')) return ok(page([SOMBRA]));
     if (url.includes('/api/books?') && url.includes('q=')) return ok(page([SOMBRA]));
     if (url.includes('/api/books?')) return ok(page([ALQUIMISTA]));
@@ -74,20 +74,27 @@ async function open(path: string) {
 }
 
 describe('Descubrir', () => {
-  it('shows genres, the best rated books and the newest comics from the API', async () => {
+  it('shows genres, the most reviewed books and the newest manga from the API', async () => {
     const fetchMock = mockApi();
     await open('/inicio/descubrir');
 
     expect(await screen.findByText('El alquimista')).toBeTruthy();
-    expect(await screen.findByText('Maus')).toBeTruthy();
+    expect(screen.getByText('Novedades en manga')).toBeTruthy();
+    expect(await screen.findByText('Naruto 1')).toBeTruthy();
     expect(await screen.findByText('Misterio')).toBeTruthy();
     expect(screen.getByText('Romántica')).toBeTruthy();
     expect(screen.getByLabelText('4.5 de 5 estrellas')).toBeTruthy();
-    expect(screen.getByText('Historia')).toBeTruthy();
+    expect(screen.getAllByText('Manga').length).toBeGreaterThan(0);
 
     const urls = requested(fetchMock);
-    expect(urls).toContainEqual(expect.stringContaining('/api/books?sort=rating'));
-    expect(urls).toContainEqual(expect.stringMatching(/\/api\/books\?.*type=comic.*sort=recent|sort=recent.*type=comic/));
+    expect(urls).toContainEqual(expect.stringContaining('/api/books?sort=popular'));
+    expect(urls).toContainEqual(expect.stringMatching(/\/api\/books\?.*genre=manga.*sort=recent|sort=recent.*genre=manga/));
+  });
+
+  it('says so when there is no manga yet', async () => {
+    mockApi((url) => (url.includes('genre=manga') ? ok(page([])) : undefined));
+    await open('/inicio/descubrir');
+    expect(await screen.findByText('Aún no hay libros en esta sección')).toBeTruthy();
   });
 
   it('filters the featured books by the chosen genre', async () => {
@@ -129,13 +136,13 @@ describe('Descubrir', () => {
 
   it('offers a retry when a section cannot be loaded', async () => {
     let fail = true;
-    mockApi((url) => (url.includes('type=comic') && fail ? Promise.reject(new Error('offline')) : undefined));
+    mockApi((url) => (url.includes('genre=manga') && fail ? Promise.reject(new Error('offline')) : undefined));
     await open('/inicio/descubrir');
 
     expect(await screen.findByText('No se pudieron cargar los libros')).toBeTruthy();
     fail = false;
     await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('Maus')).toBeTruthy();
+    expect(await screen.findByText('Naruto 1')).toBeTruthy();
   });
 
   it('opens the book loaded from the API', async () => {

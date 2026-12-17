@@ -100,7 +100,7 @@ export function ClubForm({
                 style={[styles.option, photoSelected && styles.optionSelected]}
               >
                 <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-                  <ClubEmblem coverUrl={photo.uri} size={52} />
+                  <ClubEmblem coverUrl={null} photoUri={photo.uri} size={52} />
                 </View>
               </Pressable>
             ) : null}

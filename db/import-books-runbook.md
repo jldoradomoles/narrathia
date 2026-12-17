@@ -2,7 +2,9 @@
 
 Guía para terminar la importación de `references/libros-para-importar-revisado.xlsx`: completar `dev` y pasar los libros a producción (`main`). El script y sus reglas están explicados en `specs/13-importar-libros.md`.
 
-**Situación a 2026-12-16:**
+**Situación a 2026-12-17:** los pasos 1 a 4 están hechos; `dev` está completo (421 libros del Excel; 11 con ISBN no tienen portada en ningún catálogo). Falta pasar los libros a `main` (pasos 5 a 10). Los 5 «Error al buscar» quedaron como 4 «Dudoso» (packs de los que solo se encontró un volumen: sin ISBN) y 1 «No encontrado».
+
+**Situación a 2026-12-16 (antes de empezar):**
 
 | | `dev` | `main` |
 |---|---|---|
@@ -142,4 +144,3 @@ Comprueba que `.env.local` vuelve a tener `NEON_BRANCH="dev"`. **Este paso es im
   No los importes desde `libros-sin-genero.xlsx`: varios entrarían sin portada ni páginas, porque ese archivo no guarda esos datos.
 - **Libros que se queden sin ISBN:** si más adelante pones su ISBN en el Excel, los mismos pasos los completan. El script no duplica: completa los que estaban sin ISBN e importa los nuevos.
 - **Despliegue de la API:** para que la app pregunte «¿Es alguno de estos libros?» al dar de alta un libro (`GET /api/books/similar` y `POST /api/books/:id/isbn`), hay que hacer push y que Vercel regenere el Preview. Production sigue sin `CLERK_SECRET_KEY` (ver `CLAUDE.md`).
-- **Migración `005`:** sigue pendiente en `main` (ver `db/migrations/README.md`). No afecta a la importación de libros, pero hay que aplicarla antes de desplegar en producción la API de retos.

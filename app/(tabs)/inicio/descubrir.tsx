@@ -17,8 +17,9 @@ export default function DescubrirScreen() {
   const [genre, setGenre] = useState<string | undefined>(undefined);
 
   const genres = useGenres();
-  const featured = useBooks({ sort: 'rating', genre, limit: SECTION_SIZE });
-  const comics = useBooks({ type: 'comic', sort: 'recent', limit: SECTION_SIZE });
+  // The most reviewed books; while there are no reviews, a few at random.
+  const featured = useBooks({ sort: 'popular', genre, limit: SECTION_SIZE });
+  const manga = useBooks({ genre: 'manga', sort: 'recent', limit: SECTION_SIZE });
 
   const onChangeText = (value: string) => {
     setText(value);
@@ -109,12 +110,12 @@ export default function DescubrirScreen() {
             )}
           </BookSection>
 
-          <SectionTitle title="Novedades en cómics" action="Más" />
-          <BookSection result={comics} empty="Todavía no hay cómics">
+          <SectionTitle title="Novedades en manga" action="Más" />
+          <BookSection result={manga} empty="Aún no hay libros en esta sección">
             {(books) => (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
                 {books.map((book) => (
-                  <RowCard key={book.id} book={book} style={styles.comicCard} />
+                  <RowCard key={book.id} book={book} style={styles.mangaCard} />
                 ))}
               </ScrollView>
             )}
@@ -298,7 +299,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     boxShadow: Shadows.card,
   },
-  comicCard: { width: 160 },
+  mangaCard: { width: 160 },
   rowBody: { flex: 1, padding: 10 },
   rowTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.text },
   rowAuthor: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted, marginTop: 2 },
