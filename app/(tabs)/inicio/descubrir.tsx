@@ -22,7 +22,7 @@ export default function DescubrirScreen() {
   // The most reviewed books; while there are no reviews, a few at random.
   // «Más» adds the next ones; the seed keeps the random order the same from one page to the next.
   const featured = useBookPages({ sort: 'popular', seed, genre, limit: SECTION_SIZE });
-  const manga = useBooks({ genre: 'manga', sort: 'recent', limit: SECTION_SIZE });
+  const manga = useBookPages({ genre: 'manga', sort: 'recent', limit: SECTION_SIZE });
 
   const genreChips = (list: { slug: string; name: string }[]) =>
     list.map((g) => (
@@ -126,26 +126,28 @@ export default function DescubrirScreen() {
                 {books.map((book) => (
                   <FeaturedCard key={book.id} book={book} />
                 ))}
-                {featured.loadingMore ? (
-                  <View style={styles.moreLoading}>
-                    <ActivityIndicator color={Colors.primary} />
-                  </View>
-                ) : null}
+                {featured.loadingMore ? <MoreLoading /> : null}
               </ScrollView>
             )}
           </BookSection>
           {featured.moreFailed ? <Text style={styles.stateText}>No se pudieron cargar más libros</Text> : null}
 
-          <SectionTitle title="Novedades en manga" action="Más" />
+          <SectionTitle
+            title="Novedades en manga"
+            action={manga.hasMore ? 'Más' : undefined}
+            onAction={manga.loadMore}
+          />
           <BookSection result={manga} empty="Aún no hay libros en esta sección">
             {(books) => (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
                 {books.map((book) => (
                   <RowCard key={book.id} book={book} style={styles.mangaCard} />
                 ))}
+                {manga.loadingMore ? <MoreLoading /> : null}
               </ScrollView>
             )}
           </BookSection>
+          {manga.moreFailed ? <Text style={styles.stateText}>No se pudieron cargar más libros</Text> : null}
         </>
       )}
     </Screen>
@@ -203,6 +205,15 @@ function SectionState({ result, errorText }: { result: Loaded<unknown>; errorTex
       <Pressable accessibilityRole="button" onPress={result.reload} hitSlop={8}>
         <Text style={styles.retry}>Reintentar</Text>
       </Pressable>
+    </View>
+  );
+}
+
+/** The spinner at the end of a row while «Más» loads the next books. */
+function MoreLoading() {
+  return (
+    <View style={styles.moreLoading}>
+      <ActivityIndicator color={Colors.primary} />
     </View>
   );
 }

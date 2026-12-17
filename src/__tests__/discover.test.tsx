@@ -130,13 +130,39 @@ describe('Descubrir', () => {
     expect(await screen.findByText('Libro 25')).toBeTruthy();
     expect(screen.getByText('Libro 1')).toBeTruthy();
     // Nothing left to load: the button goes away.
-    expect(screen.queryAllByRole('button', { name: 'Más' })).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: 'Más' })).toHaveLength(0);
 
     const popular = requested(fetchMock).filter((u) => u.includes('sort=popular'));
     const seeds = new Set(popular.map((u) => /seed=(\d+)/.exec(u)?.[1]));
     expect(seeds.size).toBe(1);
     expect([...seeds][0]).toBeDefined();
     expect(popular.map((u) => /offset=(\d+)/.exec(u)?.[1] ?? '0')).toEqual(['0', '10', '20']);
+  });
+
+  it('adds more manga each time its «Más» is pressed', async () => {
+    const books = Array.from({ length: 15 }, (_, i) => ({
+      ...NARUTO,
+      id: `6f1c0f7e-0000-4000-8000-2000000000${String(i).padStart(2, '0')}`,
+      title: `Manga ${i + 1}`,
+    }));
+    const fetchMock = mockApi((url) => {
+      if (!url.includes('genre=manga')) return undefined;
+      const offset = Number(/offset=(\d+)/.exec(url)?.[1] ?? 0);
+      return ok({ items: books.slice(offset, offset + 10), total: books.length, limit: 10, offset });
+    });
+    await open('/inicio/descubrir');
+    expect(await screen.findByText('Manga 10')).toBeTruthy();
+    expect(screen.queryByText('Manga 11')).toBeNull();
+
+    // The featured books fit in one page, so the only «Más» left is the manga one.
+    expect(screen.getAllByRole('button', { name: 'Más' })).toHaveLength(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Más' }));
+    expect(await screen.findByText('Manga 15')).toBeTruthy();
+    expect(screen.getByText('Manga 1')).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: 'Más' })).toHaveLength(0);
+
+    const manga = requested(fetchMock).filter((u) => u.includes('genre=manga'));
+    expect(manga.map((u) => /offset=(\d+)/.exec(u)?.[1] ?? '0')).toEqual(['0', '10']);
   });
 
   it('keeps the featured books when more cannot be loaded', async () => {
@@ -151,7 +177,8 @@ describe('Descubrir', () => {
     await fireEvent.press(screen.getAllByRole('button', { name: 'Más' })[0]);
     expect(await screen.findByText('No se pudieron cargar más libros')).toBeTruthy();
     expect(screen.getByText('El alquimista')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Más' }).length).toBe(2);
+    // The manga fit in one page, so the only «Más» is the featured one, still there to try again.
+    expect(screen.getAllByRole('button', { name: 'Más' })).toHaveLength(1);
   });
 
   it('shows every genre at once with «Ver todos» and goes back with «Ver menos»', async () => {

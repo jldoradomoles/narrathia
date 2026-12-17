@@ -35,6 +35,9 @@ const EXPECTED_TABLES = [
   'api_rate_limits',
   // Migración 004
   'challenge_books',
+  // Migración 007
+  'annual_reading_winners',
+  'annual_reading_results',
 ];
 
 async function verify() {
