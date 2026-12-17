@@ -103,6 +103,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   return res.status(404).json({ error: 'Not found' });
 }
 
+// ─── Read-only ban ─────────────────────────────────────────────────────────
+
+/**
+ * Banned users (users.banned_at) still read, but may not publish: answers 403 { error: 'banned' } and true when
+ * the caller is banned. Used on every endpoint that writes content others see.
+ */
+async function rejectBanned(
+  sql: NeonQueryFunction<false, false>, res: VercelResponse, who: { clerkId: string } | { userId: string },
+): Promise<boolean> {
+  const rows = 'clerkId' in who
+    ? await sql`SELECT banned_at IS NOT NULL AS banned FROM users WHERE clerk_id = ${who.clerkId}`
+    : await sql`SELECT banned_at IS NOT NULL AS banned FROM users WHERE id = ${who.userId}`;
+  if (!rows[0]?.banned) return false;
+  res.status(403).json({ error: 'banned' });
+  return true;
+}
+
 // ─── Uploads ───────────────────────────────────────────────────────────────
 
 /**
@@ -123,6 +140,7 @@ async function handleUploads(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (await rejectBanned(neon(process.env.DATABASE_URL!), res, { clerkId })) return;
 
   const { kind, data } = req.body ?? {};
   if (!isUploadKind(kind)) return res.status(400).json({ error: 'Invalid kind' });
@@ -205,7 +223,7 @@ async function handleUsers(req: VercelRequest, res: VercelResponse) {
 /** The signed-in user's full profile, as GET /api/users/me returns it; null if they have none. */
 async function loadMe(sql: NeonQueryFunction<false, false>, clerkId: string) {
   const rows = (await sql`
-    SELECT u.id, u.clerk_id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.created_at,
+    SELECT u.id, u.clerk_id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.banned_at, u.ban_reason, u.created_at,
            rl.id AS level_id, rl.slug AS level_slug, rl.name AS level_name, rl.min_books AS level_min_books,
            (SELECT MIN(nl.min_books) FROM reader_levels nl WHERE nl.min_books > rl.min_books) AS level_next_min_books,
            (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'finished') AS books_read,
@@ -225,7 +243,7 @@ async function loadMe(sql: NeonQueryFunction<false, false>, clerkId: string) {
   const r = rows[0];
   return {
     id: r.id, clerkId: r.clerk_id, username: r.username, displayName: r.display_name,
-    bio: r.bio, avatarUrl: r.avatar_url, role: r.role,
+    bio: r.bio, avatarUrl: r.avatar_url, role: r.role, bannedAt: r.banned_at ?? null, banReason: r.ban_reason ?? null,
     level: r.level_id
       ? { id: r.level_id, slug: r.level_slug, name: r.level_name,
           minBooks: r.level_min_books, nextMinBooks: r.level_next_min_books ?? null }
@@ -471,6 +489,7 @@ async function createBook(req: VercelRequest, res: VercelResponse) {
   const book = parseNewBook(req.body);
   if (typeof book === 'string') return res.status(400).json({ error: book });
   const sql = neon(process.env.DATABASE_URL!);
+  if (await rejectBanned(sql, res, { clerkId })) return;
   if (await overRateLimit(sql, clerkId, 'book-create')) return res.status(429).json({ error: 'Too many requests' });
   if (book.isbn) {
     const existing = await sql`SELECT id FROM books WHERE isbn = ${book.isbn} LIMIT 1`;
@@ -538,6 +557,7 @@ async function handleBooksIdIsbn(req: VercelRequest, res: VercelResponse) {
   if (!book.isbn) return res.status(400).json({ error: 'isbn is required' });
   if (!UUID.test(id)) return res.status(404).json({ error: 'Book not found' });
   const sql = neon(process.env.DATABASE_URL!);
+  if (await rejectBanned(sql, res, { clerkId })) return;
   if (await overRateLimit(sql, clerkId, 'book-create')) return res.status(429).json({ error: 'Too many requests' });
   const done = await giveIsbn(sql, id, {
     isbn: book.isbn, synopsis: book.synopsis, coverUrl: book.coverUrl, pageCount: book.pageCount,
@@ -1438,6 +1458,7 @@ async function handleChallengeBoard(req: VercelRequest, res: VercelResponse) {
     const [items, annual] = await Promise.all([loadBoard(sql, userId, today), loadAnnualPart(sql, userId)]);
     return res.status(200).json({ items, ...annual });
   }
+  if (await rejectBanned(sql, res, { userId })) return;
   return createUserChallenge(req, res, sql, userId, today);
 }
 
@@ -1902,6 +1923,7 @@ async function handleClubs(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (await rejectBanned(sql, res, { clerkId })) return;
   const fields = clubFields(req.body ?? {}, false);
   if ('error' in fields) return res.status(400).json({ error: fields.error });
   if (await overRateLimit(sql, clerkId, 'club-create')) return res.status(429).json({ error: 'Too many requests' });
@@ -1944,6 +1966,7 @@ async function handleClubsId(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (req.method === 'PATCH' && (await rejectBanned(sql, res, { clerkId }))) return;
   const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
   const userId = callerRows[0].id as string;
@@ -2263,6 +2286,7 @@ async function handlePosts(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (await rejectBanned(sql, res, { clerkId })) return;
   const { title, content, category = 'varios', clubId, bookId, imageUrl = null } = req.body ?? {};
   const text = forumText(content);
   if (!text) return res.status(400).json({ error: `content is required (at most ${MAX_FORUM_TEXT} characters)` });
@@ -2320,6 +2344,7 @@ async function handlePostsId(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (req.method === 'PATCH' && (await rejectBanned(sql, res, { clerkId }))) return;
   const callerRows = await sql`SELECT id, role FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
   const caller    = callerRows[0];
@@ -2402,6 +2427,7 @@ async function handlePostsIdComments(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (await rejectBanned(sql, res, { clerkId })) return;
   if (postClubId && !(await canSeeClub(sql, postClubId, clerkId))) return res.status(404).json({ error: 'Post not found' });
   const text = forumText((req.body ?? {}).content);
   if (!text) return res.status(400).json({ error: `content is required (at most ${MAX_FORUM_TEXT} characters)` });
