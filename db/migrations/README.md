@@ -33,7 +33,7 @@ Aplícalas **en orden**.
 | `005-user-challenges.sql` | Retos creados por los lectores: público `comunidad` en `challenges.audience`, columnas `starts_on` y `ends_on`, índice `challenges_created_by_idx` | Aplicada (2026-12-15) | Aplicada (2026-12-17) |
 | `006-own-images.sql` | Columnas `posts.image_url` y `challenges.image_url` (imágenes subidas a Vercel Blob) | Aplicada (2026-12-17) | Aplicada (2026-12-17) |
 | `007-annual-reading.sql` | Reto anual «Más libros leídos del año»: tablas `annual_reading_winners` (ganador de cada año cerrado y si ya vio el confeti) y `annual_reading_results` (clasificación final) | Aplicada (2026-12-17) | Aplicada (2026-12-17) |
-| `008-admin.sql` | Panel de administración: columnas `users.banned_at` y `users.ban_reason` (baneo en modo solo lectura) y tabla `admin_actions` (registro de lo que hacen los administradores) | Aplicada (2026-12-17) | Pendiente |
+| `008-admin.sql` | Panel de administración: columnas `users.banned_at` y `users.ban_reason` (baneo en modo solo lectura) y tabla `admin_actions` (registro de lo que hacen los administradores) | Aplicada (2026-12-17) | Aplicada (2026-12-17) |
 
 ## Antes de desplegar la API en producción
 
