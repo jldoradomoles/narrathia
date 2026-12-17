@@ -38,6 +38,8 @@ const EXPECTED_TABLES = [
   // Migración 007
   'annual_reading_winners',
   'annual_reading_results',
+  // Migración 008
+  'admin_actions',
 ];
 
 async function verify() {

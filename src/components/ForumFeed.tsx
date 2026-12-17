@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, V
 import { router } from 'expo-router';
 import { POST_CATEGORIES, useForum, type ForumPost, type PostCategory } from '@/api/forum';
 import { useMe } from '@/api/me';
+import { BANNED_MESSAGE, isBanned } from '@/api/client';
 import { useUploadImage } from '@/api/uploads';
 import { Composer, PostCard, sendErrorText } from '@/components/forum';
 import { Chip } from '@/components/ui';
@@ -31,7 +32,7 @@ export function ForumFeed({ header, clubId, canPost = true }: { header: ReactNod
       try {
         imageUrl = await upload('post', image.base64);
       } catch (e) {
-        setSendError('No se pudo subir la imagen. Inténtalo de nuevo.');
+        setSendError(isBanned(e) ? BANNED_MESSAGE : 'No se pudo subir la imagen. Inténtalo de nuevo.');
         throw e;
       }
     }

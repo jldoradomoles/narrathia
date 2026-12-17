@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { ApiError } from '@/api/client';
+import { ApiError, BANNED_MESSAGE, isBanned } from '@/api/client';
 import { useCreateClub } from '@/api/clubs';
 import { ClubForm, type ClubFormValues } from '@/components/ClubForm';
 import { Screen } from '@/components/Screen';
@@ -19,7 +19,9 @@ export default function NuevoClubScreen() {
       router.replace({ pathname: '/comunidad/club/[id]', params: { id: club.id } });
     } catch (e) {
       setError(
-        e instanceof ApiError && e.status === 429
+        isBanned(e)
+          ? BANNED_MESSAGE
+          : e instanceof ApiError && e.status === 429
           ? 'Has creado demasiados clubs hoy. Vuelve a intentarlo mañana.'
           : 'No se pudo crear el club. Inténtalo de nuevo.',
       );

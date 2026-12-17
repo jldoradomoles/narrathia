@@ -99,32 +99,33 @@ describe('POST /api/books/:id/isbn', () => {
   });
 
   it('gives the ISBN to a book that had none and fills only its missing data', async () => {
-    mockSql.mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([{ id: ID }]);
+    mockSql.mockResolvedValueOnce([{ banned: false }]).mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([{ id: ID }]);
     const res = await call('POST', `books/${ID}/isbn`, {}, book);
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ id: ID });
-    const text = sqlText(1);
+    const text = sqlText(2);
     expect(text).toMatch(/UPDATE books SET isbn = \?/);
     expect(text).toMatch(/cover_url\s*= COALESCE\(cover_url, \?/);
     expect(text).toMatch(/WHERE id = \? AND isbn IS NULL/);
-    expect(mockSql.mock.calls[1].slice(1)).toEqual(
+    expect(mockSql.mock.calls[2].slice(1)).toEqual(
       expect.arrayContaining(['9788497592208', 471, '2007-01-01', 'Debolsillo', 'Macondo.', ID]),
     );
   });
 
   it('answers 409 when the book already has an ISBN', async () => {
-    mockSql.mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ isbn: '9780000000002' }]);
+    mockSql.mockResolvedValueOnce([{ banned: false }]).mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ isbn: '9780000000002' }]);
     const res = await call('POST', `books/${ID}/isbn`, {}, book);
     expect(res.statusCode).toBe(409);
   });
 
   it('answers 404 when the book does not exist', async () => {
-    mockSql.mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ banned: false }]).mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     expect((await call('POST', `books/${ID}/isbn`, {}, book)).statusCode).toBe(404);
   });
 
   it('answers 409 with the other book when the ISBN is already taken', async () => {
     mockSql
+      .mockResolvedValueOnce([{ banned: false }])
       .mockResolvedValueOnce([{ count: 1 }])
       .mockRejectedValueOnce(Object.assign(new Error('duplicate'), { code: '23505' }))
       .mockResolvedValueOnce([{ id: 'b-other' }]);
@@ -134,7 +135,7 @@ describe('POST /api/books/:id/isbn', () => {
   });
 
   it('counts as adding a book for the daily limit', async () => {
-    mockSql.mockResolvedValueOnce([{ count: 31 }]);
+    mockSql.mockResolvedValueOnce([{ banned: false }]).mockResolvedValueOnce([{ count: 31 }]);
     expect((await call('POST', `books/${ID}/isbn`, {}, book)).statusCode).toBe(429);
   });
 });

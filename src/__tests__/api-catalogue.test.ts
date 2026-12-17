@@ -77,6 +77,7 @@ describe('CDN cache of the public catalogue', () => {
 describe('POST /api/books with an ISBN created at the same time by someone else', () => {
   it('answers 409 with that book when the unique ISBN index rejects the insert', async () => {
     mockSql
+      .mockResolvedValueOnce([{ banned: false }])
       .mockResolvedValueOnce([{ count: 1 }]) // under the rate limit
       .mockResolvedValueOnce([]) // the check before inserting finds nothing…
       .mockRejectedValueOnce(Object.assign(new Error('duplicate key'), { code: '23505' })) // …but the insert loses the race

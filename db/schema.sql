@@ -70,6 +70,9 @@ CREATE TABLE users (
   bio          TEXT,
   avatar_url   TEXT,
   role         user_role   NOT NULL DEFAULT 'user',
+  -- baneo en modo solo lectura (nulo = no baneado); ver admin_actions
+  banned_at    TIMESTAMPTZ,
+  ban_reason   TEXT,
   -- nivel cacheado; se actualiza automáticamente al terminar libros
   level_id     INTEGER     REFERENCES reader_levels(id) ON DELETE SET NULL,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -576,3 +579,16 @@ CREATE TABLE user_follows (
 );
 
 CREATE INDEX user_follows_following_idx ON user_follows (following_id);
+
+-- Acciones de los administradores desde el panel (borrar contenido, banear, editar libros)
+CREATE TABLE admin_actions (
+  id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  admin_id    UUID        REFERENCES users(id) ON DELETE SET NULL,
+  action      TEXT        NOT NULL,
+  target_type TEXT        NOT NULL,
+  target_id   TEXT        NOT NULL,
+  details     JSONB       NOT NULL DEFAULT '{}',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX admin_actions_created_at_idx ON admin_actions (created_at DESC);

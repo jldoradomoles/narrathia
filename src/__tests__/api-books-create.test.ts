@@ -92,14 +92,14 @@ describe('POST /api/books', () => {
   });
 
   it('answers 409 with the existing book when the ISBN is already in the catalogue', async () => {
-    mockSql.mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([{ id: 'b-old' }]);
+    mockSql.mockResolvedValueOnce([{ banned: false }]).mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([{ id: 'b-old' }]);
     const res = await call('POST', 'books', { ...valid, isbn: '978-84-376-0494-7' });
     expect(res.statusCode).toBe(409);
     expect(res.body).toMatchObject({ id: 'b-old' });
   });
 
   it('creates the book with its genres in one statement', async () => {
-    mockSql.mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'b-new' }]);
+    mockSql.mockResolvedValueOnce([{ banned: false }]).mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'b-new' }]);
     const res = await call('POST', 'books', {
       ...valid,
       isbn: '84-376-0494-X',
@@ -113,7 +113,7 @@ describe('POST /api/books', () => {
     });
     expect(res.statusCode).toBe(201);
     expect(res.body).toEqual({ id: 'b-new' });
-    const [strings, ...values] = mockSql.mock.calls[2] as [TemplateStringsArray, ...unknown[]];
+    const [strings, ...values] = mockSql.mock.calls[3] as [TemplateStringsArray, ...unknown[]];
     const text = strings.join('?');
     expect(text).toMatch(/INSERT INTO books/);
     expect(text).toMatch(/INSERT INTO book_genres/);

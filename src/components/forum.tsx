@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
-import { ApiError } from '@/api/client';
+import { ApiError, BANNED_MESSAGE, isBanned } from '@/api/client';
 import { POST_CATEGORIES, type ForumPost, type ForumUser, type PostCategory } from '@/api/forum';
 import { avatarSource, isRemoteAvatar } from '@/lib/avatars';
 import type { PickedImage } from '@/lib/imagePicker';
@@ -22,6 +22,7 @@ const CATEGORY_ICON: Record<PostCategory, IconName> = {
 
 /** Why a message or comment could not be sent, in words for the user. */
 export function sendErrorText(e: unknown): string {
+  if (isBanned(e)) return BANNED_MESSAGE;
   if (e instanceof ApiError && e.status === 429) return 'Has escrito mucho hoy. Vuelve a intentarlo mañana.';
   return 'No se pudo publicar. Inténtalo de nuevo.';
 }

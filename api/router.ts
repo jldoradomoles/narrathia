@@ -39,6 +39,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const [s0, s1, s2, s3] = segments;
 
   try {
+    if (s0 === 'admin') return await handleAdmin(req, res, segments.slice(1));
+
     if (len === 1) {
       if (s0 === 'genres')           return handleGenres(req, res);
       if (s0 === 'coins')            return handleCoins(req, res);
@@ -103,6 +105,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   return res.status(404).json({ error: 'Not found' });
 }
 
+// ─── Read-only ban ─────────────────────────────────────────────────────────
+
+/**
+ * Banned users (users.banned_at) still read, but may not publish: answers 403 { error: 'banned' } and true when
+ * the caller is banned. Used on every endpoint that writes content others see.
+ */
+async function rejectBanned(
+  sql: NeonQueryFunction<false, false>, res: VercelResponse, who: { clerkId: string } | { userId: string },
+): Promise<boolean> {
+  const rows = 'clerkId' in who
+    ? await sql`SELECT banned_at IS NOT NULL AS banned FROM users WHERE clerk_id = ${who.clerkId}`
+    : await sql`SELECT banned_at IS NOT NULL AS banned FROM users WHERE id = ${who.userId}`;
+  if (!rows[0]?.banned) return false;
+  res.status(403).json({ error: 'banned' });
+  return true;
+}
+
 // ─── Uploads ───────────────────────────────────────────────────────────────
 
 /**
@@ -123,6 +142,7 @@ async function handleUploads(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (await rejectBanned(neon(process.env.DATABASE_URL!), res, { clerkId })) return;
 
   const { kind, data } = req.body ?? {};
   if (!isUploadKind(kind)) return res.status(400).json({ error: 'Invalid kind' });
@@ -205,7 +225,7 @@ async function handleUsers(req: VercelRequest, res: VercelResponse) {
 /** The signed-in user's full profile, as GET /api/users/me returns it; null if they have none. */
 async function loadMe(sql: NeonQueryFunction<false, false>, clerkId: string) {
   const rows = (await sql`
-    SELECT u.id, u.clerk_id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.created_at,
+    SELECT u.id, u.clerk_id, u.username, u.display_name, u.bio, u.avatar_url, u.role, u.banned_at, u.ban_reason, u.created_at,
            rl.id AS level_id, rl.slug AS level_slug, rl.name AS level_name, rl.min_books AS level_min_books,
            (SELECT MIN(nl.min_books) FROM reader_levels nl WHERE nl.min_books > rl.min_books) AS level_next_min_books,
            (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'finished') AS books_read,
@@ -225,7 +245,7 @@ async function loadMe(sql: NeonQueryFunction<false, false>, clerkId: string) {
   const r = rows[0];
   return {
     id: r.id, clerkId: r.clerk_id, username: r.username, displayName: r.display_name,
-    bio: r.bio, avatarUrl: r.avatar_url, role: r.role,
+    bio: r.bio, avatarUrl: r.avatar_url, role: r.role, bannedAt: r.banned_at ?? null, banReason: r.ban_reason ?? null,
     level: r.level_id
       ? { id: r.level_id, slug: r.level_slug, name: r.level_name,
           minBooks: r.level_min_books, nextMinBooks: r.level_next_min_books ?? null }
@@ -471,6 +491,7 @@ async function createBook(req: VercelRequest, res: VercelResponse) {
   const book = parseNewBook(req.body);
   if (typeof book === 'string') return res.status(400).json({ error: book });
   const sql = neon(process.env.DATABASE_URL!);
+  if (await rejectBanned(sql, res, { clerkId })) return;
   if (await overRateLimit(sql, clerkId, 'book-create')) return res.status(429).json({ error: 'Too many requests' });
   if (book.isbn) {
     const existing = await sql`SELECT id FROM books WHERE isbn = ${book.isbn} LIMIT 1`;
@@ -538,6 +559,7 @@ async function handleBooksIdIsbn(req: VercelRequest, res: VercelResponse) {
   if (!book.isbn) return res.status(400).json({ error: 'isbn is required' });
   if (!UUID.test(id)) return res.status(404).json({ error: 'Book not found' });
   const sql = neon(process.env.DATABASE_URL!);
+  if (await rejectBanned(sql, res, { clerkId })) return;
   if (await overRateLimit(sql, clerkId, 'book-create')) return res.status(429).json({ error: 'Too many requests' });
   const done = await giveIsbn(sql, id, {
     isbn: book.isbn, synopsis: book.synopsis, coverUrl: book.coverUrl, pageCount: book.pageCount,
@@ -708,8 +730,13 @@ async function handleBooks(req: VercelRequest, res: VercelResponse) {
 
 async function handleBooksId(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-  const id = req.query.id as string;
-  const sql = neon(process.env.DATABASE_URL!);
+  const detail = await bookDetail(neon(process.env.DATABASE_URL!), req.query.id as string);
+  if (!detail) return res.status(404).json({ error: 'Book not found' });
+  return res.status(200).json(detail);
+}
+
+/** A catalogue book as GET /api/books/:id answers it, or null when it does not exist. */
+async function bookDetail(sql: NeonQueryFunction<false, false>, id: string) {
   const rows = await sql`
     SELECT b.id, b.title, b.author, b.type, b.isbn, b.synopsis, b.cover_url, b.page_count,
            b.published_date, b.publisher, b.language, b.avg_rating, b.rating_count, b.created_at,
@@ -717,14 +744,14 @@ async function handleBooksId(req: VercelRequest, res: VercelResponse) {
     FROM books b LEFT JOIN book_genres bg ON bg.book_id = b.id LEFT JOIN genres g ON g.id = bg.genre_id
     WHERE b.id = ${id} GROUP BY b.id
   `;
-  if (rows.length === 0) return res.status(404).json({ error: 'Book not found' });
+  if (rows.length === 0) return null;
   const r = rows[0];
-  return res.status(200).json({
+  return {
     id: r.id, title: r.title, author: r.author, type: r.type, isbn: r.isbn,
     synopsis: r.synopsis, coverUrl: r.cover_url, pageCount: r.page_count,
     publishedDate: r.published_date, publisher: r.publisher, language: r.language,
     avgRating: r.avg_rating, ratingCount: r.rating_count, createdAt: r.created_at, genres: r.genres,
-  });
+  };
 }
 
 // ─── User books ────────────────────────────────────────────────────────────
@@ -1438,6 +1465,7 @@ async function handleChallengeBoard(req: VercelRequest, res: VercelResponse) {
     const [items, annual] = await Promise.all([loadBoard(sql, userId, today), loadAnnualPart(sql, userId)]);
     return res.status(200).json({ items, ...annual });
   }
+  if (await rejectBanned(sql, res, { userId })) return;
   return createUserChallenge(req, res, sql, userId, today);
 }
 
@@ -1902,6 +1930,7 @@ async function handleClubs(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (await rejectBanned(sql, res, { clerkId })) return;
   const fields = clubFields(req.body ?? {}, false);
   if ('error' in fields) return res.status(400).json({ error: fields.error });
   if (await overRateLimit(sql, clerkId, 'club-create')) return res.status(429).json({ error: 'Too many requests' });
@@ -1944,6 +1973,7 @@ async function handleClubsId(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (req.method === 'PATCH' && (await rejectBanned(sql, res, { clerkId }))) return;
   const callerRows = await sql`SELECT id FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
   const userId = callerRows[0].id as string;
@@ -2263,6 +2293,7 @@ async function handlePosts(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (await rejectBanned(sql, res, { clerkId })) return;
   const { title, content, category = 'varios', clubId, bookId, imageUrl = null } = req.body ?? {};
   const text = forumText(content);
   if (!text) return res.status(400).json({ error: `content is required (at most ${MAX_FORUM_TEXT} characters)` });
@@ -2320,6 +2351,7 @@ async function handlePostsId(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (req.method === 'PATCH' && (await rejectBanned(sql, res, { clerkId }))) return;
   const callerRows = await sql`SELECT id, role FROM users WHERE clerk_id = ${clerkId}`;
   if (callerRows.length === 0) return res.status(401).json({ error: 'User not found' });
   const caller    = callerRows[0];
@@ -2402,6 +2434,7 @@ async function handlePostsIdComments(req: VercelRequest, res: VercelResponse) {
   let clerkId: string;
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
+  if (await rejectBanned(sql, res, { clerkId })) return;
   if (postClubId && !(await canSeeClub(sql, postClubId, clerkId))) return res.status(404).json({ error: 'Post not found' });
   const text = forumText((req.body ?? {}).content);
   if (!text) return res.status(400).json({ error: `content is required (at most ${MAX_FORUM_TEXT} characters)` });
@@ -2428,6 +2461,7 @@ async function handleCommentsId(req: VercelRequest, res: VercelResponse) {
   try { ({ clerkId } = await requireAuth(req)); }
   catch (err) { const { status, error } = err as AuthError; return res.status(status).json({ error }); }
   const sql = neon(process.env.DATABASE_URL!);
+  if (req.method === 'PATCH' && (await rejectBanned(sql, res, { clerkId }))) return;
   const id  = req.query.id as string;
   const commentRows = await sql`
     SELECT c.id, c.user_id, c.content, c.post_id, c.created_at, c.updated_at, p.user_id AS post_author_id
@@ -2459,4 +2493,373 @@ async function handleCommentsId(req: VercelRequest, res: VercelResponse) {
     return res.status(403).json({ error: 'Forbidden: insufficient permissions' });
   await sql`DELETE FROM comments WHERE id = ${id}`;
   return res.status(204).end();
+}
+
+// ─── Admin panel ───────────────────────────────────────────────────────────
+
+type Sql = NeonQueryFunction<false, false>;
+
+/** The caller's users.id when they are an admin; otherwise answers 401/403 and returns null. */
+async function requireAdmin(req: VercelRequest, res: VercelResponse, sql: Sql): Promise<string | null> {
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; res.status(status).json({ error }); return null; }
+  const rows = await sql`SELECT id, role FROM users WHERE clerk_id = ${clerkId}`;
+  if (rows.length === 0) { res.status(401).json({ error: 'User not found' }); return null; }
+  if (rows[0].role !== 'admin') { res.status(403).json({ error: 'Forbidden: admin role required' }); return null; }
+  return rows[0].id as string;
+}
+
+/** The admin_actions row for an action, to run in the same transaction as the change it records. */
+function logAction(sql: Sql, adminId: string, action: string, targetType: string, targetId: string, details: Record<string, unknown>) {
+  return sql`INSERT INTO admin_actions (admin_id, action, target_type, target_id, details)
+             VALUES (${adminId}, ${action}, ${targetType}, ${targetId}, ${JSON.stringify(details)}::jsonb)`;
+}
+
+/** ?limit (20 by default, at most 50), ?offset and ?q as an ILIKE pattern (null when there is no search). */
+function adminPage(req: VercelRequest) {
+  const limit  = Math.min(Math.max(parseInt(req.query.limit as string) || 20, 1), 50);
+  const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+  return { limit, offset, like };
+}
+
+const excerpt = (text: unknown) => String(text ?? '').slice(0, 120);
+const adminUser = (r: Record<string, any>) =>
+  (r.user_id ? { id: r.user_id, username: r.username, displayName: r.display_name } : null);
+
+/** /api/admin/…: the admin panel. Every route needs users.role = 'admin'; every change is logged in admin_actions. */
+async function handleAdmin(req: VercelRequest, res: VercelResponse, parts: string[]) {
+  const sql = neon(process.env.DATABASE_URL!);
+  const adminId = await requireAdmin(req, res, sql);
+  if (!adminId) return;
+  const [resource, id, sub] = parts;
+  const m = req.method;
+  if (id !== undefined && !UUID.test(id)) return res.status(404).json({ error: 'Not found' });
+  if (parts.length === 1 && m === 'GET') {
+    if (resource === 'posts')      return adminListPosts(req, res, sql);
+    if (resource === 'comments')   return adminListComments(req, res, sql);
+    if (resource === 'challenges') return adminListChallenges(req, res, sql);
+    if (resource === 'users')      return adminListUsers(req, res, sql);
+    if (resource === 'books')      return adminListBooks(req, res, sql);
+    if (resource === 'actions')    return adminListActions(req, res, sql);
+  }
+  if (parts.length === 2 && m === 'PATCH' && resource === 'books') return adminEditBook(req, res, sql, adminId, id);
+  if (parts.length === 2 && m === 'GET' && resource === 'users') return adminGetUser(res, sql, id);
+  if (parts.length === 3 && resource === 'users' && sub === 'ban') {
+    if (m === 'PUT')    return adminBan(req, res, sql, adminId, id);
+    if (m === 'DELETE') return adminUnban(res, sql, adminId, id);
+  }
+  if (parts.length === 2 && m === 'DELETE') {
+    if (resource === 'posts')      return adminDeletePost(res, sql, adminId, id);
+    if (resource === 'comments')   return adminDeleteComment(res, sql, adminId, id);
+    if (resource === 'challenges') return adminDeleteChallenge(res, sql, adminId, id);
+  }
+  return res.status(404).json({ error: 'Not found' });
+}
+
+async function adminListPosts(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset, like } = adminPage(req);
+  const [items, countRows] = await Promise.all([
+    sql`SELECT p.id, p.title, p.content, p.image_url, p.created_at, p.club_id, c.name AS club_name,
+               u.id AS user_id, u.username, u.display_name,
+               (SELECT COUNT(*)::int FROM comments cm WHERE cm.post_id = p.id) AS comment_count
+        FROM posts p JOIN users u ON u.id = p.user_id LEFT JOIN clubs c ON c.id = p.club_id
+        WHERE (${like}::text IS NULL OR p.title ILIKE ${like} OR p.content ILIKE ${like}
+               OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})
+        ORDER BY p.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM posts p JOIN users u ON u.id = p.user_id
+        WHERE (${like}::text IS NULL OR p.title ILIKE ${like} OR p.content ILIKE ${like}
+               OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, title: r.title, content: r.content, imageUrl: r.image_url, createdAt: r.created_at,
+      commentCount: r.comment_count, club: r.club_id ? { id: r.club_id, name: r.club_name } : null, user: adminUser(r),
+    })),
+    total: countRows[0]?.total ?? 0, limit, offset,
+  });
+}
+
+async function adminDeletePost(res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const rows = await sql`SELECT p.id, p.title, p.content, p.image_url, u.username
+                         FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'Post not found' });
+  const post = rows[0];
+  await sql.transaction([
+    sql`DELETE FROM posts WHERE id = ${id}`,
+    logAction(sql, adminId, 'delete_post', 'post', id, { title: post.title, excerpt: excerpt(post.content), author: post.username }),
+  ]);
+  await deleteUploadedImages([post.image_url], 'post');
+  return res.status(204).end();
+}
+
+async function adminListComments(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset, like } = adminPage(req);
+  const [items, countRows] = await Promise.all([
+    sql`SELECT cm.id, cm.content, cm.created_at, p.id AS post_id, p.title AS post_title, p.content AS post_content,
+               u.id AS user_id, u.username, u.display_name
+        FROM comments cm JOIN posts p ON p.id = cm.post_id JOIN users u ON u.id = cm.user_id
+        WHERE (${like}::text IS NULL OR cm.content ILIKE ${like} OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})
+        ORDER BY cm.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM comments cm JOIN users u ON u.id = cm.user_id
+        WHERE (${like}::text IS NULL OR cm.content ILIKE ${like} OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, content: r.content, createdAt: r.created_at,
+      post: { id: r.post_id, title: r.post_title, excerpt: excerpt(r.post_content) }, user: adminUser(r),
+    })),
+    total: countRows[0]?.total ?? 0, limit, offset,
+  });
+}
+
+async function adminDeleteComment(res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const rows = await sql`SELECT cm.id, cm.content, u.username
+                         FROM comments cm JOIN users u ON u.id = cm.user_id WHERE cm.id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'Comment not found' });
+  await sql.transaction([
+    sql`DELETE FROM comments WHERE id = ${id}`,
+    logAction(sql, adminId, 'delete_comment', 'comment', id, { excerpt: excerpt(rows[0].content), author: rows[0].username }),
+  ]);
+  return res.status(204).end();
+}
+
+async function adminListChallenges(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset, like } = adminPage(req);
+  const [items, countRows] = await Promise.all([
+    sql`SELECT ch.id, ch.title, ch.description, ch.created_at, ch.starts_on, ch.ends_on, ch.image_url,
+               (SELECT COUNT(*)::int FROM user_challenges uc WHERE uc.challenge_id = ch.id AND uc.status = 'completed') AS completed_count,
+               u.id AS user_id, u.username, u.display_name
+        FROM challenges ch LEFT JOIN users u ON u.id = ch.created_by
+        WHERE ch.audience = 'comunidad'
+          AND (${like}::text IS NULL OR ch.title ILIKE ${like} OR ch.description ILIKE ${like} OR u.username ILIKE ${like})
+        ORDER BY ch.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM challenges ch LEFT JOIN users u ON u.id = ch.created_by
+        WHERE ch.audience = 'comunidad'
+          AND (${like}::text IS NULL OR ch.title ILIKE ${like} OR ch.description ILIKE ${like} OR u.username ILIKE ${like})`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, title: r.title, description: r.description, createdAt: r.created_at,
+      startsOn: r.starts_on, endsOn: r.ends_on, imageUrl: r.image_url, completedCount: r.completed_count,
+      creator: adminUser(r),
+    })),
+    total: countRows[0]?.total ?? 0, limit, offset,
+  });
+}
+
+async function adminDeleteChallenge(res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const rows = await sql`SELECT id, title, audience, image_url FROM challenges WHERE id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'Challenge not found' });
+  // Narrathia's own challenges are not deleted from the panel: only the community's.
+  if (rows[0].audience !== 'comunidad') return res.status(403).json({ error: 'Only community challenges can be deleted' });
+  await sql.transaction([
+    sql`DELETE FROM challenges WHERE id = ${id}`,
+    logAction(sql, adminId, 'delete_challenge', 'challenge', id, { title: rows[0].title }),
+  ]);
+  await deleteUploadedImages([rows[0].image_url], 'challenge');
+  return res.status(204).end();
+}
+
+const MAX_BAN_REASON = 300;
+
+const adminUserJson = (r: Record<string, any>) => ({
+  id: r.id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url, role: r.role,
+  bannedAt: r.banned_at ?? null, createdAt: r.created_at,
+});
+
+async function adminListUsers(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset, like } = adminPage(req);
+  const bannedOnly = req.query.banned === '1';
+  const [items, countRows] = await Promise.all([
+    sql`SELECT u.id, u.username, u.display_name, u.avatar_url, u.role, u.banned_at, u.created_at
+        FROM users u WHERE (${like}::text IS NULL OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})
+          AND (NOT ${bannedOnly}::boolean OR u.banned_at IS NOT NULL)
+        ORDER BY u.username LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM users u
+        WHERE (${like}::text IS NULL OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})
+          AND (NOT ${bannedOnly}::boolean OR u.banned_at IS NOT NULL)`,
+  ]);
+  return res.status(200).json({ items: items.map(adminUserJson), total: countRows[0]?.total ?? 0, limit, offset });
+}
+
+async function adminGetUser(res: VercelResponse, sql: Sql, id: string) {
+  const rows = await sql`
+    SELECT u.id, u.username, u.display_name, u.avatar_url, u.role, u.banned_at, u.ban_reason, u.created_at,
+           (SELECT COUNT(*)::int FROM posts p WHERE p.user_id = u.id) AS posts,
+           (SELECT COUNT(*)::int FROM comments c WHERE c.user_id = u.id) AS comments,
+           (SELECT COUNT(*)::int FROM user_books ub WHERE ub.user_id = u.id AND ub.status = 'finished') AS books_read,
+           (SELECT COUNT(*)::int FROM club_members cm WHERE cm.user_id = u.id) AS clubs,
+           (SELECT COUNT(*)::int FROM challenges ch WHERE ch.created_by = u.id) AS challenges
+    FROM users u WHERE u.id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+  const r = rows[0];
+  return res.status(200).json({
+    ...adminUserJson(r), banReason: r.ban_reason ?? null,
+    counts: { posts: r.posts, comments: r.comments, booksRead: r.books_read, clubs: r.clubs, challenges: r.challenges },
+  });
+}
+
+async function adminBan(req: VercelRequest, res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const raw = (req.body ?? {}).reason;
+  if (raw !== undefined && raw !== null && typeof raw !== 'string') return res.status(400).json({ error: 'reason must be text' });
+  const reason = typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+  if (reason && reason.length > MAX_BAN_REASON) return res.status(400).json({ error: `reason must be at most ${MAX_BAN_REASON} characters` });
+  if (id === adminId) return res.status(400).json({ error: 'An admin cannot ban themselves' });
+  const rows = await sql`SELECT id, username, role FROM users WHERE id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+  if (rows[0].role === 'admin') return res.status(403).json({ error: 'Admins cannot be banned' });
+  // Banning again only updates the reason: the ban keeps its first date.
+  const [updated] = await sql.transaction([
+    sql`UPDATE users SET banned_at = COALESCE(banned_at, now()), ban_reason = ${reason} WHERE id = ${id}
+        RETURNING id, username, display_name, avatar_url, role, banned_at, ban_reason, created_at`,
+    logAction(sql, adminId, 'ban_user', 'user', id, { username: rows[0].username, reason }),
+  ]);
+  const r = (updated as Record<string, any>[])[0];
+  return res.status(200).json({ ...adminUserJson(r), banReason: r.ban_reason ?? null });
+}
+
+async function adminUnban(res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const rows = await sql`SELECT id, username, role FROM users WHERE id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+  const [updated] = await sql.transaction([
+    sql`UPDATE users SET banned_at = NULL, ban_reason = NULL WHERE id = ${id}
+        RETURNING id, username, display_name, avatar_url, role, banned_at, ban_reason, created_at`,
+    logAction(sql, adminId, 'unban_user', 'user', id, { username: rows[0].username }),
+  ]);
+  const r = (updated as Record<string, any>[])[0];
+  return res.status(200).json({ ...adminUserJson(r), banReason: null });
+}
+
+/** What a catalogue book can lack, for GET /api/admin/books?missing=. */
+const BOOK_GAPS = ['cover', 'pages', 'synopsis', 'publisher', 'genres', 'isbn'] as const;
+
+function bookGaps(r: Record<string, any>): string[] {
+  const has: Record<(typeof BOOK_GAPS)[number], boolean> = {
+    cover: !!r.cover_url, pages: r.page_count != null, synopsis: !!r.synopsis, publisher: !!r.publisher,
+    genres: Array.isArray(r.genres) && r.genres.length > 0, isbn: !!r.isbn,
+  };
+  return BOOK_GAPS.filter((g) => !has[g]);
+}
+
+async function adminListBooks(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset, like } = adminPage(req);
+  const missing = typeof req.query.missing === 'string' && req.query.missing ? req.query.missing : null;
+  if (missing !== null && missing !== 'any' && !(BOOK_GAPS as readonly string[]).includes(missing))
+    return res.status(400).json({ error: `missing must be any or one of: ${BOOK_GAPS.join(', ')}` });
+  const [items, countRows] = await Promise.all([
+    sql`SELECT b.id, b.title, b.author, b.type, b.isbn, b.synopsis, b.cover_url, b.page_count,
+               to_char(b.published_date, 'YYYY-MM-DD') AS published_date, b.publisher, b.language,
+               COALESCE((SELECT json_agg(json_build_object('slug', g.slug, 'name', g.name) ORDER BY g.name)
+                         FROM book_genres bg JOIN genres g ON g.id = bg.genre_id WHERE bg.book_id = b.id), '[]') AS genres
+        FROM books b WHERE (${like}::text IS NULL OR b.title ILIKE ${like} OR b.author ILIKE ${like} OR b.isbn ILIKE ${like})
+          AND (${missing}::text IS NULL
+               OR (${missing} IN ('any', 'cover')     AND b.cover_url IS NULL)
+               OR (${missing} IN ('any', 'pages')     AND b.page_count IS NULL)
+               OR (${missing} IN ('any', 'synopsis')  AND b.synopsis IS NULL)
+               OR (${missing} IN ('any', 'publisher') AND b.publisher IS NULL)
+               OR (${missing} IN ('any', 'isbn')      AND b.isbn IS NULL)
+               OR (${missing} IN ('any', 'genres')    AND NOT EXISTS (SELECT 1 FROM book_genres x WHERE x.book_id = b.id)))
+        ORDER BY b.title, b.id LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM books b
+        WHERE (${like}::text IS NULL OR b.title ILIKE ${like} OR b.author ILIKE ${like} OR b.isbn ILIKE ${like})
+          AND (${missing}::text IS NULL
+               OR (${missing} IN ('any', 'cover')     AND b.cover_url IS NULL)
+               OR (${missing} IN ('any', 'pages')     AND b.page_count IS NULL)
+               OR (${missing} IN ('any', 'synopsis')  AND b.synopsis IS NULL)
+               OR (${missing} IN ('any', 'publisher') AND b.publisher IS NULL)
+               OR (${missing} IN ('any', 'isbn')      AND b.isbn IS NULL)
+               OR (${missing} IN ('any', 'genres')    AND NOT EXISTS (SELECT 1 FROM book_genres x WHERE x.book_id = b.id)))`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, title: r.title, author: r.author, type: r.type, isbn: r.isbn, synopsis: r.synopsis,
+      coverUrl: r.cover_url, pageCount: r.page_count, publishedDate: r.published_date, publisher: r.publisher,
+      language: r.language, genres: r.genres ?? [], missing: bookGaps(r),
+    })),
+    total: countRows[0]?.total ?? 0, limit, offset,
+  });
+}
+
+/** Fields of PATCH /api/admin/books/:id, as POST /api/books names them. */
+const BOOK_FIELDS = [
+  'title', 'author', 'type', 'isbn', 'synopsis', 'coverUrl', 'pageCount', 'publishedDate', 'publisher', 'language', 'genres',
+] as const;
+
+async function adminEditBook(req: VercelRequest, res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const rows = await sql`
+    SELECT b.id, b.title, b.author, b.type, b.isbn, b.synopsis, b.cover_url, b.page_count,
+           to_char(b.published_date, 'YYYY-MM-DD') AS published_date, b.publisher, b.language,
+           COALESCE(json_agg(g.slug ORDER BY g.slug) FILTER (WHERE g.id IS NOT NULL), '[]') AS genres
+    FROM books b LEFT JOIN book_genres bg ON bg.book_id = b.id LEFT JOIN genres g ON g.id = bg.genre_id
+    WHERE b.id = ${id} GROUP BY b.id`;
+  if (rows.length === 0) return res.status(404).json({ error: 'Book not found' });
+  const r = rows[0];
+  const genreSlugs = (r.genres ?? []).map((g: unknown) => (typeof g === 'string' ? g : (g as { slug: string }).slug));
+  const before: Record<string, unknown> = {
+    title: r.title, author: r.author, type: r.type, isbn: r.isbn, synopsis: r.synopsis, coverUrl: r.cover_url,
+    pageCount: r.page_count, publishedDate: r.published_date, publisher: r.publisher, language: r.language, genres: genreSlugs,
+  };
+  const body = req.body ?? {};
+  const merged: Record<string, unknown> = { ...before };
+  for (const f of BOOK_FIELDS) if (f in body) merged[f] = body[f];
+  const book = parseNewBook(merged);
+  if (typeof book === 'string') {
+    // A cover uploaded for this refused edit would be left unused in Blob.
+    if (body.coverUrl !== before.coverUrl) await deleteUploadedImages([body.coverUrl], 'book-cover');
+    return res.status(400).json({ error: book });
+  }
+  const after: Record<string, unknown> = { ...book };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const fields = BOOK_FIELDS.filter((f) =>
+    f === 'genres' ? !same([...book.genres].sort(), [...genreSlugs].sort()) : !same(after[f], before[f]));
+  if (fields.length === 0) return res.status(200).json(await bookDetail(sql, id));
+  const refuse = async (status: number, error: string) => {
+    // A cover uploaded for this edit and not kept is removed again.
+    if (book.coverUrl !== before.coverUrl) await deleteUploadedImages([book.coverUrl], 'book-cover');
+    return res.status(status).json({ error });
+  };
+  if (book.isbn && fields.includes('isbn')) {
+    const taken = await sql`SELECT id FROM books WHERE isbn = ${book.isbn} AND id <> ${id} LIMIT 1`;
+    if (taken.length) return refuse(409, 'Another book has that ISBN');
+  }
+  const queries = [
+    sql`UPDATE books SET title = ${book.title}, author = ${book.author}, type = ${book.type}, isbn = ${book.isbn},
+               synopsis = ${book.synopsis}, cover_url = ${book.coverUrl}, page_count = ${book.pageCount},
+               published_date = ${book.publishedDate}, publisher = ${book.publisher}, language = ${book.language}
+        WHERE id = ${id}`,
+  ];
+  if (fields.includes('genres')) {
+    queries.push(sql`DELETE FROM book_genres WHERE book_id = ${id}`);
+    queries.push(sql`INSERT INTO book_genres (book_id, genre_id) SELECT ${id}, g.id FROM genres g WHERE g.slug = ANY(${book.genres}::text[])`);
+  }
+  queries.push(logAction(sql, adminId, 'edit_book', 'book', id, { title: book.title, fields }));
+  try {
+    await sql.transaction(queries);
+  } catch (err: any) {
+    // Someone gave that ISBN to another book between the check and the update.
+    if (err?.code === '23505') return refuse(409, 'Another book has that ISBN');
+    throw err;
+  }
+  if (fields.includes('coverUrl')) await deleteUploadedImages([before.coverUrl], 'book-cover');
+  return res.status(200).json(await bookDetail(sql, id));
+}
+
+async function adminListActions(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset } = adminPage(req);
+  const [items, countRows] = await Promise.all([
+    sql`SELECT a.id, a.action, a.target_type, a.target_id, a.details, a.created_at, u.id AS user_id, u.username, u.display_name
+        FROM admin_actions a LEFT JOIN users u ON u.id = a.admin_id
+        ORDER BY a.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM admin_actions`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, action: r.action, targetType: r.target_type, targetId: r.target_id, details: r.details ?? {},
+      createdAt: r.created_at, admin: adminUser(r),
+    })),
+    total: countRows[0]?.total ?? 0, limit, offset,
+  });
 }
