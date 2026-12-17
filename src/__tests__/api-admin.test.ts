@@ -277,14 +277,19 @@ describe('admin users and bans', () => {
     });
   });
 
+  const ACTIVITY = { posts: 4, comments: 7, books_read: 12, clubs: 2, challenges: 1 };
+  const COUNTS = { posts: 4, comments: 7, booksRead: 12, clubs: 2, challenges: 1 };
+
   it('bans a reader with a reason and logs it', async () => {
+    const bannedRow = { ...USER, banned_at: '2026-12-17T12:00:00Z', ban_reason: 'spam' };
     answers = [
-      ADMIN, target(USER),
-      [/UPDATE users SET banned_at/, () => [{ ...USER, banned_at: '2026-12-17T12:00:00Z', ban_reason: 'spam' }]],
+      ADMIN, [/FROM users u WHERE u.id/, () => [{ ...bannedRow, ...ACTIVITY }]], target(USER),
+      [/UPDATE users SET banned_at/, () => [bannedRow]],
     ];
     const res = await call('PUT', `admin/users/${UID}/ban`, { body: { reason: ' spam ' } });
     expect(res.statusCode).toBe(200);
-    expect(res.body).toMatchObject({ bannedAt: '2026-12-17T12:00:00Z', banReason: 'spam' });
+    // The screen replaces the user it shows with this answer, so it carries the activity too.
+    expect(res.body).toMatchObject({ bannedAt: '2026-12-17T12:00:00Z', banReason: 'spam', counts: COUNTS });
     expect(sent(/UPDATE users SET banned_at/)[0].values).toContain('spam');
     expect(logged()[0].values).toEqual(expect.arrayContaining(['ban_user', 'user', UID]));
   });
@@ -310,10 +315,13 @@ describe('admin users and bans', () => {
   });
 
   it('lifts a ban and logs it', async () => {
-    answers = [ADMIN, target({ ...USER, banned_at: '2026-12-17T12:00:00Z' }), [/UPDATE users SET banned_at = NULL/, () => [USER]]];
+    answers = [
+      ADMIN, [/FROM users u WHERE u.id/, () => [{ ...USER, ...ACTIVITY }]],
+      target({ ...USER, banned_at: '2026-12-17T12:00:00Z' }), [/UPDATE users SET banned_at = NULL/, () => [USER]],
+    ];
     const res = await call('DELETE', `admin/users/${UID}/ban`);
     expect(res.statusCode).toBe(200);
-    expect(res.body).toMatchObject({ bannedAt: null, banReason: null });
+    expect(res.body).toMatchObject({ bannedAt: null, banReason: null, counts: COUNTS });
     expect(logged()[0].values).toEqual(expect.arrayContaining(['unban_user', 'user', UID]));
   });
 });

@@ -2685,6 +2685,7 @@ async function adminListUsers(req: VercelRequest, res: VercelResponse, sql: Sql)
   return res.status(200).json({ items: items.map(adminUserJson), total: countRows[0]?.total ?? 0, limit, offset });
 }
 
+/** GET /api/admin/users/:id; banning and lifting a ban answer with it too, since the screen shows that answer. */
 async function adminGetUser(res: VercelResponse, sql: Sql, id: string) {
   const rows = await sql`
     SELECT u.id, u.username, u.display_name, u.avatar_url, u.role, u.banned_at, u.ban_reason, u.created_at,
@@ -2712,25 +2713,21 @@ async function adminBan(req: VercelRequest, res: VercelResponse, sql: Sql, admin
   if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
   if (rows[0].role === 'admin') return res.status(403).json({ error: 'Admins cannot be banned' });
   // Banning again only updates the reason: the ban keeps its first date.
-  const [updated] = await sql.transaction([
-    sql`UPDATE users SET banned_at = COALESCE(banned_at, now()), ban_reason = ${reason} WHERE id = ${id}
-        RETURNING id, username, display_name, avatar_url, role, banned_at, ban_reason, created_at`,
+  await sql.transaction([
+    sql`UPDATE users SET banned_at = COALESCE(banned_at, now()), ban_reason = ${reason} WHERE id = ${id}`,
     logAction(sql, adminId, 'ban_user', 'user', id, { username: rows[0].username, reason }),
   ]);
-  const r = (updated as Record<string, any>[])[0];
-  return res.status(200).json({ ...adminUserJson(r), banReason: r.ban_reason ?? null });
+  return adminGetUser(res, sql, id);
 }
 
 async function adminUnban(res: VercelResponse, sql: Sql, adminId: string, id: string) {
   const rows = await sql`SELECT id, username, role FROM users WHERE id = ${id}`;
   if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
-  const [updated] = await sql.transaction([
-    sql`UPDATE users SET banned_at = NULL, ban_reason = NULL WHERE id = ${id}
-        RETURNING id, username, display_name, avatar_url, role, banned_at, ban_reason, created_at`,
+  await sql.transaction([
+    sql`UPDATE users SET banned_at = NULL, ban_reason = NULL WHERE id = ${id}`,
     logAction(sql, adminId, 'unban_user', 'user', id, { username: rows[0].username }),
   ]);
-  const r = (updated as Record<string, any>[])[0];
-  return res.status(200).json({ ...adminUserJson(r), banReason: null });
+  return adminGetUser(res, sql, id);
 }
 
 /** What a catalogue book can lack, for GET /api/admin/books?missing=. */
