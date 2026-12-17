@@ -39,6 +39,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const [s0, s1, s2, s3] = segments;
 
   try {
+    if (s0 === 'admin') return await handleAdmin(req, res, segments.slice(1));
+
     if (len === 1) {
       if (s0 === 'genres')           return handleGenres(req, res);
       if (s0 === 'coins')            return handleCoins(req, res);
@@ -2484,5 +2486,165 @@ async function handleCommentsId(req: VercelRequest, res: VercelResponse) {
   if (!isCommentAuthor && !isPostAuthor && !isAdmin)
     return res.status(403).json({ error: 'Forbidden: insufficient permissions' });
   await sql`DELETE FROM comments WHERE id = ${id}`;
+  return res.status(204).end();
+}
+
+// ─── Admin panel ───────────────────────────────────────────────────────────
+
+type Sql = NeonQueryFunction<false, false>;
+
+/** The caller's users.id when they are an admin; otherwise answers 401/403 and returns null. */
+async function requireAdmin(req: VercelRequest, res: VercelResponse, sql: Sql): Promise<string | null> {
+  let clerkId: string;
+  try { ({ clerkId } = await requireAuth(req)); }
+  catch (err) { const { status, error } = err as AuthError; res.status(status).json({ error }); return null; }
+  const rows = await sql`SELECT id, role FROM users WHERE clerk_id = ${clerkId}`;
+  if (rows.length === 0) { res.status(401).json({ error: 'User not found' }); return null; }
+  if (rows[0].role !== 'admin') { res.status(403).json({ error: 'Forbidden: admin role required' }); return null; }
+  return rows[0].id as string;
+}
+
+/** The admin_actions row for an action, to run in the same transaction as the change it records. */
+function logAction(sql: Sql, adminId: string, action: string, targetType: string, targetId: string, details: Record<string, unknown>) {
+  return sql`INSERT INTO admin_actions (admin_id, action, target_type, target_id, details)
+             VALUES (${adminId}, ${action}, ${targetType}, ${targetId}, ${JSON.stringify(details)}::jsonb)`;
+}
+
+/** ?limit (20 by default, at most 50), ?offset and ?q as an ILIKE pattern (null when there is no search). */
+function adminPage(req: VercelRequest) {
+  const limit  = Math.min(Math.max(parseInt(req.query.limit as string) || 20, 1), 50);
+  const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+  return { limit, offset, like };
+}
+
+const excerpt = (text: unknown) => String(text ?? '').slice(0, 120);
+const adminUser = (r: Record<string, any>) =>
+  (r.user_id ? { id: r.user_id, username: r.username, displayName: r.display_name } : null);
+
+/** /api/admin/…: the admin panel. Every route needs users.role = 'admin'; every change is logged in admin_actions. */
+async function handleAdmin(req: VercelRequest, res: VercelResponse, parts: string[]) {
+  const sql = neon(process.env.DATABASE_URL!);
+  const adminId = await requireAdmin(req, res, sql);
+  if (!adminId) return;
+  const [resource, id, sub] = parts;
+  const m = req.method;
+  if (id !== undefined && !UUID.test(id)) return res.status(404).json({ error: 'Not found' });
+  if (parts.length === 1 && m === 'GET') {
+    if (resource === 'posts')      return adminListPosts(req, res, sql);
+    if (resource === 'comments')   return adminListComments(req, res, sql);
+    if (resource === 'challenges') return adminListChallenges(req, res, sql);
+  }
+  if (parts.length === 2 && m === 'DELETE') {
+    if (resource === 'posts')      return adminDeletePost(res, sql, adminId, id);
+    if (resource === 'comments')   return adminDeleteComment(res, sql, adminId, id);
+    if (resource === 'challenges') return adminDeleteChallenge(res, sql, adminId, id);
+  }
+  void sub;
+  return res.status(404).json({ error: 'Not found' });
+}
+
+async function adminListPosts(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset, like } = adminPage(req);
+  const [items, countRows] = await Promise.all([
+    sql`SELECT p.id, p.title, p.content, p.image_url, p.created_at, p.club_id, c.name AS club_name,
+               u.id AS user_id, u.username, u.display_name,
+               (SELECT COUNT(*)::int FROM comments cm WHERE cm.post_id = p.id) AS comment_count
+        FROM posts p JOIN users u ON u.id = p.user_id LEFT JOIN clubs c ON c.id = p.club_id
+        WHERE (${like}::text IS NULL OR p.title ILIKE ${like} OR p.content ILIKE ${like}
+               OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})
+        ORDER BY p.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM posts p JOIN users u ON u.id = p.user_id
+        WHERE (${like}::text IS NULL OR p.title ILIKE ${like} OR p.content ILIKE ${like}
+               OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, title: r.title, content: r.content, imageUrl: r.image_url, createdAt: r.created_at,
+      commentCount: r.comment_count, club: r.club_id ? { id: r.club_id, name: r.club_name } : null, user: adminUser(r),
+    })),
+    total: countRows[0]?.total ?? 0, limit, offset,
+  });
+}
+
+async function adminDeletePost(res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const rows = await sql`SELECT p.id, p.title, p.content, p.image_url, u.username
+                         FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'Post not found' });
+  const post = rows[0];
+  await sql.transaction([
+    sql`DELETE FROM posts WHERE id = ${id}`,
+    logAction(sql, adminId, 'delete_post', 'post', id, { title: post.title, excerpt: excerpt(post.content), author: post.username }),
+  ]);
+  await deleteUploadedImages([post.image_url], 'post');
+  return res.status(204).end();
+}
+
+async function adminListComments(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset, like } = adminPage(req);
+  const [items, countRows] = await Promise.all([
+    sql`SELECT cm.id, cm.content, cm.created_at, p.id AS post_id, p.title AS post_title, p.content AS post_content,
+               u.id AS user_id, u.username, u.display_name
+        FROM comments cm JOIN posts p ON p.id = cm.post_id JOIN users u ON u.id = cm.user_id
+        WHERE (${like}::text IS NULL OR cm.content ILIKE ${like} OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})
+        ORDER BY cm.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM comments cm JOIN users u ON u.id = cm.user_id
+        WHERE (${like}::text IS NULL OR cm.content ILIKE ${like} OR u.username ILIKE ${like} OR u.display_name ILIKE ${like})`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, content: r.content, createdAt: r.created_at,
+      post: { id: r.post_id, title: r.post_title, excerpt: excerpt(r.post_content) }, user: adminUser(r),
+    })),
+    total: countRows[0]?.total ?? 0, limit, offset,
+  });
+}
+
+async function adminDeleteComment(res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const rows = await sql`SELECT cm.id, cm.content, u.username
+                         FROM comments cm JOIN users u ON u.id = cm.user_id WHERE cm.id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'Comment not found' });
+  await sql.transaction([
+    sql`DELETE FROM comments WHERE id = ${id}`,
+    logAction(sql, adminId, 'delete_comment', 'comment', id, { excerpt: excerpt(rows[0].content), author: rows[0].username }),
+  ]);
+  return res.status(204).end();
+}
+
+async function adminListChallenges(req: VercelRequest, res: VercelResponse, sql: Sql) {
+  const { limit, offset, like } = adminPage(req);
+  const [items, countRows] = await Promise.all([
+    sql`SELECT ch.id, ch.title, ch.description, ch.created_at, ch.starts_on, ch.ends_on, ch.image_url,
+               (SELECT COUNT(*)::int FROM user_challenges uc WHERE uc.challenge_id = ch.id AND uc.status = 'completed') AS completed_count,
+               u.id AS user_id, u.username, u.display_name
+        FROM challenges ch LEFT JOIN users u ON u.id = ch.created_by
+        WHERE ch.audience = 'comunidad'
+          AND (${like}::text IS NULL OR ch.title ILIKE ${like} OR ch.description ILIKE ${like} OR u.username ILIKE ${like})
+        ORDER BY ch.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+    sql`SELECT COUNT(*)::int AS total FROM challenges ch LEFT JOIN users u ON u.id = ch.created_by
+        WHERE ch.audience = 'comunidad'
+          AND (${like}::text IS NULL OR ch.title ILIKE ${like} OR ch.description ILIKE ${like} OR u.username ILIKE ${like})`,
+  ]);
+  return res.status(200).json({
+    items: items.map((r) => ({
+      id: r.id, title: r.title, description: r.description, createdAt: r.created_at,
+      startsOn: r.starts_on, endsOn: r.ends_on, imageUrl: r.image_url, completedCount: r.completed_count,
+      creator: adminUser(r),
+    })),
+    total: countRows[0]?.total ?? 0, limit, offset,
+  });
+}
+
+async function adminDeleteChallenge(res: VercelResponse, sql: Sql, adminId: string, id: string) {
+  const rows = await sql`SELECT id, title, audience, image_url FROM challenges WHERE id = ${id}`;
+  if (rows.length === 0) return res.status(404).json({ error: 'Challenge not found' });
+  // Narrathia's own challenges are not deleted from the panel: only the community's.
+  if (rows[0].audience !== 'comunidad') return res.status(403).json({ error: 'Only community challenges can be deleted' });
+  await sql.transaction([
+    sql`DELETE FROM challenges WHERE id = ${id}`,
+    logAction(sql, adminId, 'delete_challenge', 'challenge', id, { title: rows[0].title }),
+  ]);
+  await deleteUploadedImages([rows[0].image_url], 'challenge');
   return res.status(204).end();
 }

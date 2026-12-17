@@ -110,3 +110,136 @@ describe('read-only ban', () => {
     expect(res.body).toMatchObject({ role: 'user', bannedAt: '2026-12-17T10:00:00Z', banReason: 'spam' });
   });
 });
+
+const ADMIN: [RegExp, () => unknown] = [/SELECT id, role FROM users WHERE clerk_id/, () => [{ id: 'a1', role: 'admin' }]];
+const PID = '22222222-2222-4222-8222-222222222222';
+const CID = '33333333-3333-4333-8333-333333333333';
+const CHID = '44444444-4444-4444-8444-444444444444';
+const logged = () => sent(/INSERT INTO admin_actions/);
+
+describe('admin access', () => {
+  it('refuses readers who are not admins', async () => {
+    answers = [[/SELECT id, role FROM users WHERE clerk_id/, () => [{ id: 'u1', role: 'user' }]]];
+    const res = await call('GET', 'admin/posts');
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual({ error: 'Forbidden: admin role required' });
+  });
+
+  it('needs a session', async () => {
+    mockRequireAuth.mockRejectedValueOnce({ status: 401, error: 'Unauthorized' });
+    expect((await call('GET', 'admin/posts')).statusCode).toBe(401);
+  });
+
+  it('answers 404 for an unknown admin route', async () => {
+    answers = [ADMIN];
+    expect((await call('GET', 'admin/nothing')).statusCode).toBe(404);
+  });
+});
+
+describe('admin posts and comments', () => {
+  const POST = {
+    id: PID, title: 'Hola', content: 'Texto del mensaje', image_url: null, created_at: '2026-12-17T10:00:00Z',
+    club_id: 'c9', club_name: 'Club Norte', user_id: 'u2', username: 'lector', display_name: 'Lector', comment_count: 3,
+  };
+
+  it('lists forum and club posts, searching title, text and author', async () => {
+    answers = [ADMIN, [/COUNT\(\*\)::int AS total FROM posts/, () => [{ total: 1 }]], [/FROM posts p JOIN users u/, () => [POST]]];
+    const res = await call('GET', 'admin/posts', { query: { q: 'hola' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({
+      items: [{
+        id: PID, title: 'Hola', content: 'Texto del mensaje', imageUrl: null, createdAt: '2026-12-17T10:00:00Z',
+        commentCount: 3, club: { id: 'c9', name: 'Club Norte' }, user: { id: 'u2', username: 'lector', displayName: 'Lector' },
+      }],
+      total: 1, limit: 20, offset: 0,
+    });
+    expect(sent(/FROM posts p JOIN users u/)[0].values).toContain('%hola%');
+  });
+
+  it('deletes a post with its uploaded image and logs it in the same transaction', async () => {
+    const image = `${BLOB}/post/abc.jpg`;
+    answers = [ADMIN, [/FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id/, () => [{ ...POST, image_url: image }]]];
+    const res = await call('DELETE', `admin/posts/${PID}`);
+    expect(res.statusCode).toBe(204);
+    expect(sent(/DELETE FROM posts WHERE id/)[0].values).toEqual([PID]);
+    expect(logged()[0].values).toEqual(expect.arrayContaining(['a1', 'delete_post', 'post', PID]));
+    expect(String(logged()[0].values.find((v) => typeof v === 'string' && v.startsWith('{')))).toContain('lector');
+    expect(mockSql.transaction).toHaveBeenCalledTimes(1);
+    expect(mockDel).toHaveBeenCalledWith(image);
+  });
+
+  it('answers 404 for an unknown post and logs nothing', async () => {
+    answers = [ADMIN];
+    expect((await call('DELETE', `admin/posts/${PID}`)).statusCode).toBe(404);
+    expect((await call('DELETE', 'admin/posts/not-a-uuid')).statusCode).toBe(404);
+    expect(logged()).toHaveLength(0);
+  });
+
+  it('lists comments with the post they answer', async () => {
+    answers = [
+      ADMIN,
+      [/COUNT\(\*\)::int AS total FROM comments/, () => [{ total: 1 }]],
+      [/FROM comments cm JOIN posts p/, () => [{
+        id: CID, content: 'Comentario', created_at: '2026-12-17T11:00:00Z', post_id: PID, post_title: null,
+        post_content: 'Texto del mensaje', user_id: 'u2', username: 'lector', display_name: 'Lector',
+      }]],
+    ];
+    const res = await call('GET', 'admin/comments');
+    expect(res.body).toEqual({
+      items: [{
+        id: CID, content: 'Comentario', createdAt: '2026-12-17T11:00:00Z',
+        post: { id: PID, title: null, excerpt: 'Texto del mensaje' }, user: { id: 'u2', username: 'lector', displayName: 'Lector' },
+      }],
+      total: 1, limit: 20, offset: 0,
+    });
+  });
+
+  it('deletes a comment and logs it', async () => {
+    answers = [ADMIN, [/FROM comments cm JOIN users u ON u.id = cm.user_id WHERE cm.id/, () => [{ id: CID, content: 'Comentario', username: 'lector' }]]];
+    const res = await call('DELETE', `admin/comments/${CID}`);
+    expect(res.statusCode).toBe(204);
+    expect(sent(/DELETE FROM comments WHERE id/)).toHaveLength(1);
+    expect(logged()[0].values).toEqual(expect.arrayContaining(['delete_comment', 'comment', CID]));
+  });
+});
+
+describe('admin challenges', () => {
+  it('lists community challenges, also the finished ones', async () => {
+    answers = [
+      ADMIN,
+      [/COUNT\(\*\)::int AS total FROM challenges/, () => [{ total: 1 }]],
+      [/FROM challenges ch LEFT JOIN users u/, () => [{
+        id: CHID, title: 'Tres géneros', description: 'Lee tres géneros', created_at: '2026-12-01T10:00:00Z',
+        starts_on: '2026-12-01', ends_on: '2026-12-31', image_url: null, completed_count: 2,
+        user_id: 'u2', username: 'lector', display_name: 'Lector',
+      }]],
+    ];
+    const res = await call('GET', 'admin/challenges');
+    expect(res.body).toEqual({
+      items: [{
+        id: CHID, title: 'Tres géneros', description: 'Lee tres géneros', createdAt: '2026-12-01T10:00:00Z',
+        startsOn: '2026-12-01', endsOn: '2026-12-31', imageUrl: null, completedCount: 2,
+        creator: { id: 'u2', username: 'lector', displayName: 'Lector' },
+      }],
+      total: 1, limit: 20, offset: 0,
+    });
+    expect(sent(/FROM challenges ch LEFT JOIN users u/)[0].text).toMatch(/audience = 'comunidad'/);
+    expect(sent(/FROM challenges ch LEFT JOIN users u/)[0].text).not.toMatch(/ends_on >=/);
+  });
+
+  it("refuses to delete Narrathia's own challenges", async () => {
+    answers = [ADMIN, [/FROM challenges WHERE id/, () => [{ id: CHID, title: 'Sistema', audience: 'todos', image_url: null }]]];
+    expect((await call('DELETE', `admin/challenges/${CHID}`)).statusCode).toBe(403);
+    expect(sent(/DELETE FROM challenges/)).toHaveLength(0);
+    expect(logged()).toHaveLength(0);
+  });
+
+  it('deletes a community challenge with its image and logs it', async () => {
+    const image = `${BLOB}/challenge/x.jpg`;
+    answers = [ADMIN, [/FROM challenges WHERE id/, () => [{ id: CHID, title: 'Tres géneros', audience: 'comunidad', image_url: image }]]];
+    const res = await call('DELETE', `admin/challenges/${CHID}`);
+    expect(res.statusCode).toBe(204);
+    expect(logged()[0].values).toEqual(expect.arrayContaining(['delete_challenge', 'challenge', CHID]));
+    expect(mockDel).toHaveBeenCalledWith(image);
+  });
+});
