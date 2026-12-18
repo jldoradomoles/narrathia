@@ -41,7 +41,11 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
                   color={active ? Colors.white : Colors.text}
                   strokeWidth={active ? 2 : 1.7}
                 />
-                <Text numberOfLines={2} style={[styles.label, active && styles.labelActive]}>
+                <Text
+                  numberOfLines={2}
+                  maxFontSizeMultiplier={1.2}
+                  style={[styles.label, active && styles.labelActive]}
+                >
                   {tab.label}
                 </Text>
               </View>
@@ -54,11 +58,12 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
 }
 
 // Floating white bar, shaped after references/views/new-home.png, with dark outline icons. The active tab sits
-// on a wine pill, with its icon and label in white.
+// on a wine pill, with its icon and label in white. The pill's corners are Radius.lg, not fully round: a two-line
+// label («Mi biblioteca») reaches the bottom of the pill, and a full curve there cut into its letters.
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 8, paddingTop: 6, backgroundColor: Colors.background },
   bar: {
-    height: 68,
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 5,
@@ -68,13 +73,15 @@ const styles = StyleSheet.create({
     borderColor: Colors.cardBorder,
     boxShadow: Shadows.card,
   },
-  item: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center' },
+  item: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
   content: { alignItems: 'center', justifyContent: 'center', gap: 3, maxWidth: '100%' },
   contentActive: {
     alignSelf: 'stretch',
-    height: 56,
+    minHeight: 56,
     marginHorizontal: 2,
-    borderRadius: Radius.pill,
+    paddingHorizontal: 2,
+    paddingVertical: 4,
+    borderRadius: Radius.lg,
     backgroundColor: Colors.primary,
     boxShadow: Shadows.raised,
   },
