@@ -15,7 +15,7 @@ const ME = {
   displayName: 'Marta Ruiz',
   bio: null,
   avatarUrl: 'preset:avatar-7' as string | null,
-  level: { id: 3, slug: 'exploradora', name: 'Exploradora', minBooks: 15, nextMinBooks: 30 },
+  level: { id: 3, slug: 'mente-curiosa', name: 'Mente curiosa', minBooks: 15, nextMinBooks: 30 },
   stats: { booksRead: 25, toRead: 7 },
   favoriteGenres: [],
 };

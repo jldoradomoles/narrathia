@@ -77,7 +77,7 @@ Archivo: `api/users/me.ts`
   "bio": "string | null",
   "avatarUrl": "string | null",
   "role": "user | admin",
-  "level": { "id": 1, "slug": "lectora", "name": "Lectora" } | null,
+  "level": { "id": 1, "slug": "aprendiz", "name": "Aprendiz" } | null,
   "createdAt": "ISO date"
 }
 ```

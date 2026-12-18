@@ -51,15 +51,15 @@ CREATE TABLE reader_levels (
 );
 
 INSERT INTO reader_levels (slug, name, min_books, description) VALUES
-  ('iniciada',    'Iniciada',    0,   'Acabas de abrir el primer libro'),
-  ('lectora',     'Lectora',     5,   'Los libros empiezan a ser parte de tu vida'),
-  ('exploradora', 'Exploradora', 15,  'Recorres géneros y descubres nuevos mundos'),
-  ('aventurera',  'Aventurera',  30,  'Cada libro es una nueva aventura'),
-  ('viajera',     'Viajera',     50,  'Viajas entre historias sin parar'),
-  ('narradora',   'Narradora',   75,  'Las historias forman parte de ti'),
-  ('guardiana',   'Guardiana',   100, 'Guardas el saber de cien libros'),
-  ('maestra',     'Maestra',     150, 'Dominas el arte de leer'),
-  ('leyenda',     'Leyenda',     200, 'Tu nombre vive entre las páginas');
+  ('aprendiz',            'Aprendiz',            0,   'Acabas de abrir el primer libro'),
+  ('raton-de-biblioteca', 'Ratón de biblioteca', 5,   'Los libros empiezan a ser parte de tu vida'),
+  ('mente-curiosa',       'Mente curiosa',       15,  'Recorres géneros y descubres nuevos mundos'),
+  ('alma-aventurera',     'Alma aventurera',     30,  'Cada libro es una nueva aventura'),
+  ('trotamundos',         'Trotamundos',         50,  'Viajas entre historias sin parar'),
+  ('cuentacuentos',       'Cuentacuentos',       75,  'Las historias forman parte de ti'),
+  ('guia',                'Guía',                100, 'Guardas el saber de cien libros'),
+  ('prodigio',            'Prodigio',            150, 'Dominas el arte de leer'),
+  ('leyenda',             'Leyenda',             200, 'Tu nombre vive entre las páginas');
 
 -- Usuarios sincronizados desde Clerk vía webhook
 CREATE TABLE users (

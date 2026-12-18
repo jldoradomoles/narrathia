@@ -122,7 +122,7 @@ function ProfileBody() {
             <View style={[styles.whiteCard, styles.level]}>
               <LevelBars />
               <View>
-                <Text style={styles.levelLabel}>Mi nivel de lectora</Text>
+                <Text style={styles.levelLabel}>Mi nivel de lectura</Text>
                 <Text style={styles.levelName}>{level.name}</Text>
                 <View style={styles.levelStars} accessible accessibilityLabel={`${stars} de 3 estrellas`}>
                   {[1, 2, 3].map((i) => (

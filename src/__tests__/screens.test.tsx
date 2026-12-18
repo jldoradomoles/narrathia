@@ -66,7 +66,7 @@ describe('Screens', () => {
       displayName: 'Marta Ruiz',
       bio: 'Leo de noche y en el tren',
       avatarUrl: null,
-      level: { id: 3, slug: 'exploradora', name: 'Exploradora', minBooks: 15, nextMinBooks: 30 },
+      level: { id: 3, slug: 'mente-curiosa', name: 'Mente curiosa', minBooks: 15, nextMinBooks: 30 },
       stats: { booksRead: 25, toRead: 7 },
       favoriteGenres: [
         { slug: 'fantasia', name: 'Fantasía' },
@@ -107,7 +107,9 @@ describe('Screens', () => {
       expect(await screen.findByText('Marta Ruiz')).toBeTruthy();
       expect(screen.getByText('@martalee')).toBeTruthy();
       expect(screen.getByText('Leo de noche y en el tren')).toBeTruthy();
-      expect(screen.getByText('Exploradora')).toBeTruthy();
+      expect(screen.getByText('Mente curiosa')).toBeTruthy();
+      expect(screen.getByText('Mi nivel de lectura')).toBeTruthy();
+      expect(screen.queryByText('Mi nivel de lectora')).toBeNull();
       expect(screen.getByLabelText('2 de 3 estrellas')).toBeTruthy();
       expect(screen.getByText('25')).toBeTruthy();
       expect(screen.getByText('7')).toBeTruthy();
