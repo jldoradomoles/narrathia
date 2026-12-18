@@ -2,7 +2,43 @@
 
 Guía para terminar la importación de `references/libros-para-importar-revisado.xlsx`: completar `dev` y pasar los libros a producción (`main`). El script y sus reglas están explicados en `specs/13-importar-libros.md`.
 
-**Situación a 2026-12-17:** los pasos 1 a 4 están hechos; `dev` está completo (421 libros del Excel; 11 con ISBN no tienen portada en ningún catálogo). Falta pasar los libros a `main` (pasos 5 a 10). Los 5 «Error al buscar» quedaron como 4 «Dudoso» (packs de los que solo se encontró un volumen: sin ISBN) y 1 «No encontrado».
+**Situación a 2026-12-18:** hecho. `main` tiene los 421 libros de `dev` (405 con ISBN, 394 con portada, 0 sin género, notas vacías) y 602 géneros; los 7 libros de prueba del seed se quedaron fuera. `MAIN_DATABASE_URL` ya no está en `.env.local`. Solo faltan los 14 libros sin género (ver abajo).
+
+## Plan para el 2026-12-18: pasar los libros a `main` copiándolos de `dev`
+
+Los libros no se vuelven a importar desde el Excel: se copian de `dev` a `main` con `db/copy-books.ts`. Así pasan tal como están en `dev`: con las portadas encontradas, la sinopsis de «Amapolas en octubre» cambiada desde el panel y los mismos ids. No hace falta la cuota de Google Books, así que se puede hacer a cualquier hora. Son unos 10 minutos.
+
+El script copia solo `books` y `book_genres`, en una sola transacción: si algo falla, `main` se queda como estaba. Deja fuera los libros de prueba del seed, salvo los que la importación completó con ISBN, y en `main` las notas empiezan vacías (las de `dev` salen de reseñas de prueba). `.env.local` sigue apuntando a `dev` todo el tiempo: `main` solo se usa a través de `MAIN_DATABASE_URL`.
+
+1. **Cadena de conexión de `main`.** En la consola de Neon (proyecto `narrathia`), elige la rama **main**, pulsa **Connect** y copia la cadena que empieza por `postgresql://`. Comprueba que es de `main`: no la confundas con la de `dev` (`ep-sweet-grass-…`). Añade al final de `.env.local` esta línea, sin tocar las demás:
+   ```
+   MAIN_DATABASE_URL="<la cadena de conexión de main>"
+   ```
+2. **Ver qué copiaría, sin cambiar nada:**
+   ```bash
+   npx tsx db/copy-books.ts
+   ```
+   Muestra los dos hosts (origen `dev`, destino `main`; compruébalos) y lo que copiaría. Con `main` vacía, la prueba del 2026-12-17 dio: **421 libros (405 con ISBN y 394 con portada) y 602 géneros; 7 libros de prueba fuera**. Si sale «No se copia nada», no sigas: lee los motivos que da.
+3. **Copiar:**
+   ```bash
+   npx tsx db/copy-books.ts --copiar
+   ```
+   Al terminar dice cuántos libros tiene `main`: deben ser **421, 405 con ISBN, 394 con portada y 0 sin género**. Si lo lanzas otra vez, no duplica nada: dice «main ya tiene todos los libros».
+4. **Comprobar desde Neon** (opcional). En el SQL Editor, con la rama `main`:
+   ```sql
+   SELECT count(*) AS libros, count(isbn) AS con_isbn, count(cover_url) AS con_portada FROM books;
+   SELECT synopsis FROM books WHERE title = 'Amapolas en octubre';  -- la sinopsis editada en dev
+   ```
+5. **Quitar `MAIN_DATABASE_URL` de `.env.local`.** Así ningún script toca `main` por accidente. Comprueba que `NEON_BRANCH` sigue siendo `"dev"`.
+6. Actualiza la «Situación» de este archivo con las cifras de `main` y haz un commit.
+
+Los pasos 5 a 10 de abajo (importar en `main` desde el Excel) quedan como alternativa: ya no hacen falta. Tampoco hay que buscar portadas en `main`. Las 11 que no se encontraron en ningún catálogo siguen sin portada; se pueden poner desde el panel de administración.
+
+**Los 14 libros sin género, más adelante:** impórtalos en `dev` (pasos 3 y 4) y repite este plan. Solo copiará esos 14; los demás saldrán en «Ya estaban en main».
+
+---
+
+**Situación a 2026-12-17:** los pasos 1 a 4 están hechos; `dev` está completo (421 libros del Excel; 11 con ISBN no tienen portada en ningún catálogo). Falta pasar los libros a `main` (ver el plan de arriba). Los 5 «Error al buscar» quedaron como 4 «Dudoso» (packs de los que solo se encontró un volumen: sin ISBN) y 1 «No encontrado».
 
 **Situación a 2026-12-16 (antes de empezar):**
 
