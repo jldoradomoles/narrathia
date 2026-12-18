@@ -36,7 +36,7 @@ La barra inferior tiene cinco pestañas: **Inicio**, **Mi biblioteca**, **Retos*
 ## Requisitos
 
 - Node.js 20 o superior y npm.
-- Para probar en un móvil, la app Expo Go compatible con SDK 58, o un emulador de Android o un simulador de iOS.
+- Para probar en un móvil, la app de desarrollo de Narrathia (ver «Probar en un móvil»). Expo Go no sirve: el inicio de sesión con Google no vuelve a la app.
 - La versión mínima de Android es la 10 (API 29).
 
 ## Puesta en marcha
@@ -46,7 +46,22 @@ npm install
 npx expo start
 ```
 
-Escanea el código QR con Expo Go, o pulsa `a` (Android), `i` (iOS) o `w` (navegador).
+Abre la app de desarrollo en el móvil (misma Wi‑Fi que el ordenador) o escanea el código QR desde ella.
+
+## Probar en un móvil
+
+La app usa una app de desarrollo propia (`expo-dev-client`) en lugar de Expo Go. En Expo Go, el inicio de sesión con Google se queda parado en la página de Google: Chrome no vuelve a la dirección `exp://…`. La app de desarrollo vuelve con `narrathia://`, que está en la lista de direcciones de vuelta de Clerk (**Native applications → Allowlist for mobile SSO redirect**, o `GET /v1/redirect_urls` de su API).
+
+Se compila en la nube con EAS (proyecto `@joseldorado/narrathia`, perfiles en `eas.json`), sin Android Studio:
+
+```bash
+npx eas-cli login
+npx eas-cli build --profile development --platform android
+```
+
+Al terminar da un enlace al APK: ábrelo en el móvil e instálalo. Después basta con `npx expo start` y abrir Narrathia en el móvil; el código se carga desde el ordenador y lee `EXPO_PUBLIC_…` de `.env.local`.
+
+Solo hay que volver a compilar cuando cambian los módulos nativos o los plugins de `app.json`. En iOS hace falta una cuenta de desarrollador de Apple.
 
 ## Comandos
 

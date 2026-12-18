@@ -40,7 +40,7 @@ No hay ESLint configurado, así que `npx expo lint` (que menciona `AGENTS.md`) n
 - Las sombras se escriben con `boxShadow`; usa los tokens `Shadows` de `@/theme` (`Shadows.card` para cards, junto a `borderWidth: 1` y `Colors.cardBorder`; `Shadows.raised` para botones granates). Los radios salen de `Radius` (`sm`, `md`, `lg`, `pill`).
 - Las fuentes se cargan en `app/_layout.tsx`, y sus nombres están en `Fonts` (`@/theme`). Para cambiar de peso hay que cambiar de familia (`Fonts.sansSemiBold`), no usar `fontWeight`.
 - Antes de usar cualquier API de Expo, consulta la documentación de la versión 58. Las APIs cambian entre versiones.
-- Los módulos nativos (`expo-camera`, `expo-image-picker`, `expo-image-manipulator`, `@react-native-community/datetimepicker`…) y los plugins de `app.json` solo funcionan tras volver a generar la app de desarrollo en el móvil. Los textos de permisos de `app.json` están en español y sin micrófono; `src/__tests__/app-config.test.ts` lo comprueba.
+- Los módulos nativos (`expo-camera`, `expo-image-picker`, `expo-image-manipulator`, `@react-native-community/datetimepicker`…) y los plugins de `app.json` solo funcionan tras volver a generar la app de desarrollo en el móvil. La app de desarrollo (`expo-dev-client`) se compila con `npx eas-cli build --profile development --platform android` (ver «Probar en un móvil» en `README.md`); Expo Go no sirve porque el inicio de sesión con Google no vuelve a `exp://`. Los textos de permisos de `app.json` están en español y sin micrófono; `src/__tests__/app-config.test.ts` lo comprueba.
 
 ## Diseño
 

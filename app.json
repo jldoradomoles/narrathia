@@ -74,6 +74,12 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c7310cf4-6d55-47a2-b541-a84e5365b842"
+      }
+    },
+    "owner": "joseldorado"
   }
 }
