@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
 import { coverColors } from '@/api/books';
 import { useDiaryMonth, type DiaryFigure, type DiaryReview } from '@/api/diary';
 import { Icon } from '@/components/Icon';
@@ -8,6 +7,7 @@ import { Screen } from '@/components/Screen';
 import { Card, Cover, ScreenHeader, SectionTitle, Stars } from '@/components/ui';
 import { toIsoDay } from '@/lib/dates';
 import { currentMonthKey, formatDiaryMonth, formatShortDay, shiftMonth } from '@/lib/diaryMonth';
+import { openBook } from '@/lib/navigation';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
@@ -89,7 +89,7 @@ function ReviewEntry({ review }: { review: DiaryReview }) {
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() => router.push(`/biblioteca/${book.id}`)}
+      onPress={() => openBook(book.id, 'inicio')}
       style={({ pressed }) => [styles.entry, pressed && { opacity: 0.85 }]}
     >
       <Cover colors={coverColors(book.id)} uri={book.coverUrl} width={48} height={66} />

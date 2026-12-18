@@ -425,6 +425,10 @@ describe('Libro del club', () => {
     expect(screen.getByText('Ernesto Sabato · octubre 2026')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'El túnel' }));
     await waitFor(() => expect(screen).toHavePathname('/biblioteca/b4'));
+
+    // «Volver» returns to the club, in the Comunidad tab.
+    await fireEvent.press(await screen.findByRole('button', { name: 'Volver' }));
+    expect(screen).toHavePathname('/comunidad/club/cl1');
   });
 
   it('hides the history when the club has read nothing else', async () => {

@@ -91,7 +91,12 @@ export default function BibliotecaScreen() {
   };
 
   return (
-    <Screen header={<ScreenHeader title="Mi biblioteca" icon="book" />}>
+    <Screen
+      header={
+        // With a genre open, «Volver» goes back to the genres, as «Todos los géneros» does.
+        <ScreenHeader title="Mi biblioteca" icon="book" onBack={genre ? () => setGenre(null) : undefined} />
+      }
+    >
       <View style={styles.searchWrap}>
         <View style={styles.search}>
           <Icon name="search" size={17} color={Colors.textFaint} />

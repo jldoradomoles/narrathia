@@ -1,4 +1,5 @@
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { router } from 'expo-router';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 jest.setTimeout(15000);
 
@@ -247,6 +248,38 @@ describe('Descubrir', () => {
     expect(screen.getByText('Paulo Coelho')).toBeTruthy();
     expect(screen.getByText('4,5')).toBeTruthy();
     expect(screen.getByText('Aventuras')).toBeTruthy();
+  });
+
+  it('goes straight back to Descubrir from a second book, without passing through the first', async () => {
+    mockApi((url) =>
+      url.endsWith(`/api/books/${NARUTO.id}`) ? ok({ ...NARUTO, synopsis: 'Un ninja.', pageCount: 190 }) : undefined,
+    );
+    await open('/inicio/descubrir');
+
+    await fireEvent.press(await screen.findByText('El alquimista'));
+    expect(screen).toHavePathname(`/biblioteca/${ALQUIMISTA.id}`);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Volver' }));
+    expect(screen).toHavePathname('/inicio/descubrir');
+
+    await fireEvent.press(await screen.findByText('Naruto 1'));
+    expect(screen).toHavePathname(`/biblioteca/${NARUTO.id}`);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Volver' }));
+    expect(screen).toHavePathname('/inicio/descubrir');
+
+    // The books do not stay behind in Mi biblioteca either.
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mi biblioteca' }));
+    expect(screen).toHavePathname('/biblioteca');
+  });
+
+  it('goes back to Descubrir, not to the Mi biblioteca list, when that tab was open before', async () => {
+    mockApi((url) => (url.includes('/api/user-books') ? new Promise(() => {}) : undefined));
+    await open('/biblioteca');
+    await act(async () => router.navigate('/inicio/descubrir'));
+
+    await fireEvent.press(await screen.findByText('El alquimista'));
+    expect(screen).toHavePathname(`/biblioteca/${ALQUIMISTA.id}`);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Volver' }));
+    expect(screen).toHavePathname('/inicio/descubrir');
   });
 });
 

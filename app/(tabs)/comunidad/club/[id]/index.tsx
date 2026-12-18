@@ -12,6 +12,7 @@ import { Screen } from '@/components/Screen';
 import { BackButton, Cover } from '@/components/ui';
 import { formatClubMonth } from '@/lib/clubDate';
 import { confirmAction } from '@/lib/confirm';
+import { openBook } from '@/lib/navigation';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
@@ -186,7 +187,7 @@ function ClubHistory({ clubId }: { clubId: string }) {
             key={entry.id}
             accessibilityRole="button"
             accessibilityLabel={entry.book.title}
-            onPress={() => router.push({ pathname: '/biblioteca/[id]', params: { id: entry.book.id } })}
+            onPress={() => openBook(entry.book.id, 'comunidad')}
             style={({ pressed }) => [styles.historyRow, pressed && styles.pressed]}
           >
             <Cover colors={coverColors(entry.book.id)} uri={entry.book.coverUrl} width={34} height={48} radius={6} iconSize={16} />

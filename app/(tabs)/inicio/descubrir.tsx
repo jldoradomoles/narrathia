@@ -7,6 +7,7 @@ import { useGenres } from '@/api/genres';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { BackButton, Chip, CircleButton, Cover, SectionTitle, Stars, Tag } from '@/components/ui';
+import { openBook } from '@/lib/navigation';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 const SECTION_SIZE = 10;
@@ -218,12 +219,10 @@ function MoreLoading() {
   );
 }
 
-const openBook = (id: string) => router.push(`/biblioteca/${id}`);
-
 function FeaturedCard({ book }: { book: BookSummary }) {
   const rating = ratingOf(book.avgRating);
   return (
-    <Pressable accessibilityRole="button" onPress={() => openBook(book.id)} style={styles.bookCard}>
+    <Pressable accessibilityRole="button" onPress={() => openBook(book.id, 'inicio')} style={styles.bookCard}>
       <Cover colors={coverColors(book.id)} uri={book.coverUrl} height={100} radius={0} iconSize={34} />
       <View style={styles.bookBody}>
         <Text style={styles.bookTitle}>{book.title}</Text>
@@ -241,7 +240,7 @@ function FeaturedCard({ book }: { book: BookSummary }) {
 function RowCard({ book, style }: { book: BookSummary; style?: object }) {
   const genre = book.genres[0];
   return (
-    <Pressable accessibilityRole="button" onPress={() => openBook(book.id)} style={[styles.rowCard, style]}>
+    <Pressable accessibilityRole="button" onPress={() => openBook(book.id, 'inicio')} style={[styles.rowCard, style]}>
       <Cover
         colors={coverColors(book.id)}
         uri={book.coverUrl}

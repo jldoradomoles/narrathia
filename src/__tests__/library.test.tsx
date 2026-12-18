@@ -241,6 +241,19 @@ describe('Mi biblioteca: géneros', () => {
     expect(screen.getByLabelText('Ciencia ficción')).toBeTruthy();
   });
 
+  it('«Volver» in the header closes the genre and stays in Mi biblioteca', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/inicio' });
+    await act(async () => router.navigate('/biblioteca'));
+    await fireEvent.press(await screen.findByLabelText('Aventuras'));
+    expect(await screen.findByText('El principito')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
+    expect(screen).toHavePathname('/biblioteca');
+    expect(screen.queryByText('El principito')).toBeNull();
+    expect(screen.getByLabelText('Ciencia ficción')).toBeTruthy();
+  });
+
   it('says so when no book of the library has a genre yet', async () => {
     mockApi([entry(1, 'Sin género', 'Anónimo', 'want')]);
     await renderRouter('./app', { initialUrl: '/biblioteca' });

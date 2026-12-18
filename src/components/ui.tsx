@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useCallback, type ReactNode } from 'react';
+import { BackHandler, Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
+import { useGoBack } from '@/lib/navigation';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 import { Icon, type IconName } from './Icon';
 
@@ -49,15 +50,27 @@ export function CircleButton({
   );
 }
 
-export function BackButton({ variant }: { variant?: 'light' | 'translucent' }) {
-  return (
-    <CircleButton
-      icon="chevronLeft"
-      label="Volver"
-      variant={variant}
-      onPress={() => (router.canGoBack() ? router.back() : router.navigate('/inicio'))}
-    />
+/**
+ * «Volver». `onBack` replaces the usual back, for a screen with a step of its own that is not a route (like a
+ * genre opened in Mi biblioteca): it closes that step instead of leaving the screen.
+ */
+export function BackButton({ variant, onBack }: { variant?: 'light' | 'translucent'; onBack?: () => void }) {
+  const goBack = useGoBack();
+  const { fromTab } = useLocalSearchParams<{ fromTab?: string }>();
+  const press = onBack ?? goBack;
+  // Android's back button must do the same as this one when it does not just go back in the stack.
+  const custom = !!onBack || !!fromTab;
+  useFocusEffect(
+    useCallback(() => {
+      if (!custom) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        press();
+        return true;
+      });
+      return () => sub.remove();
+    }, [custom, press]),
   );
+  return <CircleButton icon="chevronLeft" label="Volver" variant={variant} onPress={press} />;
 }
 
 export function ScreenHeader({
@@ -66,16 +79,19 @@ export function ScreenHeader({
   back = true,
   right,
   centered = false,
+  onBack,
 }: {
   title: string;
   icon?: IconName;
   back?: boolean;
   right?: ReactNode;
   centered?: boolean;
+  /** What «Volver» does instead of going back (see BackButton). */
+  onBack?: () => void;
 }) {
   return (
     <View style={[styles.header, centered && styles.headerCentered]}>
-      {back ? <BackButton /> : null}
+      {back ? <BackButton onBack={onBack} /> : null}
       {icon ? <Icon name={icon} size={22} color={Colors.primary} strokeWidth={1.7} /> : null}
       <Text
         accessibilityRole="header"
