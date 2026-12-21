@@ -95,16 +95,15 @@ describe('Screens', () => {
         { slug: 'terror', name: 'Terror' },
       ],
     };
-    const ONE_CHALLENGE = {
-      items: [
-        {
-          id: 'uc-1',
-          status: 'active',
-          progress: 3,
-          challenge: { id: 'c-1', title: 'Lee 12 libros este año', type: 'books_count', targetValue: 12 },
-        },
-      ],
-      total: 1,
+    const challenge = (extra: Record<string, unknown>) => ({
+      id: 'c-1', title: 'Mundo manga', description: 'Lee un manga.', type: 'genre_books', isMonthly: true, art: 'books',
+      reward: 2, tier: 'bronce', target: 3, progress: 1, manual: false, status: 'active', genreNames: null,
+      ...extra,
+    });
+    const BOARD = {
+      items: [challenge({}), challenge({ id: 'c-2', title: 'Crítico literario', progress: 3, status: 'completed' })],
+      annual: { year: 2026, closed: false, me: { position: 2, books: 9 }, leader: null },
+      annualWin: null,
     };
 
     const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
@@ -113,7 +112,8 @@ describe('Screens', () => {
     function mockApi(routes: { me?: () => Promise<unknown>; challenges?: () => Promise<unknown>; badges?: () => Promise<unknown> }) {
       const fetchMock = jest.fn((url: string) => {
         if (url.includes('/api/users/me')) return (routes.me ?? (() => ok(ME)))();
-        if (url.includes('/api/user-challenges')) return (routes.challenges ?? (() => ok(ONE_CHALLENGE)))();
+        if (url.includes('/api/challenge-board/c-1')) return ok({ item: challenge({}), books: [] });
+        if (url.includes('/api/challenge-board')) return (routes.challenges ?? (() => ok(BOARD)))();
         if (url.includes('/api/badges')) return (routes.badges ?? (() => ok({ items: [] })))();
         return Promise.reject(new Error(`Unexpected request: ${url}`));
       });
@@ -161,18 +161,22 @@ describe('Screens', () => {
       expect(await screen.findByText('Marta Ruiz')).toBeTruthy();
     });
 
-    it('shows the cards and the active challenges', async () => {
+    it('shows the cards and the challenges of the Retos tab with their progress', async () => {
       const fetchMock = mockApi({});
       await open('/perfil');
 
-      expect(await screen.findByText('Lee 12 libros este año')).toBeTruthy();
-      expect(screen.getByText('3 / 12')).toBeTruthy();
+      expect(await screen.findByText('Mundo manga')).toBeTruthy();
+      expect(screen.getByText('1/3')).toBeTruthy();
+      expect(screen.getByText('Crítico literario')).toBeTruthy();
+      expect(screen.getByText('Completado')).toBeTruthy();
+      expect(screen.getByText('El gran reto lector 2026')).toBeTruthy();
+      expect(screen.getByText('2.º puesto · 9 libros')).toBeTruthy();
       expect(screen.getByText('Mis gustos literarios')).toBeTruthy();
       expect(screen.getByText('Mis retos')).toBeTruthy();
       expect(screen.queryByText('Mis libros inolvidables')).toBeNull();
       expect(screen.queryByText('(para volver a leer)')).toBeNull();
       expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining('/api/user-challenges?status=active'),
+        expect.stringContaining('/api/challenge-board?today='),
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer test-token' }) }),
       );
     });
@@ -262,15 +266,42 @@ describe('Screens', () => {
     });
 
     it('says so when the user has no challenges', async () => {
-      mockApi({ challenges: () => ok({ items: [], total: 0 }) });
+      mockApi({ challenges: () => ok({ items: [], annual: null }) });
       await open('/perfil');
-      expect(await screen.findByText('Aún no te has unido a ningún reto')).toBeTruthy();
+      expect(await screen.findByText('No hay retos por ahora')).toBeTruthy();
     });
 
     it('says so when the challenges cannot be loaded', async () => {
       mockApi({ challenges: () => Promise.reject(new Error('offline')) });
       await open('/perfil');
       expect(await screen.findByText('No se pudieron cargar tus retos')).toBeTruthy();
+    });
+
+    it('opens a challenge and goes back to the profile', async () => {
+      mockApi({});
+      await open('/perfil');
+      await fireEvent.press(await screen.findByRole('button', { name: /Mundo manga/ }));
+      expect(screen).toHavePathname('/retos/c-1');
+      await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
+      expect(screen).toHavePathname('/perfil');
+    });
+
+    it('opens the standings of the annual challenge', async () => {
+      mockApi({});
+      await open('/perfil');
+      await fireEvent.press(await screen.findByRole('button', { name: /El gran reto lector 2026/ }));
+      expect(screen).toHavePathname('/retos/anual');
+    });
+
+    it('stacks the panels and the quote and level at full width', async () => {
+      mockApi({});
+      await open('/perfil');
+      await screen.findByText('Marta Ruiz');
+      expect(screen.getByTestId('profile-hero')).not.toHaveStyle({ flexDirection: 'row' });
+      for (const id of ['profile-bio', 'profile-level']) expect(screen.getByTestId(id)).toHaveStyle({ alignSelf: 'stretch' });
+      for (const id of ['profile-badges', 'profile-tastes', 'profile-challenges']) {
+        expect(screen.getByTestId(id)).toHaveStyle({ marginHorizontal: 14 });
+      }
     });
   });
 });

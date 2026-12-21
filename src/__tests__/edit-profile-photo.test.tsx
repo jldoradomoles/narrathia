@@ -40,7 +40,7 @@ function mockApi({ me = ME, upload = () => respond(200, { url: PHOTO_URL }) } = 
     if (url.includes('/api/uploads')) return upload();
     if (url.includes('/api/users/me')) return init?.method === 'PATCH' ? respond(200, { ...me, avatarUrl: PHOTO_URL }) : respond(200, me);
     if (url.includes('/api/genres')) return respond(200, [{ id: 1, name: 'Fantasía', slug: 'fantasia' }]);
-    if (url.includes('/api/user-challenges')) return respond(200, { items: [], total: 0 });
+    if (url.includes('/api/challenge-board')) return respond(200, { items: [] });
     if (url.includes('/api/badges')) return respond(200, { items: [] });
     return Promise.reject(new Error(`Unexpected request: ${url}`));
   });

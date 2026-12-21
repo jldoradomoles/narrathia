@@ -42,7 +42,7 @@ function mockApi({ me = ME, patch = () => respond(200, ME) }: { me?: typeof ME; 
   const fetchMock = jest.fn((url: string, init?: RequestInit) => {
     if (url.includes('/api/users/me')) return init?.method === 'PATCH' ? patch() : respond(200, me);
     if (url.includes('/api/genres')) return respond(200, GENRES);
-    if (url.includes('/api/user-challenges')) return respond(200, { items: [], total: 0 });
+    if (url.includes('/api/challenge-board')) return respond(200, { items: [] });
     if (url.includes('/api/badges')) return respond(200, { items: [] });
     return Promise.reject(new Error(`Unexpected request: ${url}`));
   });

@@ -241,14 +241,7 @@ describe('GET /api/ranking', () => {
       ],
     });
     const query = sent(/WITH earned AS/)[0];
-    expect(query.values).toEqual(expect.arrayContaining([false, null]));
-  });
-
-  it('limits «Mi grupo» to the caller and their club mates', async () => {
-    await call('GET', 'ranking', { query: { scope: 'group' } });
-    const query = sent(/WITH earned AS/)[0];
-    expect(query.text).toMatch(/club_members/);
-    expect(query.values).toContain(true);
+    expect(query.values).toEqual(expect.arrayContaining(['u1', null]));
   });
 
   it('counts only the month for «Mensual»', async () => {
@@ -259,6 +252,7 @@ describe('GET /api/ranking', () => {
 
   it('rejects an unknown scope or a monthly ranking without a month', async () => {
     expect((await call('GET', 'ranking', { query: { scope: 'semanal' } })).statusCode).toBe(400);
+    expect((await call('GET', 'ranking', { query: { scope: 'group' } })).statusCode).toBe(400);
     expect((await call('GET', 'ranking', { query: { scope: 'monthly' } })).statusCode).toBe(400);
   });
 });

@@ -30,7 +30,7 @@ export default function RetosScreen() {
     </View>
   );
 
-  const hero = (badge: ReactNode, title: string, subtitle: string, italic = false) => (
+  const hero = (badge: ReactNode, title: string, subtitle: string) => (
     <View>
       {topBar}
       <View style={styles.hero}>
@@ -40,7 +40,7 @@ export default function RetosScreen() {
             {title}
           </Text>
         </View>
-        <Text style={[styles.subtitle, italic && styles.subtitleItalic]}>{subtitle}</Text>
+        <Text style={styles.subtitle}>{subtitle}</Text>
       </View>
     </View>
   );
@@ -53,12 +53,11 @@ export default function RetosScreen() {
             <Trophy size={44} />,
             'Retos Narrathia',
             'Elige un reto y disfruta leyendo',
-            true,
           )}
         />
       ) : (
         <Ranking
-          header={hero(<Crown size={34} />, 'Ranking Narrathia', 'Gana Narras leyendo y sube puestos')}
+          header={hero(<Crown size={34} />, 'Ranking Narrathia', 'Cada lectura tiene su recompensa. ¡Consigue Narras y conquista el ranking!')}
         />
       )}
     </Screen>
@@ -93,7 +92,7 @@ const styles = StyleSheet.create({
   },
   title: { fontFamily: Fonts.title, fontSize: 26, color: Colors.primary, textAlign: 'center' },
   subtitle: {
-    fontFamily: Fonts.sans,
+    fontFamily: Fonts.sansItalic,
     fontSize: 15,
     lineHeight: 21,
     color: Colors.text,
@@ -101,6 +100,5 @@ const styles = StyleSheet.create({
     marginTop: 14,
     marginBottom: 16,
   },
-  subtitleItalic: { fontFamily: Fonts.sansItalic },
   side: { width: 40 },
 });

@@ -3,7 +3,6 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import { useMyActiveChallenges } from '@/api/challenges';
 import { levelStars, useMe, type Me } from '@/api/me';
 import {
   BookmarkStat,
@@ -14,6 +13,7 @@ import {
 import { GenreArt } from '@/components/art/GenreArt';
 import { Icon } from '@/components/Icon';
 import { ProfileBadges } from '@/components/ProfileBadges';
+import { ProfileChallenges } from '@/components/ProfileChallenges';
 import { avatarSource, isRemoteAvatar } from '@/lib/avatars';
 import { Screen } from '@/components/Screen';
 import { BackButton, QuoteMark } from '@/components/ui';
@@ -26,17 +26,17 @@ export default function PerfilScreen() {
     <Screen>
       <View style={styles.topBar}>
         <BackButton variant="translucent" />
-        <Image
-          source={require('../../../assets/images/logo-wordmark.webp')}
-          style={styles.wordmark}
-          contentFit="contain"
-          accessibilityLabel="Narrathia"
-        />
         <Pressable accessibilityRole="button" onPress={openEditor} style={styles.editPill}>
           <Icon name="edit" size={13} color={Colors.white} strokeWidth={2} />
           <Text style={styles.editPillText}>Editar perfil</Text>
         </Pressable>
       </View>
+      <Image
+        source={require('../../../assets/images/logo-wordmark.webp')}
+        style={styles.wordmark}
+        contentFit="contain"
+        accessibilityLabel="Narrathia"
+      />
 
       <ProfileBody />
     </Screen>
@@ -82,7 +82,7 @@ function ProfileBody() {
 
   return (
     <>
-      <View style={styles.hero}>
+      <View testID="profile-hero" style={styles.hero}>
         <View style={styles.avatar}>
           <View style={styles.avatarClip}>
             <Image
@@ -103,37 +103,35 @@ function ProfileBody() {
           </Pressable>
         </View>
 
-        <View style={styles.identity}>
-          <Text style={styles.name}>{displayName}</Text>
-          <Text style={styles.handle}>{`@${username}`}</Text>
+        <Text style={styles.name}>{displayName}</Text>
+        <Text style={styles.handle}>{`@${username}`}</Text>
 
-          <View style={[styles.whiteCard, styles.bio]}>
-            <View style={styles.quote}>
-              <QuoteMark />
-            </View>
-            <Text style={[styles.bioText, !bio && styles.bioPlaceholder]}>
-              {bio || 'Añade aquí tu frase favorita'}
-            </Text>
-            <View style={styles.bioDeco}>
-              <QuoteMark close />
-            </View>
+        <View testID="profile-bio" style={[styles.whiteCard, styles.bio]}>
+          <View style={styles.quote}>
+            <QuoteMark />
           </View>
+          <Text style={[styles.bioText, !bio && styles.bioPlaceholder]}>
+            {bio || 'Añade aquí tu frase favorita'}
+          </Text>
+          <View style={styles.bioDeco}>
+            <QuoteMark close />
+          </View>
+        </View>
 
-          {level ? (
-            <View style={[styles.whiteCard, styles.level]}>
-              <LevelBars />
-              <View>
-                <Text style={styles.levelLabel}>Mi nivel de lectura</Text>
-                <Text style={styles.levelName}>{level.name}</Text>
-                <View style={styles.levelStars} accessible accessibilityLabel={`${stars} de 3 estrellas`}>
-                  {[1, 2, 3].map((i) => (
-                    <LevelStar key={i} on={i <= stars} />
-                  ))}
-                </View>
+        {level ? (
+          <View testID="profile-level" style={[styles.whiteCard, styles.level]}>
+            <LevelBars />
+            <View>
+              <Text style={styles.levelLabel}>Mi nivel de lectura</Text>
+              <Text style={styles.levelName}>{level.name}</Text>
+              <View style={styles.levelStars} accessible accessibilityLabel={`${stars} de 3 estrellas`}>
+                {[1, 2, 3].map((i) => (
+                  <LevelStar key={i} on={i <= stars} />
+                ))}
               </View>
             </View>
-          ) : null}
-        </View>
+          </View>
+        ) : null}
       </View>
 
       {bannedAt ? (
@@ -153,26 +151,24 @@ function ProfileBody() {
         <Stat art={<BookmarkStat />} value={stats.toRead} label="por leer" />
       </View>
 
-      <View style={[styles.whiteCard, styles.badges]}>
+      <View testID="profile-badges" style={[styles.whiteCard, styles.panel]}>
         <PanelHeader icon="star" title="Mis insignias" />
         <View style={styles.panelBody}>
           <ProfileBadges />
         </View>
       </View>
 
-      <View style={styles.columns}>
-        <View style={[styles.whiteCard, styles.column]}>
-          <PanelHeader icon="heart" title="Mis gustos literarios" />
-          <View style={[styles.panelBody, styles.tastes]}>
-            <FavoriteGenres genres={favoriteGenres} />
-          </View>
+      <View testID="profile-tastes" style={[styles.whiteCard, styles.panel]}>
+        <PanelHeader icon="heart" title="Mis gustos literarios" />
+        <View style={[styles.panelBody, styles.tastes]}>
+          <FavoriteGenres genres={favoriteGenres} />
         </View>
+      </View>
 
-        <View style={[styles.whiteCard, styles.column]}>
-          <PanelHeader icon="star" title="Mis retos" />
-          <View style={[styles.panelBody, styles.challenges]}>
-            <MyChallenges />
-          </View>
+      <View testID="profile-challenges" style={[styles.whiteCard, styles.panel]}>
+        <PanelHeader icon="star" title="Mis retos" />
+        <View style={styles.panelBody}>
+          <ProfileChallenges />
         </View>
       </View>
 
@@ -204,33 +200,7 @@ function Stat({ art, value, label }: { art: React.ReactNode; value: number; labe
   );
 }
 
-function MyChallenges() {
-  const result = useMyActiveChallenges();
-
-  if (result.state === 'loading') {
-    return <ActivityIndicator color={Colors.primary} style={styles.challengesStatus} accessibilityLabel="Cargando tus retos" />;
-  }
-  if (result.state === 'error') {
-    return <Text style={[styles.challengesMessage, styles.challengesStatus]}>No se pudieron cargar tus retos</Text>;
-  }
-  if (result.data.items.length === 0) {
-    return <Text style={[styles.challengesMessage, styles.challengesStatus]}>Aún no te has unido a ningún reto</Text>;
-  }
-  return result.data.items.map(({ id, progress, challenge }) => {
-    const ratio = challenge.targetValue > 0 ? Math.min(progress / challenge.targetValue, 1) : 0;
-    return (
-      <View key={id} style={styles.challenge}>
-        <Text style={styles.challengeTitle}>{challenge.title}</Text>
-        <View style={styles.challengeTrack}>
-          <View style={[styles.challengeFill, { width: `${ratio * 100}%` }]} />
-        </View>
-        <Text style={styles.challengeProgress}>{`${progress} / ${challenge.targetValue}`}</Text>
-      </View>
-    );
-  });
-}
-
-/** The user's genres in a two-column grid (4–8 tiles), or an invitation to choose them. */
+/** The user's genres in a three-column grid (4–8 tiles), or an invitation to choose them. */
 function FavoriteGenres({ genres }: { genres: Me['favoriteGenres'] }) {
   if (genres.length === 0) {
     return (
@@ -279,7 +249,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  wordmark: { width: 132, height: 44 },
+  wordmark: { width: 156, height: 52, alignSelf: 'center' },
   editPill: {
     height: 34,
     paddingHorizontal: 11,
@@ -291,7 +261,7 @@ const styles = StyleSheet.create({
     boxShadow: Shadows.raised,
   },
   editPillText: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.white },
-  hero: { paddingHorizontal: 14, paddingTop: 4, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  hero: { paddingHorizontal: 14, paddingTop: 8, alignItems: 'center' },
   avatar: { width: 112, height: 112 },
   avatarClip: { width: 112, height: 112, borderRadius: 56, overflow: 'hidden' },
   // The PNG's gold ring sits off-centre with black outside it, so scale and shift it until the clip lands on the gold.
@@ -311,8 +281,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     boxShadow: Shadows.raised,
   },
-  identity: { flex: 1, minWidth: 0, paddingTop: 6 },
-  name: { fontFamily: Fonts.serifBold, fontSize: 21, color: Colors.text },
+  name: { fontFamily: Fonts.serifBold, fontSize: 21, color: Colors.text, marginTop: 8, textAlign: 'center' },
   handle: { fontFamily: Fonts.sans, fontSize: 11.5, color: Colors.textMuted, marginTop: 1 },
   whiteCard: {
     backgroundColor: Colors.card,
@@ -321,12 +290,12 @@ const styles = StyleSheet.create({
     borderColor: Colors.cardBorder,
     boxShadow: Shadows.card,
   },
-  bio: { marginTop: 7, paddingVertical: 8, paddingLeft: 10, paddingRight: 30 },
+  bio: { alignSelf: 'stretch', marginTop: 10, paddingVertical: 10, paddingLeft: 10, paddingRight: 30 },
   quote: { position: 'absolute', top: 7, left: 7 },
-  bioText: { fontFamily: Fonts.sansItalic, fontSize: 11, lineHeight: 16.5, color: Colors.textBody, paddingLeft: 16 },
+  bioText: { fontFamily: Fonts.sansItalic, fontSize: 13, lineHeight: 19, color: Colors.textBody, paddingLeft: 16 },
   bioPlaceholder: { color: Colors.textMuted },
   bioDeco: { position: 'absolute', right: 7, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 3 },
-  level: { marginTop: 6, paddingHorizontal: 10, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  level: { alignSelf: 'stretch', marginTop: 10, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 8 },
   levelLabel: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
   levelName: { fontFamily: Fonts.serifBold, fontSize: 13, color: Colors.primary },
   levelStars: { flexDirection: 'row', gap: 2, marginTop: 2 },
@@ -344,14 +313,12 @@ const styles = StyleSheet.create({
   statValue: { fontFamily: Fonts.serifBold, fontSize: 24, lineHeight: 28, color: Colors.text },
   statLabel: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
   statDivider: { width: 1, height: 40, backgroundColor: Colors.divider },
-  badges: { marginHorizontal: 14, marginTop: 10, borderRadius: Radius.lg, overflow: 'hidden' },
-  columns: { marginHorizontal: 14, marginTop: 10, flexDirection: 'row', gap: 10 },
+  panel: { marginHorizontal: 14, marginTop: 10, borderRadius: Radius.lg, overflow: 'hidden' },
   notice: { marginHorizontal: 14, marginTop: 10, padding: 12, gap: 4, borderColor: Colors.primary },
   noticeTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
   noticeText: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.text },
   adminRow: { marginHorizontal: 14, marginTop: 10, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   adminText: { flex: 1, fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.text },
-  column: { flex: 1, borderRadius: Radius.lg, overflow: 'hidden' },
   // The wine header runs under the body, whose rounded top corners overlap it like a tab.
   panelHeader: {
     flexDirection: 'row',
@@ -368,12 +335,11 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: Radius.md,
     borderTopRightRadius: Radius.md,
   },
-  panelTitle: { fontFamily: Fonts.sansBold, fontSize: 10.5, lineHeight: 14, color: Colors.white },
-  tastes: { padding: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  panelTitle: { fontFamily: Fonts.sansBold, fontSize: 13, lineHeight: 17, color: Colors.white },
+  tastes: { padding: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   // The genre cards of Mi biblioteca, at the size of the panel.
   taste: {
-    width: '47%',
-    flexGrow: 1,
+    width: '31%',
     borderRadius: Radius.md,
     overflow: 'hidden',
     backgroundColor: Colors.card,
@@ -406,12 +372,4 @@ const styles = StyleSheet.create({
     boxShadow: Shadows.raised,
   },
   retryText: { fontFamily: Fonts.sansSemiBold, fontSize: 12, color: Colors.white },
-  challenges: { padding: 8, gap: 9 },
-  challengesStatus: { marginVertical: 12 },
-  challengesMessage: { fontFamily: Fonts.sansItalic, fontSize: 10.5, lineHeight: 14, color: Colors.textMuted, textAlign: 'center' },
-  challenge: { gap: 4 },
-  challengeTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 11, lineHeight: 14, color: Colors.text },
-  challengeTrack: { height: 5, borderRadius: Radius.pill, backgroundColor: Colors.divider, overflow: 'hidden' },
-  challengeFill: { height: '100%', borderRadius: Radius.pill, backgroundColor: Colors.primary },
-  challengeProgress: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
 });

@@ -57,5 +57,4 @@ El progreso lo calcula `challengeProgress` (`api/_challenges.ts`), una función 
 - Aplicar la `005` en `main` antes de desplegar en producción.
 - No hay moderación de los títulos y descripciones de los retos de la comunidad, más allá de que un administrador puede borrarlos por la API.
 
-- La tarjeta «Mis retos» de Perfil sigue leyendo `user-challenges?status=active`; debería mostrar los retos de la pestaña en curso.
 - El ranking suma las Narras de todos los usuarios en cada petición. Si crece mucho, conviene guardarlas en una tabla o en una vista materializada.

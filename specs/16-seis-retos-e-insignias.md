@@ -4,7 +4,8 @@ La pestaña Retos pasa a tener solo los seis retos de las capturas del usuario, 
 
 ## Decisiones
 
-- **Cabecera:** los botones Retos (azul) y Ranking (granate) son los de Comunidad (`SectionSwitch`). La copa es `mis_logros.webp`. El subtítulo de Retos va en cursiva.
+- **Cabecera:** los botones Retos (azul) y Ranking (granate) son los de Comunidad (`SectionSwitch`). La copa es `mis_logros.webp`. Los subtítulos de las dos secciones van en cursiva.
+- **Ranking:** solo General y Mensual. «Mi grupo» desaparece de la app y de `GET /api/ranking`.
 - **Una sola lista**, sin chips ni «Crear reto». Desaparecen `retos/nuevo`, el alta y el borrado en la API y «Retos de la comunidad» del panel de administración.
 - **Los retos antiguos no se borran:** la migración `010` les quita `audience`. Borrarlos quitaría a los lectores las Narras ya ganadas, porque el ranking las suma desde `user_challenges`. Los nuevos son filas nuevas, con otro `slug`, para no cambiar el premio de lo ya completado.
 - **Reto anual:** «El gran reto lector <año>». Las reglas no cambian.

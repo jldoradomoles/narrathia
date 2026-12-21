@@ -12,7 +12,6 @@ import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 const SCOPES: { value: RankingScope; label: string }[] = [
   { value: 'general', label: 'General' },
-  { value: 'group', label: 'Mi grupo' },
   { value: 'monthly', label: 'Mensual' },
 ];
 

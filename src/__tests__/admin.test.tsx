@@ -39,7 +39,7 @@ function mockApi(me: Record<string, unknown> = ME, routes: Route = () => undefin
     const answer = routes(url, method, body);
     if (answer) return answer;
     if (url.endsWith('/api/users/me')) return json(200, me);
-    if (url.includes('/api/user-challenges')) return json(200, { items: [], total: 0 });
+    if (url.includes('/api/challenge-board')) return json(200, { items: [] });
     if (url.includes('/api/genres')) return json(200, []);
     if (url.includes('/api/posts?')) return page([]);
     if (url.includes('/api/admin/')) return page([]);

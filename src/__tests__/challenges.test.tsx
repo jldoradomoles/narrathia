@@ -141,6 +141,9 @@ describe('Ranking', () => {
     const sent = mockApi();
     await renderRouter('./app', { initialUrl: '/retos?seccion=ranking' });
     expect(screen.getByText('Ranking Narrathia')).toBeTruthy();
+    expect(
+      screen.getByText('Cada lectura tiene su recompensa. ¡Consigue Narras y conquista el ranking!'),
+    ).toHaveStyle({ fontFamily: Fonts.sansItalic });
     expect(await screen.findByText('Álvaro T.')).toBeTruthy();
     expect(screen.getByText('1.540')).toBeTruthy();
     expect(screen.getByText('Martina L.')).toBeTruthy();
@@ -164,13 +167,12 @@ describe('Ranking', () => {
     expect(sent.some((s) => s.url.includes('/api/ranking?scope=general'))).toBe(true);
   });
 
-  it('asks for the group and the month with the chips', async () => {
+  it('only offers the general and the monthly ranking', async () => {
     const sent = mockApi();
     await renderRouter('./app', { initialUrl: '/retos?seccion=ranking' });
     await screen.findByText('Álvaro T.');
-    await fireEvent.press(screen.getByText('Mi grupo'));
-    await screen.findByText('Álvaro T.');
-    expect(sent.some((s) => s.url.includes('/api/ranking?scope=group'))).toBe(true);
+    expect(screen.getByText('General')).toBeTruthy();
+    expect(screen.queryByText('Mi grupo')).toBeNull();
     await fireEvent.press(screen.getByText('Mensual'));
     await screen.findByText('Álvaro T.');
     expect(sent.some((s) => s.url.includes(`/api/ranking?scope=monthly&month=${currentMonthKey()}`))).toBe(true);

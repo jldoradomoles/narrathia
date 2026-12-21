@@ -1563,14 +1563,13 @@ async function handleChallengeBoardBooks(req: VercelRequest, res: VercelResponse
 
 // ─── Ranking ─────────────────────────────────────────────────────────────────
 
-const RANKING_SCOPES = ['general', 'group', 'monthly'] as const;
+const RANKING_SCOPES = ['general', 'monthly'] as const;
 const RANKING_SIZE = 20;
 
 /**
- * GET /api/ranking?scope=general|group|monthly[&month=YYYY-MM].
+ * GET /api/ranking?scope=general|monthly[&month=YYYY-MM].
  * Narras: each completed challenge's reward, NARRAS_PER_BOOK per finished book and
- * NARRAS_PER_ACTIVE_DAY per day with a message or comment (forum or clubs). «group» is the
- * caller and everyone who shares a club with them; «monthly» counts only what was earned in the month.
+ * NARRAS_PER_ACTIVE_DAY per day with a message or comment (forum or clubs). «monthly» counts only what was earned in the month.
  * Answers the top RANKING_SIZE plus the caller, wherever they are.
  */
 async function handleRanking(req: VercelRequest, res: VercelResponse) {
@@ -1588,7 +1587,6 @@ async function handleRanking(req: VercelRequest, res: VercelResponse) {
     from = `${month}-01`;
     to = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
   }
-  const group = scope === 'group';
   const sql = neon(process.env.DATABASE_URL!);
   const userId = await boardUserId(req, res, sql);
   if (!userId) return;
@@ -1617,10 +1615,6 @@ async function handleRanking(req: VercelRequest, res: VercelResponse) {
              ROW_NUMBER() OVER (ORDER BY COALESCE(t.narras, 0) DESC, u.display_name, u.id)::int AS rank
         FROM users u LEFT JOIN totals t ON t.user_id = u.id
        WHERE (COALESCE(t.narras, 0) > 0 OR u.id = ${userId})
-         AND (${group} = false OR u.id = ${userId} OR u.id IN (
-               SELECT mate.user_id FROM club_members mine
-               JOIN club_members mate ON mate.club_id = mine.club_id
-               WHERE mine.user_id = ${userId}))
     )
     SELECT * FROM ranked WHERE rank <= ${RANKING_SIZE} OR id = ${userId} ORDER BY rank`;
 
