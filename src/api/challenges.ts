@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useAuth } from '@clerk/expo';
 import { apiDelete, apiPost, useApiGet } from './client';
-import type { UserChallengeType } from '@/lib/userChallenges';
 import { markDataChanged } from '@/lib/dataVersion';
 import { toIsoDay } from '@/lib/dates';
 import { currentMonthKey } from '@/lib/diaryMonth';
@@ -18,8 +17,6 @@ export function useMyActiveChallenges() {
   return useApiGet<{ items: UserChallenge[]; total: number }>('/api/user-challenges?status=active');
 }
 
-export type ChallengeAudience = 'todos' | 'expertos' | 'club' | 'comunidad';
-
 /** Coin of a challenge's reward (`narra_tier`). */
 export type NarraTier = 'bronce' | 'plata' | 'oro';
 
@@ -29,13 +26,10 @@ export type BoardChallenge = {
   title: string;
   description: string | null;
   type: string;
-  audience: ChallengeAudience;
   /** Starts again every month; its progress counts only this month. */
   isMonthly: boolean;
   /** Illustration key (`ChallengeArt`). */
   art: string | null;
-  /** Picture uploaded by the creator of a community challenge, shown instead of `art`; null otherwise. */
-  imageUrl?: string | null;
   /** Narras it gives when completed. */
   reward: number;
   /** Coin of the reward. */
@@ -45,14 +39,8 @@ export type BoardChallenge = {
   /** The reader picks which finished books count. */
   manual: boolean;
   status: 'active' | 'completed';
-  /** Last day ('YYYY-MM-DD') of a community challenge; null for Narrathia's own. */
-  endsOn: string | null;
   /** Names of the genres of a «libros de un género» challenge. */
   genreNames: string[] | null;
-  /** Who created a community challenge; null for Narrathia's own. */
-  createdBy: { username: string; displayName: string } | null;
-  /** The signed-in user created it (and may delete it). */
-  isMine: boolean;
 };
 
 export type ChallengeBook = { id: string; title: string; author: string; coverUrl: string | null };
@@ -100,65 +88,6 @@ export function useChallengeBooks(id: string) {
   return { add, remove, busy };
 }
 
-/** A new community challenge (POST /api/challenge-board). */
-export type NewChallenge = {
-  title: string;
-  description: string;
-  type: UserChallengeType;
-  targetValue: number;
-  /** Only for genre_books; null otherwise. */
-  genreSlugs: string[] | null;
-  months: number;
-  /** A picture already uploaded (useUploadImage, kind `challenge`); left out for the illustration. */
-  imageUrl?: string;
-};
-
-/** Creates a public challenge; readers may create one a month (the API answers 429 past that). */
-export function useCreateChallenge() {
-  const { getToken } = useAuth();
-  const getTokenRef = useRef(getToken);
-  getTokenRef.current = getToken;
-  const [creating, setCreating] = useState(false);
-
-  /** Resolves with the new challenge's id. Rejects with an ApiError when it fails. */
-  const create = useCallback(async (challenge: NewChallenge) => {
-    setCreating(true);
-    try {
-      const { id } = await apiPost<{ id: string }>(
-        `/api/challenge-board?today=${today()}`,
-        { ...challenge, title: challenge.title.trim(), description: challenge.description.trim() },
-        await getTokenRef.current(),
-      );
-      markDataChanged();
-      return id;
-    } finally {
-      setCreating(false);
-    }
-  }, []);
-
-  return { create, creating };
-}
-
-/** Deletes a community challenge of the signed-in user's (409 once someone else has completed it). */
-export function useDeleteChallenge(id: string) {
-  const { getToken } = useAuth();
-  const getTokenRef = useRef(getToken);
-  getTokenRef.current = getToken;
-  const [deleting, setDeleting] = useState(false);
-
-  const remove = useCallback(async () => {
-    setDeleting(true);
-    try {
-      await apiDelete(`/api/challenge-board/${id}`, await getTokenRef.current());
-      markDataChanged();
-    } finally {
-      setDeleting(false);
-    }
-  }, [id]);
-
-  return { remove, deleting };
-}
-
 export type RankingScope = 'general' | 'group' | 'monthly';
 
 /** A reader in the ranking. */
@@ -181,7 +110,7 @@ export function useRanking(scope: RankingScope) {
   return useApiGet<{ items: RankedReader[] }>(`/api/ranking?${query}`);
 }
 
-/** A reader in the standings of the annual challenge «Más libros leídos del año». */
+/** A reader in the standings of the annual challenge «El gran reto lector». */
 export type AnnualReader = {
   position: number;
   id: string;

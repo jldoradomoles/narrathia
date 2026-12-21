@@ -6,30 +6,19 @@ import {
   useChallengeBoard,
   type AnnualSummary,
   type BoardChallenge,
-  type ChallengeAudience,
   type NarraTier,
 } from '@/api/challenges';
 import { AnnualCard } from '@/components/AnnualChallenge';
 import { AnnualWinCelebration } from '@/components/AnnualWinCelebration';
 import { ChallengeArt, NarraCoin } from '@/components/art/ChallengeArt';
 import { Icon } from '@/components/Icon';
-import { Chip } from '@/components/ui';
-import { formatShortDay } from '@/lib/diaryMonth';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
-export const AUDIENCES: { value: ChallengeAudience; label: string }[] = [
-  { value: 'todos', label: 'Para todos' },
-  { value: 'expertos', label: 'Lectores expertos' },
-  { value: 'club', label: 'Club de lectura' },
-  { value: 'comunidad', label: 'De la comunidad' },
-];
-
-/** The challenges of the Retos tab, by audience. `header` goes on top. */
+/** The challenges of the Retos tab, the annual one first. `header` goes on top. */
 export function ChallengeBoard({ header }: { header: ReactNode }) {
   const board = useChallengeBoard();
   useRefreshOnFocus(board.refresh);
-  const [audience, setAudience] = useState<ChallengeAudience>('todos');
   const celebrate = useCelebrateAnnualWin();
   const [celebrated, setCelebrated] = useState<number | null>(null);
   const win = board.state === 'ready' ? board.data.annualWin : null;
@@ -43,20 +32,7 @@ export function ChallengeBoard({ header }: { header: ReactNode }) {
   return (
     <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
       {header}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {AUDIENCES.map((a) => (
-          <Chip key={a.value} label={a.label} active={audience === a.value} onPress={() => setAudience(a.value)} />
-        ))}
-      </ScrollView>
       <View style={styles.pad}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/retos/nuevo')}
-          style={({ pressed }) => [styles.create, pressed && styles.pressed]}
-        >
-          <Icon name="plus" size={18} color={Colors.white} />
-          <Text style={styles.createText}>Crear reto</Text>
-        </Pressable>
         {board.state === 'loading' ? (
           <ActivityIndicator color={Colors.primary} style={styles.status} accessibilityLabel="Cargando los retos" />
         ) : board.state === 'error' ? (
@@ -67,10 +43,7 @@ export function ChallengeBoard({ header }: { header: ReactNode }) {
             </Pressable>
           </View>
         ) : (
-          <ChallengeCards
-            items={board.data.items.filter((c) => c.audience === audience)}
-            annual={audience === 'todos' ? (board.data.annual ?? undefined) : undefined}
-          />
+          <ChallengeCards items={board.data.items} annual={board.data.annual ?? undefined} />
         )}
       </View>
       {win && celebrated !== win.year ? <AnnualWinCelebration win={win} onClose={closeCelebration} /> : null}
@@ -121,15 +94,10 @@ function ChallengeCard({ challenge }: { challenge: BoardChallenge }) {
       onPress={() => router.push({ pathname: '/retos/[id]', params: { id: challenge.id } })}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
-      <ChallengeArt art={challenge.art} imageUrl={challenge.imageUrl} size={68} />
+      <ChallengeArt art={challenge.art} size={68} />
       <View style={styles.body}>
         <Text style={styles.title}>{challenge.title}</Text>
         {challenge.description ? <Text style={styles.description}>{challenge.description}</Text> : null}
-        {challenge.createdBy ? (
-          <Text style={styles.meta}>
-            {`De ${challenge.createdBy.displayName}${challenge.endsOn ? ` · hasta el ${formatShortDay(challenge.endsOn)}` : ''}`}
-          </Text>
-        ) : null}
         {done ? (
           <View style={styles.done}>
             <Icon name="check" size={14} color={Colors.primary} strokeWidth={2.4} />
@@ -152,9 +120,9 @@ function ChallengeCard({ challenge }: { challenge: BoardChallenge }) {
 
 const styles = StyleSheet.create({
   list: { paddingBottom: 28 },
-  pad: { paddingHorizontal: 20 },
-  chips: { gap: 8, paddingHorizontal: 20, paddingBottom: 18 },
-  cards: { gap: 14 },
+  // Room for the ribbon of the first card.
+  pad: { paddingHorizontal: 20, paddingTop: 6 },
+  cards: { gap: 18 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -170,8 +138,7 @@ const styles = StyleSheet.create({
   },
   body: { flex: 1, gap: 4 },
   title: { fontFamily: Fonts.serifBold, fontSize: 18, color: Colors.primary },
-  description: { fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, color: Colors.textBody },
-  meta: { fontFamily: Fonts.sansMedium, fontSize: 12, color: Colors.textMuted },
+  description: { fontFamily: Fonts.sansItalic, fontSize: 13, lineHeight: 18, color: Colors.textBody },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   track: { flex: 1, height: 8, borderRadius: Radius.pill, backgroundColor: Colors.track, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: Radius.pill, backgroundColor: Colors.primary },
@@ -195,18 +162,5 @@ const styles = StyleSheet.create({
   status: { paddingVertical: 16, alignItems: 'center', gap: 6 },
   statusText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.textMuted, textAlign: 'center' },
   retryText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
-  create: {
-    marginBottom: 18,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.pill,
-    paddingHorizontal: 22,
-    paddingVertical: 12,
-    boxShadow: Shadows.raised,
-  },
-  createText: { fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.white },
   pressed: { opacity: 0.85 },
 });

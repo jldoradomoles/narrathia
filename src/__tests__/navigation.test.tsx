@@ -54,7 +54,7 @@ describe('Navigation', () => {
     const tabs = find((screen as unknown as { getRouterState(): Nav }).getRouterState());
     expect(tabs?.routeNames).toEqual(TABS);
     const inicio = tabs?.routes?.find((r) => r.name === 'inicio');
-    expect(inicio?.state?.routeNames).toEqual(['index', 'diario', 'glosario', 'descubrir', 'nuevo-libro']);
+    expect(inicio?.state?.routeNames).toEqual(['index', 'diario', 'glosario', 'descubrir', 'nuevo-libro', 'nueva-palabra']);
     expect(inicio?.state?.routes?.map((r) => r.name)).toEqual(['index', 'diario']);
   });
 
@@ -83,7 +83,7 @@ describe('Navigation', () => {
     await renderRouter('./app', { initialUrl: '/inicio' });
     await fireEvent.press(screen.getByText('Glosario de Narrathia'));
     expect(screen).toHavePathname('/inicio/glosario');
-    expect(screen.getByText('Muy pronto')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Añadir palabra' })).toBeTruthy();
   });
 
   it('opens Buscar y registrar from the Inicio grid', async () => {

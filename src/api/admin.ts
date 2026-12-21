@@ -27,18 +27,6 @@ export type AdminComment = {
   user: AdminPerson | null;
 };
 
-export type AdminChallenge = {
-  id: string;
-  title: string;
-  description: string | null;
-  createdAt: string;
-  startsOn: string | null;
-  endsOn: string | null;
-  imageUrl: string | null;
-  completedCount: number;
-  creator: AdminPerson | null;
-};
-
 export type AdminUser = {
   id: string;
   username: string;
@@ -209,8 +197,6 @@ const withQuery = (base: string, params: Record<string, string | null | undefine
 
 export const useAdminPosts = (q: string) => useAdminList<AdminPost>(withQuery('/api/admin/posts', { q: q.trim() }));
 export const useAdminComments = (q: string) => useAdminList<AdminComment>(withQuery('/api/admin/comments', { q: q.trim() }));
-export const useAdminChallenges = (q: string) =>
-  useAdminList<AdminChallenge>(withQuery('/api/admin/challenges', { q: q.trim() }));
 export const useAdminUsers = (q: string, bannedOnly: boolean) =>
   useAdminList<AdminUser>(withQuery('/api/admin/users', { q: q.trim(), banned: bannedOnly ? '1' : null }));
 export const useAdminBooks = (missing: BookGap | 'any' | null, q: string) =>
@@ -244,7 +230,6 @@ export function useAdminActionsApi() {
     busy,
     deletePost: useCallback((id: string) => run((t) => apiDelete(`/api/admin/posts/${id}`, t)), [run]),
     deleteComment: useCallback((id: string) => run((t) => apiDelete(`/api/admin/comments/${id}`, t)), [run]),
-    deleteChallenge: useCallback((id: string) => run((t) => apiDelete(`/api/admin/challenges/${id}`, t)), [run]),
     ban: useCallback(
       (id: string, reason?: string) =>
         run((t) => apiPut<AdminUserDetail>(`/api/admin/users/${id}/ban`, { reason: reason?.trim() || null }, t)),

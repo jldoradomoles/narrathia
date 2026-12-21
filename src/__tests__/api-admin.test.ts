@@ -91,7 +91,6 @@ describe('read-only ban', () => {
     ['POST', 'posts/p1/comments', { content: 'Hola' }],
     ['POST', 'clubs', { name: 'Club' }],
     ['PATCH', 'clubs/c1', { name: 'Club' }],
-    ['POST', 'challenge-board', { title: 'Reto', type: 'genre_variety', targetValue: 3, months: 1 }],
     ['POST', 'books', { title: 'Libro', author: 'Autora' }],
     ['POST', `books/${UUID1}/isbn`, { title: 'Libro', author: 'Autora', isbn: '9788420412146' }],
     ['POST', 'uploads', { kind: 'post', data: jpeg }],
@@ -116,7 +115,6 @@ describe('read-only ban', () => {
 const ADMIN: [RegExp, () => unknown] = [/SELECT id, role FROM users WHERE clerk_id/, () => [{ id: 'a1', role: 'admin' }]];
 const PID = '22222222-2222-4222-8222-222222222222';
 const CID = '33333333-3333-4333-8333-333333333333';
-const CHID = '44444444-4444-4444-8444-444444444444';
 const logged = () => sent(/INSERT INTO admin_actions/);
 
 describe('admin access', () => {
@@ -202,47 +200,6 @@ describe('admin posts and comments', () => {
     expect(res.statusCode).toBe(204);
     expect(sent(/DELETE FROM comments WHERE id/)).toHaveLength(1);
     expect(logged()[0].values).toEqual(expect.arrayContaining(['delete_comment', 'comment', CID]));
-  });
-});
-
-describe('admin challenges', () => {
-  it('lists community challenges, also the finished ones', async () => {
-    answers = [
-      ADMIN,
-      [/COUNT\(\*\)::int AS total FROM challenges/, () => [{ total: 1 }]],
-      [/FROM challenges ch LEFT JOIN users u/, () => [{
-        id: CHID, title: 'Tres géneros', description: 'Lee tres géneros', created_at: '2026-12-01T10:00:00Z',
-        starts_on: '2026-12-01', ends_on: '2026-12-31', image_url: null, completed_count: 2,
-        user_id: 'u2', username: 'lector', display_name: 'Lector',
-      }]],
-    ];
-    const res = await call('GET', 'admin/challenges');
-    expect(res.body).toEqual({
-      items: [{
-        id: CHID, title: 'Tres géneros', description: 'Lee tres géneros', createdAt: '2026-12-01T10:00:00Z',
-        startsOn: '2026-12-01', endsOn: '2026-12-31', imageUrl: null, completedCount: 2,
-        creator: { id: 'u2', username: 'lector', displayName: 'Lector' },
-      }],
-      total: 1, limit: 20, offset: 0,
-    });
-    expect(sent(/FROM challenges ch LEFT JOIN users u/)[0].text).toMatch(/audience = 'comunidad'/);
-    expect(sent(/FROM challenges ch LEFT JOIN users u/)[0].text).not.toMatch(/ends_on >=/);
-  });
-
-  it("refuses to delete Narrathia's own challenges", async () => {
-    answers = [ADMIN, [/FROM challenges WHERE id/, () => [{ id: CHID, title: 'Sistema', audience: 'todos', image_url: null }]]];
-    expect((await call('DELETE', `admin/challenges/${CHID}`)).statusCode).toBe(403);
-    expect(sent(/DELETE FROM challenges/)).toHaveLength(0);
-    expect(logged()).toHaveLength(0);
-  });
-
-  it('deletes a community challenge with its image and logs it', async () => {
-    const image = `${BLOB}/challenge/x.jpg`;
-    answers = [ADMIN, [/FROM challenges WHERE id/, () => [{ id: CHID, title: 'Tres géneros', audience: 'comunidad', image_url: image }]]];
-    const res = await call('DELETE', `admin/challenges/${CHID}`);
-    expect(res.statusCode).toBe(204);
-    expect(logged()[0].values).toEqual(expect.arrayContaining(['delete_challenge', 'challenge', CHID]));
-    expect(mockDel).toHaveBeenCalledWith(image);
   });
 });
 

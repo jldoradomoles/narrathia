@@ -1,14 +1,14 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAnnualRanking } from '@/api/challenges';
 import { Crown } from '@/components/art/ChallengeArt';
-import { ANNUAL_SUBTITLE, annualStatusLines, annualTitle } from '@/components/AnnualChallenge';
+import { ANNUAL_QUESTION, AnnualDetails, annualTitle } from '@/components/AnnualChallenge';
 import { Standings } from '@/components/Ranking';
 import { Screen } from '@/components/Screen';
 import { ScreenHeader } from '@/components/ui';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts } from '@/theme';
 
-/** Standings of the annual challenge «Más libros leídos del año». */
+/** Standings of the annual challenge «El gran reto lector». */
 export default function AnnualChallengeScreen() {
   const ranking = useAnnualRanking();
   useRefreshOnFocus(ranking.refresh);
@@ -31,18 +31,19 @@ export default function AnnualChallengeScreen() {
             <Text accessibilityRole="header" style={styles.title}>
               {annualTitle(ranking.data.year)}
             </Text>
-            <Text style={styles.subtitle}>{ANNUAL_SUBTITLE}</Text>
-            {annualStatusLines({
-              closed: ranking.data.closed,
-              me: ranking.data.items.find((r) => r.isMe) ?? null,
-              leader: ranking.data.closed
-                ? ranking.data.winner
-                : (ranking.data.items.find((r) => r.position === 1) ?? null),
-            }).map((line) => (
-              <Text key={line} style={styles.line}>
-                {line}
-              </Text>
-            ))}
+            <Text style={styles.question}>{ANNUAL_QUESTION}</Text>
+          </View>
+          <View style={styles.details}>
+            <AnnualDetails
+              year={ranking.data.year}
+              closed={ranking.data.closed}
+              me={ranking.data.items.find((r) => r.isMe) ?? null}
+              leader={
+                ranking.data.closed
+                  ? ranking.data.winner
+                  : (ranking.data.items.find((r) => r.position === 1) ?? null)
+              }
+            />
           </View>
           <Standings
             readers={ranking.data.items.map((r) => ({ ...r, rank: r.position, value: r.books }))}
@@ -57,10 +58,10 @@ export default function AnnualChallengeScreen() {
 
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: 20, paddingBottom: 28 },
-  hero: { alignItems: 'center', gap: 4, marginTop: 8, marginBottom: 20 },
+  hero: { alignItems: 'center', gap: 4, marginTop: 8, marginBottom: 14 },
   title: { fontFamily: Fonts.title, fontSize: 24, color: Colors.primary, textAlign: 'center', marginTop: 6 },
-  subtitle: { fontFamily: Fonts.sansMedium, fontSize: 13, color: Colors.textMuted, textAlign: 'center' },
-  line: { fontFamily: Fonts.sans, fontSize: 15, lineHeight: 21, color: Colors.textBody, textAlign: 'center' },
+  question: { fontFamily: Fonts.sansItalic, fontSize: 15, lineHeight: 21, color: Colors.textBody, textAlign: 'center' },
+  details: { marginBottom: 20 },
   status: { paddingVertical: 16, alignItems: 'center', gap: 6 },
   statusText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.textMuted, textAlign: 'center' },
   retryText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },

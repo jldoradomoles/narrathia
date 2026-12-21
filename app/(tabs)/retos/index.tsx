@@ -1,15 +1,20 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Crown } from '@/components/art/ChallengeArt';
+import { Crown, Trophy } from '@/components/art/ChallengeArt';
 import { ChallengeBoard } from '@/components/ChallengeBoard';
-import { Icon } from '@/components/Icon';
 import { Ranking } from '@/components/Ranking';
 import { Screen } from '@/components/Screen';
+import { SectionSwitch } from '@/components/SectionSwitch';
 import { BackButton } from '@/components/ui';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 type Section = 'retos' | 'ranking';
+
+const SECTIONS = [
+  { value: 'retos', label: 'Retos' },
+  { value: 'ranking', label: 'Ranking' },
+] as const;
 
 /** Retos: the reading challenges or the Narras ranking, chosen with the switch (`seccion=ranking` opens the ranking). */
 export default function RetosScreen() {
@@ -20,26 +25,12 @@ export default function RetosScreen() {
   const topBar = (
     <View style={styles.topBar}>
       <BackButton />
-      <View style={styles.switch}>
-        {(['retos', 'ranking'] as const).map((s) => (
-          <Pressable
-            key={s}
-            accessibilityRole="button"
-            accessibilityState={{ selected: section === s }}
-            onPress={() => choose(s)}
-            style={[styles.option, section === s && styles.optionActive]}
-          >
-            <Text style={[styles.optionText, section === s && styles.optionTextActive]}>
-              {s === 'retos' ? 'Retos' : 'Ranking'}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      <SectionSwitch options={SECTIONS} value={section} onChange={choose} />
       <View style={styles.side} />
     </View>
   );
 
-  const hero = (badge: ReactNode, title: string, subtitle: string) => (
+  const hero = (badge: ReactNode, title: string, subtitle: string, italic = false) => (
     <View>
       {topBar}
       <View style={styles.hero}>
@@ -49,7 +40,7 @@ export default function RetosScreen() {
             {title}
           </Text>
         </View>
-        <Text style={styles.subtitle}>{subtitle}</Text>
+        <Text style={[styles.subtitle, italic && styles.subtitleItalic]}>{subtitle}</Text>
       </View>
     </View>
   );
@@ -59,9 +50,10 @@ export default function RetosScreen() {
       {section === 'retos' ? (
         <ChallengeBoard
           header={hero(
-            <Icon name="trophy" size={28} color={Colors.primary} strokeWidth={1.6} />,
+            <Trophy size={44} />,
             'Retos Narrathia',
             'Elige un reto y disfruta leyendo',
+            true,
           )}
         />
       ) : (
@@ -109,20 +101,6 @@ const styles = StyleSheet.create({
     marginTop: 14,
     marginBottom: 16,
   },
-  switch: {
-    flex: 1,
-    flexDirection: 'row',
-    alignSelf: 'center',
-    marginHorizontal: 12,
-    backgroundColor: Colors.chip,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: Colors.chipBorder,
-    padding: 3,
-  },
-  option: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: Radius.pill },
-  optionActive: { backgroundColor: Colors.primary, boxShadow: Shadows.raised },
-  optionText: { fontFamily: Fonts.sansMedium, fontSize: 14, color: Colors.textSecondary },
-  optionTextActive: { fontFamily: Fonts.sansSemiBold, color: Colors.white },
+  subtitleItalic: { fontFamily: Fonts.sansItalic },
   side: { width: 40 },
 });

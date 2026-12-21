@@ -17,12 +17,6 @@ export default function AdminPanelScreen() {
             onPress={() => router.push('/perfil/admin/contenido')}
           />
           <AdminMenuRow
-            icon="target"
-            title="Retos de la comunidad"
-            subtitle="Borra los retos creados por los lectores"
-            onPress={() => router.push('/perfil/admin/retos')}
-          />
-          <AdminMenuRow
             icon="users"
             title="Usuarios"
             subtitle="Busca lectores y banéalos en modo solo lectura"

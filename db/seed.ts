@@ -35,8 +35,8 @@ async function seed() {
   console.log('✓ Tablas truncadas\n');
 
   // El TRUNCATE … CASCADE de users también vacía challenges (created_by): se vuelven a crear
-  // los retos de la pestaña Retos con el INSERT de la migración 004.
-  const boardSql = readFileSync(resolve(process.cwd(), 'db/migrations/004-challenges.sql'), 'utf-8');
+  // los retos de la pestaña Retos con el INSERT de la migración 010.
+  const boardSql = readFileSync(resolve(process.cwd(), 'db/migrations/010-six-challenges.sql'), 'utf-8');
   await sql.query(boardSql.slice(boardSql.indexOf('INSERT INTO challenges')));
   console.log('✓ Retos de la pestaña Retos\n');
 

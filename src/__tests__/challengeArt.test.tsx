@@ -2,9 +2,9 @@ import { render, screen } from '@testing-library/react-native';
 import { CHALLENGE_IMAGES, ChallengeArt, NarraCoin } from '@/components/art/ChallengeArt';
 
 describe('ChallengeArt', () => {
-  it('has a picture for the «Para todos», «Lectores expertos» and «Club de lectura» challenges', () => {
+  it('has a picture for each challenge', () => {
     expect(Object.keys(CHALLENGE_IMAGES).sort()).toEqual(
-      ['books', 'chat', 'clapper', 'club', 'compass', 'globe', 'laurel', 'pages', 'quill', 'stack'],
+      ['books', 'chat', 'clapper', 'club', 'compass', 'globe', 'laurel', 'manga', 'pages', 'quill', 'stack'],
     );
   });
 

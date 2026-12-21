@@ -202,59 +202,6 @@ describe('forum post images', () => {
   });
 });
 
-describe('community challenge images', () => {
-  const BODY = { title: 'Fantasía a tope', description: '', type: 'genre_variety', targetValue: 5, genreSlugs: null, months: 1 };
-  const createAnswers = () => {
-    answers = [
-      [/SELECT id FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
-      [/AS created_this_month/, () => [{ created_this_month: 0 }]],
-      [/INSERT INTO challenges/, () => [{ id: 'c9' }]],
-    ];
-  };
-
-  it('saves the image of a new challenge', async () => {
-    createAnswers();
-    const res = await call('POST', 'challenge-board', { body: { ...BODY, imageUrl: photo('challenge') }, query: { today: '2026-12-15' } });
-    expect(res.statusCode).toBe(201);
-    const insert = sent(/INSERT INTO challenges/)[0];
-    expect(insert.text).toMatch(/image_url/);
-    expect(insert.values).toContain(photo('challenge'));
-  });
-
-  it('rejects images that were not uploaded for challenges', async () => {
-    createAnswers();
-    const res = await call('POST', 'challenge-board', { body: { ...BODY, imageUrl: photo('club') }, query: { today: '2026-12-15' } });
-    expect(res.statusCode).toBe(400);
-    expect(sent(/INSERT INTO challenges/)).toHaveLength(0);
-  });
-
-  it('shows the image on the board', async () => {
-    answers = [
-      [/SELECT id FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
-      [/FROM challenges c LEFT JOIN users u/, () => [{
-        id: 'c1', slug: null, title: 'T', description: 'D', type: 'genre_variety', target_value: 5, genre_slugs: null,
-        audience: 'comunidad', is_monthly: false, art: 'compass', image_url: photo('challenge'), narra_quantity: 1,
-        narra_tier: 'bronce', starts_on: '2026-12-01', ends_on: '2027-01-01', created_by: 'u1',
-        creator_username: 'ana', creator_name: 'Ana', genre_names: null,
-      }]],
-      [/AS reviews_total/, () => [{ reviews_total: 0, reviews_month: 0, club_posts_total: 0, club_posts_month: 0 }]],
-    ];
-    const res = await call('GET', 'challenge-board', { query: { today: '2026-12-15' } });
-    expect((res.body as { items: { imageUrl: string }[] }).items[0].imageUrl).toBe(photo('challenge'));
-  });
-
-  it('deletes the image from Blob with the challenge', async () => {
-    answers = [
-      [/SELECT id FROM users WHERE clerk_id/, () => [{ id: 'u1' }]],
-      [/SELECT created_by, audience, image_url FROM challenges/, () => [{ created_by: 'u1', audience: 'comunidad', image_url: photo('challenge') }]],
-      [/SELECT role FROM users/, () => [{ role: 'user' }]],
-      [/AS taken/, () => [{ taken: false }]],
-    ];
-    expect((await call('DELETE', 'challenge-board/c1')).statusCode).toBe(204);
-    expect(mockDel).toHaveBeenCalledWith(photo('challenge'));
-  });
-});
-
 describe('book covers', () => {
   const createAnswers = (existing: { id: string }[] = []) => {
     answers = [

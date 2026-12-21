@@ -1,7 +1,7 @@
-import { Alert, type AlertButton } from 'react-native';
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { toIsoDay } from '@/lib/dates';
 import { currentMonthKey } from '@/lib/diaryMonth';
+import { Colors, Fonts } from '@/theme';
 
 jest.setTimeout(20000);
 
@@ -9,7 +9,7 @@ const item = (extra: Record<string, unknown>) => ({
   id: 'c1', title: 'Descubre un género', description: 'Lee un libro de un género diferente al habitual.',
   type: 'new_genre', audience: 'todos', isMonthly: true, art: 'books', reward: 2, tier: 'bronce',
   target: 1, progress: 0, manual: false, status: 'active',
-  endsOn: null, genreNames: null, createdBy: null, isMine: false,
+  genreNames: null,
   ...extra,
 });
 
@@ -18,13 +18,8 @@ const BOARD = {
     item({}),
     item({ id: 'c2', title: 'La vuelta al mundo', description: 'Lee una historia ambientada en otro país o cultura.',
       type: 'manual', isMonthly: false, art: 'globe', reward: 3, manual: true }),
-    item({ id: 'c3', title: 'Maratón lector', description: 'Termina 10 libros.', type: 'books_count',
-      audience: 'expertos', isMonthly: false, art: 'stack', reward: 5, tier: 'plata', target: 10, progress: 4 }),
-    item({ id: 'c4', title: 'Lectura compartida', description: 'Termina un libro que se haya leído en uno de tus clubs.',
-      type: 'club_books', audience: 'club', isMonthly: false, art: 'club', reward: 3, status: 'completed', progress: 1 }),
-    item({ id: 'c9', title: 'Fantasía a tope', description: 'Lee 10 libros de Fantasía.', type: 'genre_books',
-      audience: 'comunidad', isMonthly: false, reward: 2, target: 10, progress: 3, endsOn: '2027-01-15',
-      genreNames: ['Fantasía'], createdBy: { username: 'ana', displayName: 'Ana García' } }),
+    item({ id: 'c3', title: 'Crítico literario', description: 'Comparte tus opiniones: escribe y publica reseñas de los libros que lees.',
+      type: 'reviews_count', art: 'quill', reward: 4, tier: 'plata', target: 3, progress: 3, status: 'completed' }),
   ],
 };
 
@@ -53,20 +48,11 @@ afterEach(() => {
 
 type Sent = { url: string; method: string; body?: unknown };
 
-function mockApi({ detail, createStatus = 201 }: { detail?: unknown; createStatus?: number } = {}) {
+function mockApi({ detail }: { detail?: unknown } = {}) {
   const sent: Sent[] = [];
   global.fetch = jest.fn((url: string, init?: { method?: string; body?: string }) => {
     const method = init?.method ?? 'GET';
     sent.push({ url, method, body: init?.body ? JSON.parse(init.body) : undefined });
-    if (url.endsWith('/api/genres')) {
-      return json(200, [
-        { id: 4, slug: 'fantasia', name: 'Fantasía' },
-        { id: 8, slug: 'terror', name: 'Terror' },
-      ]);
-    }
-    if (method === 'POST' && /\/api\/challenge-board\?/.test(url)) return json(createStatus, { id: 'c9' });
-    if (method === 'DELETE' && url.includes('/api/challenge-board/c9')) return json(204, {});
-    if (url.includes('/api/challenge-board/c9')) return json(200, detail);
     if (url.includes('/api/challenge-board/c2/books')) return json(method === 'POST' ? 201 : 204, { ok: true });
     if (url.includes('/api/challenge-board/c2')) return json(200, detail);
     if (url.includes('/api/challenge-board')) return json(200, BOARD);
@@ -84,35 +70,44 @@ function mockApi({ detail, createStatus = 201 }: { detail?: unknown; createStatu
 }
 
 describe('Retos', () => {
-  it('lists the challenges for everyone, with their reward and progress', async () => {
+  it('lists every challenge, with its reward and progress', async () => {
     const sent = mockApi();
     await renderRouter('./app', { initialUrl: '/retos' });
     expect(screen.getByText('Retos Narrathia')).toBeTruthy();
-    expect(screen.getByText('Elige un reto y disfruta leyendo')).toBeTruthy();
+    expect(screen.getByText('Elige un reto y disfruta leyendo')).toHaveStyle({ fontFamily: Fonts.sansItalic });
+    expect(screen.getByTestId('trophy-image')).toBeTruthy();
     expect(await screen.findByText('Descubre un género')).toBeTruthy();
-    expect(screen.getByText('Reto mensual')).toBeTruthy();
+    expect(screen.getAllByText('Reto mensual')).toHaveLength(2);
     expect(screen.getByText('La vuelta al mundo')).toBeTruthy();
+    expect(screen.getByText('Crítico literario')).toBeTruthy();
+    expect(screen.getByText('Completado')).toBeTruthy();
+    expect(screen.getByText('Lee un libro de un género diferente al habitual.')).toHaveStyle({ fontFamily: Fonts.sansItalic });
     expect(screen.getByText('+2')).toBeTruthy();
-    expect(screen.getByText('+3')).toBeTruthy();
     expect(screen.getAllByTestId('narra-coin-bronce')).toHaveLength(2);
+    expect(screen.getAllByTestId('narra-coin-plata')).toHaveLength(1);
     expect(screen.getAllByText('0/1')).toHaveLength(2);
-    expect(screen.queryByText('Maratón lector')).toBeNull();
     expect(sent.some((s) => s.url.includes(`/api/challenge-board?today=${toIsoDay(new Date())}`))).toBe(true);
   });
 
-  it('filters by audience with the chips', async () => {
+  it('has no chips and does not offer to create challenges', async () => {
     mockApi();
     await renderRouter('./app', { initialUrl: '/retos' });
     await screen.findByText('Descubre un género');
-    await fireEvent.press(screen.getByText('Lectores expertos'));
-    expect(screen.getByText('Maratón lector')).toBeTruthy();
-    expect(screen.getByText('4/10')).toBeTruthy();
-    // Each reward shows the coin of its tier.
-    expect(screen.getAllByTestId('narra-coin-plata')).toHaveLength(1);
-    expect(screen.queryByText('Descubre un género')).toBeNull();
-    await fireEvent.press(screen.getByText('Club de lectura'));
-    expect(screen.getByText('Lectura compartida')).toBeTruthy();
-    expect(screen.getByText('Completado')).toBeTruthy();
+    for (const gone of ['Crear reto', 'Para todos', 'Lectores expertos', 'Club de lectura', 'De la comunidad']) {
+      expect(screen.queryByText(gone)).toBeNull();
+    }
+  });
+
+  it('gives Retos and Ranking their own colours, as in Comunidad', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/retos' });
+    await screen.findByText('Descubre un género');
+    expect(screen.getByRole('button', { name: 'Retos' })).toHaveStyle({ backgroundColor: Colors.blueDark });
+    expect(screen.getByRole('button', { name: 'Ranking' })).toHaveStyle({ backgroundColor: Colors.card, borderColor: Colors.primary });
+    await fireEvent.press(screen.getByRole('button', { name: 'Ranking' }));
+    await screen.findByText('Ranking Narrathia');
+    expect(screen.getByRole('button', { name: 'Ranking' })).toHaveStyle({ backgroundColor: Colors.primaryDark });
+    expect(screen.getByRole('button', { name: 'Retos' })).toHaveStyle({ backgroundColor: Colors.card, borderColor: Colors.blue });
   });
 
   it('opens a manual challenge and adds a finished book to it', async () => {
@@ -194,93 +189,5 @@ describe('Ranking', () => {
     await screen.findByText('Descubre un género');
     await fireEvent.press(screen.getByRole('button', { name: 'Ranking' }));
     expect(await screen.findByText('Ranking Narrathia')).toBeTruthy();
-  });
-});
-
-describe('Retos de la comunidad', () => {
-  let alertSpy: jest.SpyInstance;
-  beforeEach(() => {
-    alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  });
-  afterEach(() => alertSpy.mockRestore());
-
-  it('lists them with who created them and until when', async () => {
-    mockApi();
-    await renderRouter('./app', { initialUrl: '/retos' });
-    await screen.findByText('Descubre un género');
-    await fireEvent.press(screen.getByText('De la comunidad'));
-    expect(screen.getByText('Fantasía a tope')).toBeTruthy();
-    expect(screen.getByText('De Ana García · hasta el 15 ene')).toBeTruthy();
-    expect(screen.getByText('3/10')).toBeTruthy();
-    expect(screen.queryByText('Descubre un género')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Crear reto' })).toBeTruthy();
-  });
-
-  it('offers to create a challenge from any chip', async () => {
-    mockApi();
-    await renderRouter('./app', { initialUrl: '/retos' });
-    await screen.findByText('Descubre un género');
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear reto' }));
-    expect(screen).toHavePathname('/retos/nuevo');
-  });
-
-  it('creates a challenge of books of a genre', async () => {
-    const sent = mockApi({ detail: { item: BOARD.items[4], books: [] } });
-    await renderRouter('./app', { initialUrl: '/retos/nuevo' });
-    expect(screen.getByText('Puedes crear un reto al mes. Será público: cualquiera podrá hacerlo.')).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText('Título del reto'), 'Fantasía a tope');
-    await fireEvent.press(await screen.findByText('Fantasía'));
-    await fireEvent.press(screen.getByLabelText('Aumentar objetivo'));
-    await fireEvent.press(screen.getByText('2 meses'));
-    // Target 6 → one Narra.
-    expect(screen.getByText('Dará 1 Narra a quien lo complete')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear reto' }));
-    const post = sent.find((s) => s.method === 'POST');
-    expect(post?.url).toContain('/api/challenge-board?today=');
-    expect(post?.body).toEqual({
-      title: 'Fantasía a tope', description: '', type: 'genre_books', targetValue: 6, genreSlugs: ['fantasia'], months: 2,
-    });
-    expect(await screen.findByText('Lee 10 libros de Fantasía.')).toBeTruthy();
-    expect(screen).toHavePathname('/retos/c9');
-  });
-
-  it('asks for a genre before creating a challenge of books of a genre', async () => {
-    mockApi();
-    await renderRouter('./app', { initialUrl: '/retos/nuevo' });
-    await fireEvent.changeText(screen.getByLabelText('Título del reto'), 'Fantasía a tope');
-    await screen.findByText('Fantasía');
-    expect(screen.getByRole('button', { name: 'Crear reto' })).toBeDisabled();
-    await fireEvent.press(screen.getByText('Géneros distintos'));
-    expect(screen.queryByText('Fantasía')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Crear reto' })).toBeEnabled();
-  });
-
-  it('says so when this month\'s challenge is already created', async () => {
-    mockApi({ createStatus: 429 });
-    await renderRouter('./app', { initialUrl: '/retos/nuevo' });
-    await fireEvent.changeText(screen.getByLabelText('Título del reto'), 'Fantasía a tope');
-    await fireEvent.press(await screen.findByText('Fantasía'));
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear reto' }));
-    expect(await screen.findByText('Ya has creado un reto este mes. Podrás crear otro el mes que viene.')).toBeTruthy();
-  });
-
-  it('shows the creator and lets them delete their own challenge', async () => {
-    const own = { ...BOARD.items[4], isMine: true, createdBy: { username: 'yo', displayName: 'Yo' } };
-    const sent = mockApi({ detail: { item: own, books: [] } });
-    await renderRouter('./app', { initialUrl: '/retos/c9' });
-    expect(await screen.findByText('Creado por Yo')).toBeTruthy();
-    expect(screen.getByText('Géneros: Fantasía')).toBeTruthy();
-    expect(screen.getByText('Cuenta lo que leas hasta el 15 ene')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Borrar reto' }));
-    const buttons = alertSpy.mock.calls.at(-1)![2] as AlertButton[];
-    await waitFor(() => buttons.find((b) => b.text === 'Borrar')!.onPress!());
-    await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url.includes('/api/challenge-board/c9'))).toBe(true));
-  });
-
-  it("does not offer to delete someone else's challenge", async () => {
-    mockApi({ detail: { item: BOARD.items[4], books: [] } });
-    await renderRouter('./app', { initialUrl: '/retos/c9' });
-    expect(await screen.findByText('Creado por Ana García')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Borrar reto' })).toBeNull();
   });
 });

@@ -15,14 +15,14 @@ import { randomUUID } from 'node:crypto';
 import { del, put } from '@vercel/blob';
 import { MAX_UPLOAD_BYTES, isJpeg, isOwnBlobUrl, isUploadKind, isUploadedImage, type UploadKind } from './_uploads';
 import {
-  challengeProgress, NARRAS_PER_ACTIVE_DAY, NARRAS_PER_BOOK, periodOf, userChallengeDescription, userChallengeEnd,
-  userChallengeReward, validateUserChallenge, type BoardChallenge, type ReaderStats,
+  challengeProgress, CRITIC_SLUG, EXPLORER_SLUG, MIN_REVIEW_LENGTH, NARRAS_PER_ACTIVE_DAY, NARRAS_PER_BOOK, periodOf,
+  type BoardChallenge, type ReaderStats,
 } from './_challenges';
 
 const CHALLENGE_TYPES = [
   'books_count', 'pages_count', 'genre_variety',
   'author_variety', 'reviews_count', 'diary_entries', 'streak_days',
-  'new_genre', 'genre_books', 'club_books', 'club_posts', 'manual',
+  'new_genre', 'genre_books', 'club_books', 'club_posts', 'forum_posts', 'manual',
 ] as const;
 
 const NARRA_TIERS = ['bronce', 'plata', 'oro'] as const;
@@ -52,6 +52,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (s0 === 'challenges')       return handleChallenges(req, res);
       if (s0 === 'user-challenges')  return handleUserChallenges(req, res);
       if (s0 === 'challenge-board')  return handleChallengeBoard(req, res);
+      if (s0 === 'badges')           return handleBadges(req, res);
       if (s0 === 'ranking')          return handleRanking(req, res);
       if (s0 === 'annual-ranking')   return handleAnnualRanking(req, res);
       if (s0 === 'clubs')            return handleClubs(req, res);
@@ -1353,20 +1354,15 @@ async function boardUserId(req: VercelRequest, res: VercelResponse, sql: NeonQue
   return rows[0].id as string;
 }
 
-type BoardItem = Omit<BoardChallenge, 'targetValue' | 'genreSlugs' | 'slug' | 'startsOn'> & {
+type BoardItem = Omit<BoardChallenge, 'targetValue' | 'genreSlugs' | 'slug'> & {
   target: number; progress: number; manual: boolean; status: 'active' | 'completed';
   /** Names of the genres of a genre_books challenge. */
   genreNames: string[] | null;
-  /** Who created a community challenge; null for Narrathia's own. */
-  createdBy: { username: string; displayName: string } | null;
-  isMine: boolean;
-  /** Picture its creator uploaded (shown instead of `art`); null for the illustration. */
-  imageUrl: string | null;
 };
 
 /**
- * Every challenge of the board with the reader's progress on `today` ('YYYY-MM-DD'); community challenges
- * whose last day has gone by are left out.
+ * Every challenge of the board with the reader's progress on `today` ('YYYY-MM-DD').
+ * Equal texts count once among the reviews and forum messages, and a review needs MIN_REVIEW_LENGTH characters.
  * Challenges that have just reached their target are recorded as completed in user_challenges
  * (in their month, for monthly ones), which is where their Narras come from.
  */
@@ -1375,13 +1371,11 @@ async function loadBoard(sql: NeonQueryFunction<false, false>, userId: string, t
   const monthStart = `${month}-01`;
   const [challengeRows, finishedRows, countRows, manualRows, completedRows] = await Promise.all([
     sql`SELECT c.id, c.slug, c.title, c.description, c.type, c.target_value, c.genre_slugs, c.audience, c.is_monthly,
-               c.art, c.image_url, c.narra_quantity, c.narra_tier, c.starts_on::text AS starts_on, c.ends_on::text AS ends_on, c.created_by,
-               u.username AS creator_username, u.display_name AS creator_name,
+               c.art, c.narra_quantity, c.narra_tier,
                (SELECT array_agg(g.name ORDER BY g.name) FROM genres g WHERE g.slug = ANY(c.genre_slugs)) AS genre_names
-        FROM challenges c LEFT JOIN users u ON u.id = c.created_by
-        WHERE c.audience IS NOT NULL AND (c.ends_on IS NULL OR c.ends_on >= ${today}::date)
-        ORDER BY c.sort_order, c.created_at DESC, c.title`,
-    sql`SELECT ub.book_id, ub.end_date::text AS end_date, b.page_count,
+        FROM challenges c WHERE c.audience = 'todos'
+        ORDER BY c.sort_order, c.title`,
+    sql`SELECT ub.book_id, ub.end_date::text AS end_date, b.page_count, b.type AS book_type,
                COALESCE((SELECT array_agg(g.slug) FROM book_genres bg JOIN genres g ON g.id = bg.genre_id
                          WHERE bg.book_id = ub.book_id), '{}') AS genres,
                EXISTS (SELECT 1 FROM club_books cb JOIN club_members cm ON cm.club_id = cb.club_id
@@ -1389,12 +1383,29 @@ async function loadBoard(sql: NeonQueryFunction<false, false>, userId: string, t
         FROM user_books ub JOIN books b ON b.id = ub.book_id
         WHERE ub.user_id = ${userId} AND ub.status = 'finished'`,
     sql`SELECT
-          (SELECT COUNT(*) FROM reviews WHERE user_id = ${userId})::int AS reviews_total,
-          (SELECT COUNT(*) FROM reviews WHERE user_id = ${userId}
-             AND created_at >= ${monthStart}::date AND created_at < ${monthStart}::date + interval '1 month')::int AS reviews_month,
+          r.reviews_total, r.reviews_month, f.forum_posts_total, f.forum_posts_month,
           (SELECT COUNT(*) FROM posts WHERE user_id = ${userId} AND club_id IS NOT NULL)::int AS club_posts_total,
           (SELECT COUNT(*) FROM posts WHERE user_id = ${userId} AND club_id IS NOT NULL
-             AND created_at >= ${monthStart}::date AND created_at < ${monthStart}::date + interval '1 month')::int AS club_posts_month`,
+             AND created_at >= ${monthStart}::date AND created_at < ${monthStart}::date + interval '1 month')::int AS club_posts_month
+        FROM (
+          SELECT COUNT(DISTINCT txt)::int AS reviews_total,
+                 COUNT(DISTINCT txt) FILTER (WHERE in_month)::int AS reviews_month
+            FROM (SELECT lower(btrim(regexp_replace(body, '[[:space:]]+', ' ', 'g'))) AS txt,
+                         created_at >= ${monthStart}::date AND created_at < ${monthStart}::date + interval '1 month' AS in_month
+                    FROM reviews WHERE user_id = ${userId}) texts
+           WHERE char_length(txt) >= ${MIN_REVIEW_LENGTH}
+        ) r,
+        (
+          SELECT COUNT(DISTINCT txt)::int AS forum_posts_total,
+                 COUNT(DISTINCT txt) FILTER (WHERE in_month)::int AS forum_posts_month
+            FROM (SELECT lower(btrim(regexp_replace(content, '[[:space:]]+', ' ', 'g'))) AS txt,
+                         created_at >= ${monthStart}::date AND created_at < ${monthStart}::date + interval '1 month' AS in_month
+                    FROM (SELECT content, created_at FROM posts WHERE user_id = ${userId} AND club_id IS NULL
+                          UNION ALL
+                          SELECT cm.content, cm.created_at FROM comments cm JOIN posts p ON p.id = cm.post_id
+                           WHERE cm.user_id = ${userId} AND p.club_id IS NULL) written) texts
+           WHERE txt <> ''
+        ) f`,
     sql`SELECT challenge_id, period, COUNT(*)::int AS n
         FROM challenge_books WHERE user_id = ${userId} AND period IN ('', ${month})
         GROUP BY challenge_id, period`,
@@ -1405,19 +1416,22 @@ async function loadBoard(sql: NeonQueryFunction<false, false>, userId: string, t
   const challenges: BoardChallenge[] = challengeRows.map((r) => ({
     id: r.id, slug: r.slug, title: r.title, description: r.description, type: r.type,
     targetValue: r.target_value, genreSlugs: r.genre_slugs, audience: r.audience,
-    isMonthly: r.is_monthly, art: r.art, reward: r.narra_quantity, tier: r.narra_tier, startsOn: r.starts_on, endsOn: r.ends_on,
+    isMonthly: r.is_monthly, art: r.art, reward: r.narra_quantity, tier: r.narra_tier,
   }));
-  const extra = new Map(challengeRows.map((r) => [r.id as string, r]));
+  const genreNames = new Map(challengeRows.map((r) => [r.id as string, (r.genre_names ?? null) as string[] | null]));
   const periodFor = new Map(challenges.map((c) => [c.id, periodOf(c, month)]));
   const counts = countRows[0] ?? {};
   const manual: Record<string, number> = {};
   for (const r of manualRows) if (periodFor.get(r.challenge_id) === r.period) manual[r.challenge_id] = r.n;
   const stats: ReaderStats = {
     finished: finishedRows.map((r) => ({
-      bookId: r.book_id, endDate: r.end_date, pageCount: r.page_count, genres: r.genres ?? [], inClub: !!r.in_club,
+      bookId: r.book_id, endDate: r.end_date, pageCount: r.page_count, inClub: !!r.in_club,
+      // A book of type manga is manga even if nobody gave it the genre.
+      genres: r.book_type === 'manga' ? [...new Set([...(r.genres ?? []), 'manga'])] : (r.genres ?? []),
     })),
     reviews: { total: counts.reviews_total ?? 0, month: counts.reviews_month ?? 0 },
     clubPosts: { total: counts.club_posts_total ?? 0, month: counts.club_posts_month ?? 0 },
+    forumPosts: { total: counts.forum_posts_total ?? 0, month: counts.forum_posts_month ?? 0 },
     manual,
   };
   const done = new Set(
@@ -1440,77 +1454,54 @@ async function loadBoard(sql: NeonQueryFunction<false, false>, userId: string, t
     }
     items.push({
       id: c.id, title: c.title, description: c.description, type: c.type, audience: c.audience,
-      isMonthly: c.isMonthly, art: c.art, imageUrl: extra.get(c.id)?.image_url ?? null,
+      isMonthly: c.isMonthly, art: c.art,
       reward: c.reward, tier: c.tier, target: c.targetValue,
       progress: completed ? c.targetValue : progress, manual: c.type === 'manual',
-      status: completed ? 'completed' : 'active', endsOn: c.endsOn,
-      genreNames: extra.get(c.id)?.genre_names ?? null,
-      createdBy: c.audience === 'comunidad' && extra.get(c.id)?.creator_username
-        ? { username: extra.get(c.id)!.creator_username, displayName: extra.get(c.id)!.creator_name }
-        : null,
-      isMine: c.audience === 'comunidad' && extra.get(c.id)?.created_by === userId,
+      status: completed ? 'completed' : 'active', genreNames: genreNames.get(c.id) ?? null,
     });
   }
   return items;
 }
 
 async function handleChallengeBoard(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   const today = appDay(req);
   if (!today) return res.status(400).json({ error: 'today must be YYYY-MM-DD' });
   const sql = neon(process.env.DATABASE_URL!);
   const userId = await boardUserId(req, res, sql);
   if (!userId) return;
-  if (req.method === 'GET') {
-    const [items, annual] = await Promise.all([loadBoard(sql, userId, today), loadAnnualPart(sql, userId)]);
-    return res.status(200).json({ items, ...annual });
-  }
-  if (await rejectBanned(sql, res, { userId })) return;
-  return createUserChallenge(req, res, sql, userId, today);
+  const [items, annual] = await Promise.all([loadBoard(sql, userId, today), loadAnnualPart(sql, userId)]);
+  return res.status(200).json({ items, ...annual });
 }
 
-/** Readers may create one community challenge per calendar month (of the app's day). */
-const USER_CHALLENGES_PER_MONTH = 1;
-
 /**
- * POST /api/challenge-board { title, description, type, targetValue, genreSlugs, months }: a public challenge
- * in the «Comunidad» chip, from `today` to the same day `months` later, worth userChallengeReward Narras.
+ * GET /api/badges?today=YYYY-MM-DD: how many times the reader has earned each badge of their profile. The board is
+ * worked out and the year closed first, so what was just achieved counts even if they have not opened Retos.
  */
-async function createUserChallenge(
-  req: VercelRequest, res: VercelResponse, sql: NeonQueryFunction<false, false>, userId: string, today: string,
-) {
-  const checked = validateUserChallenge(req.body);
-  if (!checked.ok) return res.status(400).json({ error: checked.error });
-  const input = checked.value;
-  const [countRows, genreRows] = await Promise.all([
-    sql`SELECT COUNT(*)::int AS created_this_month FROM challenges
-        WHERE created_by = ${userId} AND audience = 'comunidad'
-          AND created_at >= ${`${today.slice(0, 7)}-01`}::date`,
-    input.genreSlugs
-      ? sql`SELECT slug, name FROM genres WHERE slug = ANY(${input.genreSlugs}) ORDER BY name`
-      : Promise.resolve([]),
-  ]);
-  if ((countRows[0]?.created_this_month ?? 0) >= USER_CHALLENGES_PER_MONTH)
-    return res.status(429).json({ error: 'Only one challenge a month' });
-  if (input.genreSlugs && genreRows.length !== input.genreSlugs.length)
-    return res.status(400).json({ error: 'Unknown genre' });
-  const description =
-    input.description ?? userChallengeDescription(input.type, input.targetValue, genreRows.map((g) => g.name as string));
-  const rows = await sql`
-    INSERT INTO challenges
-      (title, description, type, target_value, genre_slugs, audience, is_monthly, art, sort_order,
-       is_system, created_by, narra_tier, narra_quantity, starts_on, ends_on, image_url)
-    VALUES
-      (${input.title}, ${description}, ${input.type}, ${input.targetValue}, ${input.genreSlugs}, 'comunidad', false,
-       ${input.type === 'genre_variety' ? 'compass' : 'books'}, 0,
-       false, ${userId}, 'bronce', ${userChallengeReward(input.targetValue)},
-       ${today}, ${userChallengeEnd(today, input.months)}, ${input.imageUrl})
-    RETURNING id`;
-  return res.status(201).json({ id: rows[0].id });
+async function handleBadges(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const today = appDay(req);
+  if (!today) return res.status(400).json({ error: 'today must be YYYY-MM-DD' });
+  const sql = neon(process.env.DATABASE_URL!);
+  const userId = await boardUserId(req, res, sql);
+  if (!userId) return;
+  await Promise.all([loadBoard(sql, userId, today), closeAnnualYears(sql, new Date())]);
+  const [r] = await sql`
+    SELECT (SELECT COUNT(*) FROM annual_reading_winners WHERE user_id = ${userId})::int AS champion,
+           COUNT(*) FILTER (WHERE c.slug = ${EXPLORER_SLUG})::int AS explorer,
+           COUNT(*) FILTER (WHERE c.slug = ${CRITIC_SLUG})::int AS critic
+      FROM user_challenges uc JOIN challenges c ON c.id = uc.challenge_id
+     WHERE uc.user_id = ${userId} AND uc.status = 'completed'`;
+  return res.status(200).json({
+    items: [
+      { key: 'gran-lector', count: r.champion },
+      { key: 'explorador', count: r.explorer },
+      { key: 'critico', count: r.critic },
+    ],
+  });
 }
 
 async function handleChallengeBoardId(req: VercelRequest, res: VercelResponse) {
-  if (req.method === 'DELETE') return deleteUserChallenge(req, res);
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   const today = appDay(req);
   if (!today) return res.status(400).json({ error: 'today must be YYYY-MM-DD' });
@@ -1531,31 +1522,6 @@ async function handleChallengeBoardId(req: VercelRequest, res: VercelResponse) {
     item,
     books: books.map((b) => ({ id: b.id, title: b.title, author: b.author, coverUrl: b.cover_url })),
   });
-}
-
-/**
- * DELETE /api/challenge-board/:id: a community challenge, by its creator while nobody else has completed it
- * (their Narras would go with it), or by an admin.
- */
-async function deleteUserChallenge(req: VercelRequest, res: VercelResponse) {
-  const sql = neon(process.env.DATABASE_URL!);
-  const userId = await boardUserId(req, res, sql);
-  if (!userId) return;
-  const id = req.query.id as string;
-  const rows = await sql`SELECT created_by, audience, image_url FROM challenges WHERE id = ${id}`;
-  if (rows.length === 0) return res.status(404).json({ error: 'Challenge not found' });
-  if (rows[0].audience !== 'comunidad') return res.status(403).json({ error: 'Forbidden' });
-  const [roleRows, takenRows] = await Promise.all([
-    sql`SELECT role FROM users WHERE id = ${userId}`,
-    sql`SELECT EXISTS (SELECT 1 FROM user_challenges
-                       WHERE challenge_id = ${id} AND status = 'completed' AND user_id <> ${userId}) AS taken`,
-  ]);
-  const isAdmin = roleRows[0]?.role === 'admin';
-  if (!isAdmin && rows[0].created_by !== userId) return res.status(403).json({ error: 'Forbidden' });
-  if (!isAdmin && takenRows[0]?.taken) return res.status(409).json({ error: 'Someone has already completed it' });
-  await sql`DELETE FROM challenges WHERE id = ${id}`;
-  await deleteUploadedImages([rows[0].image_url], 'challenge');
-  return res.status(204).end();
 }
 
 /** POST /api/challenge-board/:id/books { bookId } and DELETE /api/challenge-board/:id/books/:bookId. */
@@ -1667,7 +1633,7 @@ async function handleRanking(req: VercelRequest, res: VercelResponse) {
 }
 
 // ─── Annual reading challenge ────────────────────────────────────────────────
-// «Más libros leídos del año»: every reader takes part. Finished books with end_date in the year count;
+// «El gran reto lector»: every reader takes part. Finished books with end_date in the year count;
 // the year closes on 31 December at noon (Madrid). Nothing runs on a schedule: the first request after the
 // cut-off closes it (closeAnnualYears), freezing the standings and the winner in one idempotent statement.
 
@@ -2540,7 +2506,6 @@ async function handleAdmin(req: VercelRequest, res: VercelResponse, parts: strin
   if (parts.length === 1 && m === 'GET') {
     if (resource === 'posts')      return adminListPosts(req, res, sql);
     if (resource === 'comments')   return adminListComments(req, res, sql);
-    if (resource === 'challenges') return adminListChallenges(req, res, sql);
     if (resource === 'users')      return adminListUsers(req, res, sql);
     if (resource === 'books')      return adminListBooks(req, res, sql);
     if (resource === 'actions')    return adminListActions(req, res, sql);
@@ -2554,7 +2519,6 @@ async function handleAdmin(req: VercelRequest, res: VercelResponse, parts: strin
   if (parts.length === 2 && m === 'DELETE') {
     if (resource === 'posts')      return adminDeletePost(res, sql, adminId, id);
     if (resource === 'comments')   return adminDeleteComment(res, sql, adminId, id);
-    if (resource === 'challenges') return adminDeleteChallenge(res, sql, adminId, id);
   }
   return res.status(404).json({ error: 'Not found' });
 }
@@ -2623,43 +2587,6 @@ async function adminDeleteComment(res: VercelResponse, sql: Sql, adminId: string
     sql`DELETE FROM comments WHERE id = ${id}`,
     logAction(sql, adminId, 'delete_comment', 'comment', id, { excerpt: excerpt(rows[0].content), author: rows[0].username }),
   ]);
-  return res.status(204).end();
-}
-
-async function adminListChallenges(req: VercelRequest, res: VercelResponse, sql: Sql) {
-  const { limit, offset, like } = adminPage(req);
-  const [items, countRows] = await Promise.all([
-    sql`SELECT ch.id, ch.title, ch.description, ch.created_at, ch.starts_on, ch.ends_on, ch.image_url,
-               (SELECT COUNT(*)::int FROM user_challenges uc WHERE uc.challenge_id = ch.id AND uc.status = 'completed') AS completed_count,
-               u.id AS user_id, u.username, u.display_name
-        FROM challenges ch LEFT JOIN users u ON u.id = ch.created_by
-        WHERE ch.audience = 'comunidad'
-          AND (${like}::text IS NULL OR ch.title ILIKE ${like} OR ch.description ILIKE ${like} OR u.username ILIKE ${like})
-        ORDER BY ch.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
-    sql`SELECT COUNT(*)::int AS total FROM challenges ch LEFT JOIN users u ON u.id = ch.created_by
-        WHERE ch.audience = 'comunidad'
-          AND (${like}::text IS NULL OR ch.title ILIKE ${like} OR ch.description ILIKE ${like} OR u.username ILIKE ${like})`,
-  ]);
-  return res.status(200).json({
-    items: items.map((r) => ({
-      id: r.id, title: r.title, description: r.description, createdAt: r.created_at,
-      startsOn: r.starts_on, endsOn: r.ends_on, imageUrl: r.image_url, completedCount: r.completed_count,
-      creator: adminUser(r),
-    })),
-    total: countRows[0]?.total ?? 0, limit, offset,
-  });
-}
-
-async function adminDeleteChallenge(res: VercelResponse, sql: Sql, adminId: string, id: string) {
-  const rows = await sql`SELECT id, title, audience, image_url FROM challenges WHERE id = ${id}`;
-  if (rows.length === 0) return res.status(404).json({ error: 'Challenge not found' });
-  // Narrathia's own challenges are not deleted from the panel: only the community's.
-  if (rows[0].audience !== 'comunidad') return res.status(403).json({ error: 'Only community challenges can be deleted' });
-  await sql.transaction([
-    sql`DELETE FROM challenges WHERE id = ${id}`,
-    logAction(sql, adminId, 'delete_challenge', 'challenge', id, { title: rows[0].title }),
-  ]);
-  await deleteUploadedImages([rows[0].image_url], 'challenge');
   return res.status(204).end();
 }
 

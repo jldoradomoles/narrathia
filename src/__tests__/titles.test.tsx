@@ -23,6 +23,7 @@ it.each([
   ['/biblioteca', 'Mi biblioteca'],
   ['/inicio/descubrir', 'Buscar y registrar'],
   ['/inicio/diario', 'Mi diario lector'],
+  ['/inicio/glosario', 'Glosario de Narrathia'],
 ])('%s writes its title in the font that matches the logo', async (path, title) => {
   await renderRouter('./app', { initialUrl: path });
   expect(Fonts.title).toBe('BerkshireSwash_400Regular');

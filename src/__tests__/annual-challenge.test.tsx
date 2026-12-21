@@ -44,28 +44,34 @@ function mockApi({
 }
 
 describe('Reto anual', () => {
-  it('shows its card in «Para todos» with the reader place and the leader', async () => {
+  it('shows its card with the dates, the reader place and the leader', async () => {
     mockApi();
     await renderRouter('./app', { initialUrl: '/retos' });
-    expect(await screen.findByText('Más libros leídos de 2026')).toBeTruthy();
-    expect(screen.getByText('Todos participan · se cierra el 31 de diciembre a las 12:00')).toBeTruthy();
-    expect(screen.getByText('Vas el n.º 3 con 7 libros')).toBeTruthy();
-    expect(screen.getByText('En cabeza: Ana García (12 libros)')).toBeTruthy();
-    await fireEvent.press(screen.getByText('Lectores expertos'));
-    expect(screen.queryByText('Más libros leídos de 2026')).toBeNull();
+    expect(await screen.findByText('El gran reto lector 2026')).toBeTruthy();
+    expect(screen.getByText('Reto anual')).toBeTruthy();
+    expect(screen.getByText('¿Cuántos libros conseguirás leer este año?')).toBeTruthy();
+    expect(screen.getByText('Del 1 de enero al 31 de diciembre de 2026.')).toBeTruthy();
+    expect(screen.getByText('El recuento se cerrará el 31 de diciembre a las 12:00 del mediodía.')).toBeTruthy();
+    expect(screen.getByText('Tu posición actual')).toBeTruthy();
+    expect(screen.getByText('3.º puesto')).toBeTruthy();
+    expect(screen.getByText('Has registrado 7 libros.')).toBeTruthy();
+    expect(screen.getByText('En cabeza: Ana García, con 12 libros.')).toBeTruthy();
   });
 
   it('tells a reader with no books yet', async () => {
     mockApi({ annual: { ...ANNUAL_OPEN, me: null, leader: null } });
     await renderRouter('./app', { initialUrl: '/retos' });
-    expect(await screen.findByText('Aún no has terminado ningún libro este año')).toBeTruthy();
-    expect(screen.getByText('Nadie ha terminado aún ningún libro')).toBeTruthy();
+    expect(await screen.findByText('Aún no has terminado ningún libro este año.')).toBeTruthy();
+    expect(screen.queryByText('Tu posición actual')).toBeNull();
+    expect(screen.getByText('Nadie ha terminado aún ningún libro.')).toBeTruthy();
   });
 
   it('shows the winner once closed', async () => {
     mockApi({ annual: { ...ANNUAL_OPEN, closed: true } });
     await renderRouter('./app', { initialUrl: '/retos' });
     expect(await screen.findByText('Reto cerrado · Ganador: Ana García (12 libros)')).toBeTruthy();
+    expect(screen.getByText('El recuento se cerró el 31 de diciembre a las 12:00 del mediodía.')).toBeTruthy();
+    expect(screen.getByText('Tu posición final')).toBeTruthy();
   });
 
   it('shows a closed year with no winner', async () => {
@@ -77,7 +83,7 @@ describe('Reto anual', () => {
   it('opens the standings of the year', async () => {
     const sent = mockApi();
     await renderRouter('./app', { initialUrl: '/retos' });
-    await fireEvent.press(await screen.findByText('Más libros leídos de 2026'));
+    await fireEvent.press(await screen.findByText('El gran reto lector 2026'));
     expect(await screen.findByText('Luis Pérez')).toBeTruthy();
     expect(screen.getByText('12 libros')).toBeTruthy();
     expect(screen.getByText('1 libro')).toBeTruthy();
@@ -87,7 +93,7 @@ describe('Reto anual', () => {
 
 describe('Ganador del reto anual', () => {
   const WIN = { year: 2026, books: 12 };
-  const MESSAGE = 'Has ganado el reto anual de más libros leídos de 2026 con 12 libros.';
+  const MESSAGE = 'Has ganado El gran reto lector 2026 con 12 libros.';
 
   it('celebrates the win and records it once closed', async () => {
     const sent = mockApi({ annualWin: WIN });
@@ -102,7 +108,7 @@ describe('Ganador del reto anual', () => {
   it('does not celebrate without a win', async () => {
     mockApi();
     await renderRouter('./app', { initialUrl: '/retos' });
-    await screen.findByText('Más libros leídos de 2026');
+    await screen.findByText('El gran reto lector 2026');
     expect(screen.queryByText('¡Enhorabuena!')).toBeNull();
   });
 

@@ -14,11 +14,12 @@ La barra inferior tiene cinco pestañas: **Inicio**, **Mi biblioteca**, **Retos*
 | --- | --- | --- |
 | Inicio | `/inicio` | Logo y accesos a las áreas principales |
 | Mi diario lector | `/inicio/diario` | Estadísticas del mes y entradas recientes |
-| Glosario de Narrathia | `/inicio/glosario` | Pantalla provisional («Muy pronto») |
+| Glosario de Narrathia | `/inicio/glosario` | Vocabulario personal guardado en el móvil: buscar, favoritas y borrar |
+| Añadir palabra | `/inicio/nueva-palabra` | Alta de una palabra, con búsqueda en el diccionario de la RAE |
 | Buscar y registrar | `/inicio/descubrir` | Buscador, géneros populares, destacados y cómics |
 | Mi biblioteca | `/biblioteca` | Géneros ilustrados, buscador y filtros por estado |
 | Detalle del libro | `/biblioteca/[id]` | Portada, valoración, sinopsis y progreso |
-| Retos | `/retos` | Pantalla provisional («Muy pronto») |
+| Retos | `/retos` | El reto anual, cinco retos mensuales y el ranking de Narras |
 | Comunidad | `/comunidad` | Pantalla provisional («Muy pronto») |
 | Mi perfil | `/perfil` | Avatar, nivel, estadísticas, gustos y favoritos |
 

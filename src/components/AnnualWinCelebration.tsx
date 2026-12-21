@@ -16,7 +16,7 @@ export function AnnualWinCelebration({ win, onClose }: { win: AnnualWin; onClose
             ¡Enhorabuena!
           </Text>
           <Text style={styles.text}>
-            {`Has ganado el reto anual de más libros leídos de ${win.year} con ${win.books} ${win.books === 1 ? 'libro' : 'libros'}.`}
+            {`Has ganado El gran reto lector ${win.year} con ${win.books} ${win.books === 1 ? 'libro' : 'libros'}.`}
           </Text>
           <Pressable
             accessibilityRole="button"

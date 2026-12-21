@@ -345,10 +345,11 @@ CREATE TABLE challenges (
                   'reviews_count',  -- escribir X reseñas
                   'diary_entries',  -- escribir X entradas en el diario
                   'streak_days',    -- escribir entradas en el diario X días seguidos
-                  'new_genre',      -- terminar X libros de un género que no habías leído antes
+                  'new_genre',      -- terminar X libros de un género que no habías leído en los 6 meses anteriores
                   'genre_books',    -- terminar X libros de los géneros de genre_slugs
                   'club_books',     -- terminar X libros leídos en alguno de tus clubs
                   'club_posts',     -- escribir X mensajes en el muro de tus clubs
+                  'forum_posts',    -- escribir X mensajes o comentarios en el foro (migración 010)
                   'manual'          -- el lector elige qué libros terminados cumplen el reto
                 )),
   target_value  INTEGER        NOT NULL,
@@ -358,7 +359,7 @@ CREATE TABLE challenges (
   -- monedas que otorga al completarse (también son las Narras del ranking)
   narra_tier    narra_tier     NOT NULL DEFAULT 'bronce',
   narra_quantity SMALLINT      NOT NULL DEFAULT 1 CHECK (narra_quantity > 0),
-  -- pestaña Retos (migración 004)
+  -- pestaña Retos (migración 004): solo salen los de audience 'todos' (migración 010)
   audience      TEXT           CONSTRAINT challenges_audience_check
                 CHECK (audience IN ('todos', 'expertos', 'club', 'comunidad')),  -- comunidad: migración 005
   is_monthly    BOOLEAN        NOT NULL DEFAULT false,  -- se repite cada mes
@@ -454,26 +455,16 @@ CREATE TRIGGER trg_award_coins
 INSERT INTO challenges
   (slug, title, description, type, target_value, genre_slugs, audience, is_monthly, art, sort_order, is_system, narra_tier, narra_quantity)
 VALUES
-  ('descubre-un-genero', 'Descubre un género', 'Lee un libro de un género diferente al habitual.',
-   'new_genre', 1, NULL, 'todos', true, 'books', 1, true, 'bronce', 2),
-  ('la-vuelta-al-mundo', 'La vuelta al mundo', 'Lee una historia ambientada en otro país o cultura.',
-   'manual', 1, NULL, 'todos', false, 'globe', 2, true, 'bronce', 3),
-  ('del-libro-a-la-pantalla', 'Del libro a la pantalla', 'Lee un libro que tenga adaptación (cine o serie).',
-   'manual', 1, NULL, 'todos', false, 'clapper', 3, true, 'bronce', 2),
-  ('grandes-de-la-historia', 'Grandes de la Historia', 'Lee una novela histórica o una biografía.',
-   'genre_books', 1, ARRAY['novela-historica', 'historia', 'biografia', 'autobiografia'], 'todos', false, 'laurel', 4, true, 'bronce', 3),
-  ('maraton-lector', 'Maratón lector', 'Termina 10 libros.',
-   'books_count', 10, NULL, 'expertos', false, 'stack', 1, true, 'plata', 5),
-  ('devorador-de-paginas', 'Devorador de páginas', 'Lee 3000 páginas entre todos tus libros terminados.',
-   'pages_count', 3000, NULL, 'expertos', false, 'pages', 2, true, 'plata', 5),
-  ('explorador-de-generos', 'Explorador de géneros', 'Termina libros de 6 géneros distintos.',
-   'genre_variety', 6, NULL, 'expertos', false, 'compass', 3, true, 'plata', 4),
-  ('critica-literaria', 'Crítica literaria', 'Escribe 10 reseñas de tus lecturas.',
-   'reviews_count', 10, NULL, 'expertos', false, 'quill', 4, true, 'plata', 4),
-  ('lectura-compartida', 'Lectura compartida', 'Termina un libro que se haya leído en uno de tus clubs.',
-   'club_books', 1, NULL, 'club', false, 'club', 1, true, 'bronce', 3),
-  ('voz-del-club', 'La voz del club', 'Escribe 5 mensajes en el muro de tus clubs.',
-   'club_posts', 5, NULL, 'club', false, 'chat', 2, true, 'bronce', 2);
+  ('mensual-explorador', 'Explorador de géneros', 'Atrévete con algo diferente. Lee un libro de un género que no suelas elegir.',
+   'new_genre', 1, NULL, 'todos', true, 'compass', 1, true, 'bronce', 2),
+  ('mensual-clasicos', 'Viaje a los clásicos', 'Descubre una obra imprescindible de la literatura y déjate sorprender por su historia.',
+   'genre_books', 1, ARRAY['clasicos'], 'todos', true, 'laurel', 2, true, 'bronce', 3),
+  ('mensual-critico', 'Crítico literario', 'Comparte tus opiniones: escribe y publica reseñas de los libros que lees.',
+   'reviews_count', 3, NULL, 'todos', true, 'quill', 3, true, 'plata', 4),
+  ('mensual-voz', 'Voz de Narrathia', 'Participa en los foros, comparte recomendaciones y aporta tus opiniones a la comunidad.',
+   'forum_posts', 5, NULL, 'todos', true, 'chat', 4, true, 'bronce', 2),
+  ('mensual-manga', 'Mundo manga', 'Adéntrate en el universo del manga. Lee y registra tus mangas favoritos.',
+   'genre_books', 1, ARRAY['manga'], 'todos', true, 'manga', 5, true, 'bronce', 2);
 
 -- ============================================================
 -- FASE 3 — Comunidad

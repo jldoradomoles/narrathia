@@ -60,3 +60,31 @@ jest.mock('@clerk/expo', () => ({
     user: { id: 'test-user-id', username: 'testuser' },
   }),
 }));
+
+// Files live in memory; `__files` lets a test look at them or put one there. Emptied before each test.
+const mockFiles = new Map<string, string>();
+beforeEach(() => mockFiles.clear());
+
+jest.mock('expo-file-system', () => ({
+  __files: mockFiles,
+  Paths: { document: 'file:///documents' },
+  File: class {
+    uri: string;
+    constructor(...parts: string[]) {
+      this.uri = parts.join('/');
+    }
+    get exists() {
+      return mockFiles.has(this.uri);
+    }
+    async text() {
+      return mockFiles.get(this.uri) ?? '';
+    }
+    async write(content: string) {
+      mockFiles.set(this.uri, content);
+    }
+    async move(destination: { uri: string }) {
+      mockFiles.set(destination.uri, mockFiles.get(this.uri) ?? '');
+      mockFiles.delete(this.uri);
+    }
+  },
+}));

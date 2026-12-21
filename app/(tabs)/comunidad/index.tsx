@@ -1,19 +1,19 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ClubList } from '@/components/ClubList';
 import { ForumFeed } from '@/components/ForumFeed';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
+import { SectionSwitch } from '@/components/SectionSwitch';
 import { BackButton } from '@/components/ui';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 type Section = 'foro' | 'clubs';
 
-/** Each section keeps its own colour; the one showing is filled with the darker shade, the other only outlined. */
-const SECTION_COLORS = {
-  foro: { normal: Colors.blue, selected: Colors.blueDark },
-  clubs: { normal: Colors.primary, selected: Colors.primaryDark },
-} as const;
+const SECTIONS = [
+  { value: 'foro', label: 'Foro' },
+  { value: 'clubs', label: 'Clubs' },
+] as const;
 
 /** Comunidad: the global forum or the reading clubs, chosen with the switch (`seccion=clubs` opens the clubs). */
 export default function ComunidadScreen() {
@@ -24,24 +24,7 @@ export default function ComunidadScreen() {
   const topBar = (
     <View style={styles.topBar}>
       <BackButton />
-      <View style={styles.switch}>
-        {(['foro', 'clubs'] as const).map((s) => (
-          <Pressable
-            key={s}
-            accessibilityRole="button"
-            accessibilityState={{ selected: section === s }}
-            onPress={() => choose(s)}
-            style={[
-              styles.option,
-              section === s
-                ? { backgroundColor: SECTION_COLORS[s].selected, borderColor: SECTION_COLORS[s].selected, boxShadow: Shadows.raised }
-                : { backgroundColor: Colors.card, borderColor: SECTION_COLORS[s].normal },
-            ]}
-          >
-            <Text style={[styles.optionText, section === s ? styles.optionTextActive : { color: SECTION_COLORS[s].normal }]}>{s === 'foro' ? 'Foro' : 'Clubs'}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <SectionSwitch options={SECTIONS} value={section} onChange={choose} />
       <View style={styles.side} />
     </View>
   );
@@ -130,15 +113,5 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   subtitleItalic: { fontFamily: Fonts.sansItalic },
-  switch: {
-    flex: 1,
-    flexDirection: 'row',
-    alignSelf: 'center',
-    marginHorizontal: 12,
-    gap: 10,
-  },
-  option: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: Radius.pill, borderWidth: 1.5 },
-  optionText: { fontFamily: Fonts.sansMedium, fontSize: 14 },
-  optionTextActive: { fontFamily: Fonts.sansSemiBold, color: Colors.white },
   side: { width: 40 },
 });

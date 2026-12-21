@@ -11,6 +11,7 @@ export type IconName =
   | 'trophy'
   | 'calendar'
   | 'calendarDots'
+  | 'clock'
   | 'fileText'
   | 'chevronLeft'
   | 'chevronRight'
@@ -31,7 +32,8 @@ export type IconName =
   | 'comment'
   | 'send'
   | 'trash'
-  | 'camera';
+  | 'camera'
+  | 'tag';
 
 type Props = {
   name: IconName;
@@ -134,6 +136,13 @@ function renderShape(name: IconName, color: string, fill: string) {
               <Circle cx="16" cy="15.5" r="1.3" fill={color} stroke="none" />
             </>
           )}
+        </>
+      );
+    case 'clock':
+      return (
+        <>
+          <Circle cx="12" cy="12" r="9.5" />
+          <Polyline points="12 6.5 12 12 15.5 14" />
         </>
       );
     case 'fileText':
@@ -260,6 +269,13 @@ function renderShape(name: IconName, color: string, fill: string) {
           <Polyline points="3 6 5 6 21 6" />
           <Path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
           <Path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+        </>
+      );
+    case 'tag':
+      return (
+        <>
+          <Path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z" />
+          <Circle cx="7" cy="7" r="1.2" />
         </>
       );
     case 'more':

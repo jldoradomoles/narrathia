@@ -13,6 +13,7 @@ import {
 } from '@/components/art/ProfileArt';
 import { GenreArt } from '@/components/art/GenreArt';
 import { Icon } from '@/components/Icon';
+import { ProfileBadges } from '@/components/ProfileBadges';
 import { avatarSource, isRemoteAvatar } from '@/lib/avatars';
 import { Screen } from '@/components/Screen';
 import { BackButton, QuoteMark } from '@/components/ui';
@@ -150,6 +151,13 @@ function ProfileBody() {
         <Stat art={<OpenBookStat />} value={stats.booksRead} label="libros leídos" />
         <View style={styles.statDivider} />
         <Stat art={<BookmarkStat />} value={stats.toRead} label="por leer" />
+      </View>
+
+      <View style={[styles.whiteCard, styles.badges]}>
+        <PanelHeader icon="star" title="Mis insignias" />
+        <View style={styles.panelBody}>
+          <ProfileBadges />
+        </View>
       </View>
 
       <View style={styles.columns}>
@@ -336,6 +344,7 @@ const styles = StyleSheet.create({
   statValue: { fontFamily: Fonts.serifBold, fontSize: 24, lineHeight: 28, color: Colors.text },
   statLabel: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
   statDivider: { width: 1, height: 40, backgroundColor: Colors.divider },
+  badges: { marginHorizontal: 14, marginTop: 10, borderRadius: Radius.lg, overflow: 'hidden' },
   columns: { marginHorizontal: 14, marginTop: 10, flexDirection: 'row', gap: 10 },
   notice: { marginHorizontal: 14, marginTop: 10, padding: 12, gap: 4, borderColor: Colors.primary },
   noticeTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },

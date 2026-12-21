@@ -110,10 +110,11 @@ describe('Screens', () => {
     const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
 
     /** Answers each API path with its own response. */
-    function mockApi(routes: { me?: () => Promise<unknown>; challenges?: () => Promise<unknown> }) {
+    function mockApi(routes: { me?: () => Promise<unknown>; challenges?: () => Promise<unknown>; badges?: () => Promise<unknown> }) {
       const fetchMock = jest.fn((url: string) => {
         if (url.includes('/api/users/me')) return (routes.me ?? (() => ok(ME)))();
         if (url.includes('/api/user-challenges')) return (routes.challenges ?? (() => ok(ONE_CHALLENGE)))();
+        if (url.includes('/api/badges')) return (routes.badges ?? (() => ok({ items: [] })))();
         return Promise.reject(new Error(`Unexpected request: ${url}`));
       });
       global.fetch = fetchMock as unknown as typeof fetch;
@@ -174,6 +175,32 @@ describe('Screens', () => {
         expect.stringContaining('/api/user-challenges?status=active'),
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer test-token' }) }),
       );
+    });
+
+    it('shows the badges, telling the earned ones from the missing ones', async () => {
+      mockApi({
+        badges: () => ok({ items: [{ key: 'gran-lector', count: 0 }, { key: 'explorador', count: 1 }, { key: 'critico', count: 3 }] }),
+      });
+      await open('/perfil');
+
+      expect(await screen.findByText('Mis insignias')).toBeTruthy();
+      expect(await screen.findByLabelText('Crítico, conseguida 3 veces')).toBeTruthy();
+      expect(screen.getByText('×3')).toBeTruthy();
+      expect(screen.getByLabelText('Explorador, conseguida')).toBeTruthy();
+      expect(screen.getByLabelText('Gran lector, por conseguir')).toBeTruthy();
+      expect(screen.queryByText('×1')).toBeNull();
+    });
+
+    it('offers to load the badges again without hiding the profile', async () => {
+      let fail = true;
+      mockApi({ badges: () => (fail ? Promise.reject(new Error('offline')) : ok({ items: [{ key: 'critico', count: 1 }] })) });
+      await open('/perfil');
+
+      expect(await screen.findByText('No se pudieron cargar tus insignias')).toBeTruthy();
+      expect(screen.getByText('Marta Ruiz')).toBeTruthy();
+      fail = false;
+      await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
+      expect(await screen.findByLabelText('Crítico, conseguida')).toBeTruthy();
     });
 
     it('shows the favourite genres saved by the user', async () => {

@@ -53,9 +53,10 @@ describe('admin panel entry', () => {
     mockApi();
     await renderRouter('./app', { initialUrl: '/perfil' });
     await fireEvent.press(await screen.findByRole('button', { name: 'Panel de administración' }));
-    for (const section of ['Mensajes y comentarios', 'Retos de la comunidad', 'Usuarios', 'Libros', 'Historial']) {
+    for (const section of ['Mensajes y comentarios', 'Usuarios', 'Libros', 'Historial']) {
       expect(await screen.findByRole('button', { name: new RegExp(section) })).toBeTruthy();
     }
+    expect(screen.queryByText('Retos de la comunidad')).toBeNull();
   });
 
   it('hides it from readers and keeps them out of the panel', async () => {
@@ -111,12 +112,6 @@ const C1 = {
   id: 'c1', content: 'Comentario feo', createdAt: '2026-12-17T11:00:00Z',
   post: { id: 'p9', title: null, excerpt: 'Otro mensaje' }, user: { id: 'u2', username: 'troll', displayName: 'Troll' },
 };
-const CH1 = {
-  id: 'ch1', title: 'Reto de spam', description: 'Compra aquí', createdAt: '2026-12-01T10:00:00Z',
-  startsOn: '2026-12-01', endsOn: '2026-12-31', imageUrl: null, completedCount: 0,
-  creator: { id: 'u2', username: 'troll', displayName: 'Troll' },
-};
-
 describe('content moderation', () => {
   it('deletes a post after confirming and takes it off the list', async () => {
     const sent = mockApi(ME, (url, method) => {
@@ -159,21 +154,6 @@ describe('content moderation', () => {
     await renderRouter('./app', { initialUrl: '/perfil/admin/contenido' });
     await fireEvent.changeText(await screen.findByPlaceholderText('Buscar por texto o usuario'), 'troll');
     await waitFor(() => expect(sent.some((s) => s.url.includes('/api/admin/posts?q=troll'))).toBe(true));
-  });
-});
-
-describe('challenge moderation', () => {
-  it('deletes a community challenge', async () => {
-    const sent = mockApi(ME, (url, method) => {
-      if (method === 'GET' && url.includes('/api/admin/challenges?')) return page([CH1]);
-      if (method === 'DELETE') return json(204);
-      return undefined;
-    });
-    await renderRouter('./app', { initialUrl: '/perfil/admin/retos' });
-    expect(await screen.findByText('Reto de spam')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Borrar reto Reto de spam' }));
-    await waitFor(() => expect(screen.queryByText('Reto de spam')).toBeNull());
-    expect(sent.some((s) => s.method === 'DELETE' && s.url.endsWith('/api/admin/challenges/ch1'))).toBe(true);
   });
 });
 

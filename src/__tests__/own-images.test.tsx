@@ -201,60 +201,6 @@ describe('Forum message image', () => {
   });
 });
 
-describe('Community challenge image', () => {
-  const ITEM = {
-    id: 'c9', title: 'Fantasía a tope', description: 'Lee 5 géneros distintos.', type: 'genre_variety', audience: 'comunidad',
-    isMonthly: false, art: 'compass', imageUrl: `${BLOB}/challenge/foto.jpg`, reward: 1, tier: 'bronce', target: 5, progress: 0,
-    manual: false, status: 'active', endsOn: '2027-01-15', genreNames: null,
-    createdBy: { username: 'ana', displayName: 'Ana' }, isMine: true,
-  };
-  const challengeRoutes: Route = (url, method) => {
-    if (url.endsWith('/api/genres')) return json(200, [{ id: 4, slug: 'fantasia', name: 'Fantasía' }]);
-    if (method === 'POST' && /\/api\/challenge-board\?/.test(url)) return json(201, { id: 'c9' });
-    if (url.includes('/api/challenge-board/c9')) return json(200, { item: ITEM, books: [] });
-    if (url.includes('/api/challenge-board')) return json(200, { items: [ITEM] });
-    return undefined;
-  };
-
-  it('uploads the chosen image when the challenge is created and sends its URL', async () => {
-    const sent = mockApi(challengeRoutes);
-    await renderRouter('./app', { initialUrl: '/retos/nuevo' });
-    await fireEvent.changeText(screen.getByLabelText('Título del reto'), 'Fantasía a tope');
-    await fireEvent.press(screen.getByText('Géneros distintos'));
-    await pickFromGallery('Añadir imagen');
-    expect(await screen.findByLabelText('Imagen elegida')).toBeTruthy();
-    expect(mockPick).toHaveBeenCalledWith('library', 'challenge');
-
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear reto' }));
-    await waitFor(() => expect(screen).toHavePathname('/retos/c9'));
-    expect(uploads(sent)).toEqual([{ kind: 'challenge', data: '/9j/AAAA' }]);
-    expect(sent.find((s) => s.method === 'POST' && s.url.includes('/api/challenge-board?'))?.body).toMatchObject({
-      imageUrl: `${BLOB}/challenge/nueva-x1.jpg`,
-    });
-  });
-
-  it('creates nothing when the upload fails', async () => {
-    const sent = mockApi(challengeRoutes, { uploadStatus: 500 });
-    await renderRouter('./app', { initialUrl: '/retos/nuevo' });
-    await fireEvent.changeText(screen.getByLabelText('Título del reto'), 'Fantasía a tope');
-    await fireEvent.press(screen.getByText('Géneros distintos'));
-    await pickFromGallery('Añadir imagen');
-    await screen.findByLabelText('Imagen elegida');
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear reto' }));
-    expect(await screen.findByText('No se pudo subir la imagen. Inténtalo de nuevo.')).toBeTruthy();
-    expect(sent.some((s) => s.method === 'POST' && s.url.includes('/api/challenge-board?'))).toBe(false);
-  });
-
-  it('shows the uploaded image instead of the illustration on the board and in the challenge', async () => {
-    mockApi(challengeRoutes);
-    await renderRouter('./app', { initialUrl: '/retos' });
-    await fireEvent.press(await screen.findByText('De la comunidad'));
-    await screen.findByText('Fantasía a tope');
-    expect(screen.getByTestId('challenge-photo')).toBeTruthy();
-    expect(screen.queryByTestId('challenge-art-image')).toBeNull();
-  });
-});
-
 describe('Book cover', () => {
   const BOOK_ID = '6f1c0f7e-0000-4000-8000-0000000000bb';
   const bookRoutes: Route = (url, method) => {
