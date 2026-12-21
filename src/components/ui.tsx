@@ -13,12 +13,17 @@ export function CircleButton({
   onPress,
   size = 36,
   variant = 'light',
+  borderColor,
+  iconColor = variant === 'primary' ? Colors.white : Colors.primary,
 }: {
   icon: IconName;
   label: string;
   onPress?: () => void;
   size?: number;
   variant?: 'light' | 'primary' | 'translucent';
+  /** Draws a ring of this colour around the button; none by default. */
+  borderColor?: string;
+  iconColor?: string;
 }) {
   const background =
     variant === 'primary' ? Colors.primary : variant === 'translucent' ? 'rgba(255,255,255,0.65)' : Colors.card;
@@ -38,12 +43,13 @@ export function CircleButton({
           boxShadow: variant === 'primary' ? Shadows.raised : Shadows.card,
           opacity: pressed ? 0.8 : 1,
         },
+        borderColor ? { borderWidth: 1.5, borderColor } : null,
       ]}
     >
       <Icon
         name={icon}
         size={Math.round(size / 2)}
-        color={variant === 'primary' ? Colors.white : Colors.primary}
+        color={iconColor}
         strokeWidth={2}
       />
     </Pressable>
@@ -114,12 +120,14 @@ export function Chip({
   active,
   onPress,
   tone = 'outline',
+  small = false,
   disabled = false,
 }: {
   label: string;
   active?: boolean;
   onPress?: () => void;
   tone?: 'outline' | 'soft';
+  small?: boolean;
   disabled?: boolean;
 }) {
   return (
@@ -128,6 +136,7 @@ export function Chip({
       accessibilityState={{ selected: !!active, disabled }}
       onPress={onPress}
       disabled={disabled}
+      hitSlop={small ? 4 : undefined}
       style={[
         styles.chip,
         disabled && styles.chipDisabled,
@@ -136,6 +145,7 @@ export function Chip({
           : tone === 'soft'
             ? { backgroundColor: Colors.chip, borderColor: Colors.chipBorderStrong }
             : { backgroundColor: Colors.card, borderColor: Colors.chipBorder },
+        small && styles.chipSmall,
       ]}
     >
       <Text
@@ -144,6 +154,7 @@ export function Chip({
           active
             ? { color: Colors.white, fontFamily: Fonts.sansSemiBold }
             : { color: tone === 'soft' ? Colors.primary : Colors.textSecondary },
+          small && styles.chipTextSmall,
         ]}
       >
         {label}
@@ -276,7 +287,7 @@ const styles = StyleSheet.create({
   bannerText: { fontFamily: Fonts.serifSemiBold, fontSize: 15, color: Colors.white },
   header: { height: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerCentered: { justifyContent: 'space-between' },
-  headerTitle: { fontFamily: Fonts.serifSemiBold, fontSize: 20, color: Colors.primary },
+  headerTitle: { fontFamily: Fonts.title, fontSize: 20, color: Colors.primary },
   headerTitleFlex: { flex: 1 },
   headerTitleCentered: { flex: 1, textAlign: 'center', fontSize: 19 },
   headerSpacer: { width: 36 },
@@ -290,8 +301,10 @@ const styles = StyleSheet.create({
   },
   chip: { borderRadius: Radius.pill, borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 6 },
   chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary, paddingHorizontal: 16 },
+  chipSmall: { paddingHorizontal: 10, paddingVertical: 4 },
   chipDisabled: { opacity: 0.45 },
   chipText: { fontFamily: Fonts.sansMedium, fontSize: 12 },
+  chipTextSmall: { fontSize: 10.5 },
   tag: { backgroundColor: Colors.chip, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   tagSmall: { borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
   tagText: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.primary },

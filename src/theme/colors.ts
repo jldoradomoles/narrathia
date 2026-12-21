@@ -1,6 +1,9 @@
 export const Colors = {
   primary: '#7B3548',
+  primaryDark: '#5A2333', // primary, for the selected Clubs button in Comunidad
   primaryLight: '#9B4560',
+  blue: '#3F6390', // outline of the profile and bell buttons in Inicio, and the Foro button in Comunidad
+  blueDark: '#2A4569', // blue, for the selected Foro button
   text: '#2A1218',
   textBody: '#4A2830',
   textSoft: '#5A3038',

@@ -9,6 +9,12 @@ import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 type Section = 'foro' | 'clubs';
 
+/** Each section keeps its own colour; the one showing is filled with the darker shade, the other only outlined. */
+const SECTION_COLORS = {
+  foro: { normal: Colors.blue, selected: Colors.blueDark },
+  clubs: { normal: Colors.primary, selected: Colors.primaryDark },
+} as const;
+
 /** Comunidad: the global forum or the reading clubs, chosen with the switch (`seccion=clubs` opens the clubs). */
 export default function ComunidadScreen() {
   const { seccion } = useLocalSearchParams<{ seccion?: string }>();
@@ -25,9 +31,14 @@ export default function ComunidadScreen() {
             accessibilityRole="button"
             accessibilityState={{ selected: section === s }}
             onPress={() => choose(s)}
-            style={[styles.option, section === s && styles.optionActive]}
+            style={[
+              styles.option,
+              section === s
+                ? { backgroundColor: SECTION_COLORS[s].selected, borderColor: SECTION_COLORS[s].selected, boxShadow: Shadows.raised }
+                : { backgroundColor: Colors.card, borderColor: SECTION_COLORS[s].normal },
+            ]}
           >
-            <Text style={[styles.optionText, section === s && styles.optionTextActive]}>{s === 'foro' ? 'Foro' : 'Clubs'}</Text>
+            <Text style={[styles.optionText, section === s ? styles.optionTextActive : { color: SECTION_COLORS[s].normal }]}>{s === 'foro' ? 'Foro' : 'Clubs'}</Text>
           </Pressable>
         ))}
       </View>
@@ -67,10 +78,12 @@ export default function ComunidadScreen() {
                 </View>
                 <View style={styles.ribbon}>
                   <Text accessibilityRole="header" style={styles.title}>
-                    Clubs de lectura
+                    Clubes de lectura
                   </Text>
                 </View>
-                <Text style={styles.subtitle}>Únete a un club y comenta con otros lectores el libro que leéis juntos.</Text>
+                <Text style={[styles.subtitle, styles.subtitleItalic]}>
+                  Únete a lectores con tus mismos gustos literarios, comparte tus lecturas e intercambia opiniones.
+                </Text>
               </View>
             </View>
           }
@@ -106,7 +119,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     boxShadow: Shadows.card,
   },
-  title: { fontFamily: Fonts.serifBold, fontSize: 26, color: Colors.primary, textAlign: 'center' },
+  title: { fontFamily: Fonts.title, fontSize: 26, color: Colors.primary, textAlign: 'center' },
   subtitle: {
     fontFamily: Fonts.sans,
     fontSize: 15,
@@ -116,20 +129,16 @@ const styles = StyleSheet.create({
     marginTop: 14,
     marginBottom: 16,
   },
+  subtitleItalic: { fontFamily: Fonts.sansItalic },
   switch: {
     flex: 1,
     flexDirection: 'row',
     alignSelf: 'center',
     marginHorizontal: 12,
-    backgroundColor: Colors.chip,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: Colors.chipBorder,
-    padding: 3,
+    gap: 10,
   },
-  option: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: Radius.pill },
-  optionActive: { backgroundColor: Colors.primary, boxShadow: Shadows.raised },
-  optionText: { fontFamily: Fonts.sansMedium, fontSize: 14, color: Colors.textSecondary },
+  option: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: Radius.pill, borderWidth: 1.5 },
+  optionText: { fontFamily: Fonts.sansMedium, fontSize: 14 },
   optionTextActive: { fontFamily: Fonts.sansSemiBold, color: Colors.white },
   side: { width: 40 },
 });

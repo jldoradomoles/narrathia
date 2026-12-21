@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useSignUp, useSSO } from '@clerk/expo';
+import { AuthHeader } from '@/components/AuthHeader';
 import { SignedOutOnly } from '@/components/SignedOutOnly';
 import { clerkErrorMessage } from '@/lib/clerkErrors';
 import { useFreshAttempt } from '@/lib/useFreshAttempt';
@@ -196,10 +197,7 @@ function SignUpScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.header}>
-            <Text style={styles.appTitle}>Narrathia</Text>
-            <Text style={styles.appSubtitle}>Empieza tu historia</Text>
-          </View>
+          <AuthHeader />
 
           <FormWrapper style={styles.form} onSubmit={handleSignUp}>
             <TextInput
@@ -273,19 +271,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xxxl,
   },
   header: { alignItems: 'center', marginBottom: Spacing.xxxl },
-  appTitle: {
-    fontFamily: Fonts.serifBold,
-    fontSize: 36,
-    color: Colors.primary,
-  },
-  appSubtitle: {
-    fontFamily: Fonts.sansItalic,
-    fontSize: 14,
-    color: Colors.textMuted,
-    marginTop: Spacing.xs,
-  },
   title: {
-    fontFamily: Fonts.serifSemiBold,
+    fontFamily: Fonts.title,
     fontSize: 28,
     color: Colors.text,
     textAlign: 'center',

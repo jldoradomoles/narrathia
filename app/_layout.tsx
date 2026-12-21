@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SecureStore from 'expo-secure-store';
 import { ClerkProvider, ClerkLoaded } from '@clerk/expo';
+import { BerkshireSwash_400Regular } from '@expo-google-fonts/berkshire-swash/400Regular';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_400Regular_Italic } from '@expo-google-fonts/inter/400Regular_Italic';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
@@ -29,6 +30,7 @@ const tokenCache = {
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
+    BerkshireSwash_400Regular,
     Inter_400Regular,
     Inter_400Regular_Italic,
     Inter_500Medium,

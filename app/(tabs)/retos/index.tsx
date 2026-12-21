@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     boxShadow: Shadows.card,
   },
-  title: { fontFamily: Fonts.serifBold, fontSize: 26, color: Colors.primary, textAlign: 'center' },
+  title: { fontFamily: Fonts.title, fontSize: 26, color: Colors.primary, textAlign: 'center' },
   subtitle: {
     fontFamily: Fonts.sans,
     fontSize: 15,

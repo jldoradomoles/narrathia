@@ -14,7 +14,8 @@ La barra inferior tiene cinco pestañas: **Inicio**, **Mi biblioteca**, **Retos*
 | --- | --- | --- |
 | Inicio | `/inicio` | Logo y accesos a las áreas principales |
 | Mi diario lector | `/inicio/diario` | Estadísticas del mes y entradas recientes |
-| Descubrir | `/inicio/descubrir` | Buscador, géneros populares, destacados y cómics |
+| Glosario de Narrathia | `/inicio/glosario` | Pantalla provisional («Muy pronto») |
+| Buscar y registrar | `/inicio/descubrir` | Buscador, géneros populares, destacados y cómics |
 | Mi biblioteca | `/biblioteca` | Géneros ilustrados, buscador y filtros por estado |
 | Detalle del libro | `/biblioteca/[id]` | Portada, valoración, sinopsis y progreso |
 | Retos | `/retos` | Pantalla provisional («Muy pronto») |
@@ -30,7 +31,7 @@ La barra inferior tiene cinco pestañas: **Inicio**, **Mi biblioteca**, **Retos*
 - Neon PostgreSQL como base de datos, con Drizzle + `@neondatabase/serverless` (HTTP) como ORM.
 - Clerk para autenticación de usuarios.
 - `react-native-svg`, `expo-linear-gradient` y `expo-image` para ilustraciones, degradados e imágenes.
-- Fuentes Playfair Display (títulos) e Inter (texto), desde `@expo-google-fonts`.
+- Fuentes Berkshire Swash (títulos de pantalla, a juego con el logo), Playfair Display (otros títulos) e Inter (texto), desde `@expo-google-fonts`.
 - Jest con `jest-expo` y Testing Library para las pruebas.
 
 ## Requisitos

@@ -10,7 +10,8 @@ import { BackButton, Chip, CircleButton, Cover, SectionTitle, Stars, Tag } from 
 import { openBook } from '@/lib/navigation';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
-const SECTION_SIZE = 10;
+/** Books of a genre shown at first, and added by each «Ver más»: two rows of three. */
+const PAGE_SIZE = 6;
 
 export default function DescubrirScreen() {
   const [text, setText] = useState('');
@@ -20,10 +21,8 @@ export default function DescubrirScreen() {
   const [seed] = useState(newBookSeed);
 
   const genres = useGenres();
-  // The most reviewed books; while there are no reviews, a few at random.
-  // «Más» adds the next ones; the seed keeps the random order the same from one page to the next.
-  const featured = useBookPages({ sort: 'popular', seed, genre, limit: SECTION_SIZE });
-  const manga = useBookPages({ genre: 'manga', sort: 'recent', limit: SECTION_SIZE });
+  // There is always a genre chosen: the first one until the reader picks another.
+  const selected = genre ?? (genres.state === 'ready' ? genres.data[0]?.slug : undefined);
 
   const genreChips = (list: { slug: string; name: string }[]) =>
     list.map((g) => (
@@ -31,8 +30,9 @@ export default function DescubrirScreen() {
         key={g.slug}
         label={g.name}
         tone="soft"
-        active={g.slug === genre}
-        onPress={() => setGenre((current) => (current === g.slug ? undefined : g.slug))}
+        small
+        active={g.slug === selected}
+        onPress={() => setGenre(g.slug)}
       />
     ));
 
@@ -48,7 +48,7 @@ export default function DescubrirScreen() {
           <BackButton />
           <Icon name="search" size={22} color={Colors.primary} strokeWidth={1.7} />
           <Text accessibilityRole="header" style={styles.title}>
-            Descubrir
+            Buscar y registrar
           </Text>
           <CircleButton icon="sliders" label="Filtros" />
         </View>
@@ -58,7 +58,7 @@ export default function DescubrirScreen() {
         <View style={styles.search}>
           <Icon name="search" size={20} color="#C09098" />
           <TextInput
-            placeholder="¿Qué quieres leer hoy?"
+            placeholder="¿Qué te apetece leer?"
             placeholderTextColor="#C09098"
             style={styles.searchInput}
             returnKeyType="search"
@@ -82,8 +82,11 @@ export default function DescubrirScreen() {
             <Icon name="barcode" size={18} color={Colors.primary} />
           </View>
           <View style={styles.addBody}>
-            <Text style={styles.addTitle}>¿Falta algún libro?</Text>
-            <Text style={styles.addText}>Dalo de alta escaneando su código de barras o a mano</Text>
+            <Text style={styles.addTitle}>¿Quieres añadir un libro?</Text>
+            <Text style={styles.addText}>
+              Incorpóralo a Narrathia escaneando su código de barras o introduciendo sus datos manualmente. Después,
+              crea su ficha y regístralo como una nueva lectura
+            </Text>
           </View>
           <Icon name="plus" size={18} color={Colors.primary} />
         </Pressable>
@@ -94,7 +97,7 @@ export default function DescubrirScreen() {
       ) : (
         <>
           <SectionTitle
-            title="Géneros populares"
+            title="Explora por género"
             action={allGenres ? 'Ver menos' : 'Ver todos'}
             onAction={() => setAllGenres((all) => !all)}
           />
@@ -104,7 +107,7 @@ export default function DescubrirScreen() {
                 {genreChips(genres.data)}
               </View>
             ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.genreRow}>
                 {genreChips(genres.data)}
               </ScrollView>
             )
@@ -112,46 +115,47 @@ export default function DescubrirScreen() {
             <SectionState result={genres} errorText="No se pudieron cargar los géneros" />
           )}
 
-          <SectionTitle
-            title="Destacados esta semana"
-            action={featured.hasMore ? 'Más' : undefined}
-            onAction={featured.loadMore}
-          />
-          <BookSection result={featured} empty="Todavía no hay libros de este género">
-            {(books) => (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={[styles.hRow, styles.cards]}
-              >
-                {books.map((book) => (
-                  <FeaturedCard key={book.id} book={book} />
-                ))}
-                {featured.loadingMore ? <MoreLoading /> : null}
-              </ScrollView>
-            )}
-          </BookSection>
-          {featured.moreFailed ? <Text style={styles.stateText}>No se pudieron cargar más libros</Text> : null}
-
-          <SectionTitle
-            title="Novedades en manga"
-            action={manga.hasMore ? 'Más' : undefined}
-            onAction={manga.loadMore}
-          />
-          <BookSection result={manga} empty="Aún no hay libros en esta sección">
-            {(books) => (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
-                {books.map((book) => (
-                  <RowCard key={book.id} book={book} style={styles.mangaCard} />
-                ))}
-                {manga.loadingMore ? <MoreLoading /> : null}
-              </ScrollView>
-            )}
-          </BookSection>
-          {manga.moreFailed ? <Text style={styles.stateText}>No se pudieron cargar más libros</Text> : null}
+          {selected ? <GenreBooks genre={selected} seed={seed} /> : null}
         </>
       )}
     </Screen>
+  );
+}
+
+/**
+ * The books of a genre: the most reviewed ones first and, while there are no reviews, at random.
+ * «Ver más» adds the next ones; the seed keeps the random order the same from one page to the next.
+ */
+function GenreBooks({ genre, seed }: { genre: string; seed: number }) {
+  const books = useBookPages({ sort: 'popular', seed, genre, limit: PAGE_SIZE });
+  return (
+    <>
+      <BookSection result={books} empty="Todavía no hay libros de este género">
+        {(items) => (
+          <View style={styles.bookGrid}>
+            {items.map((book) => (
+              <View key={book.id} style={styles.bookCell}>
+                <GridCard book={book} />
+              </View>
+            ))}
+          </View>
+        )}
+      </BookSection>
+      {books.moreFailed ? <Text style={styles.stateText}>No se pudieron cargar más libros</Text> : null}
+      {books.loadingMore ? (
+        <View style={styles.moreLoading}>
+          <ActivityIndicator color={Colors.primary} />
+        </View>
+      ) : books.hasMore ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={books.loadMore}
+          style={({ pressed }) => [styles.more, pressed && { opacity: 0.85 }]}
+        >
+          <Text style={styles.moreText}>Ver más</Text>
+        </Pressable>
+      ) : null}
+    </>
   );
 }
 
@@ -210,23 +214,14 @@ function SectionState({ result, errorText }: { result: Loaded<unknown>; errorTex
   );
 }
 
-/** The spinner at the end of a row while «Más» loads the next books. */
-function MoreLoading() {
-  return (
-    <View style={styles.moreLoading}>
-      <ActivityIndicator color={Colors.primary} />
-    </View>
-  );
-}
-
-function FeaturedCard({ book }: { book: BookSummary }) {
+function GridCard({ book }: { book: BookSummary }) {
   const rating = ratingOf(book.avgRating);
   return (
     <Pressable accessibilityRole="button" onPress={() => openBook(book.id, 'inicio')} style={styles.bookCard}>
-      <Cover colors={coverColors(book.id)} uri={book.coverUrl} height={100} radius={0} iconSize={34} />
+      <Cover colors={coverColors(book.id)} uri={book.coverUrl} height={135} radius={0} iconSize={34} />
       <View style={styles.bookBody}>
-        <Text style={styles.bookTitle}>{book.title}</Text>
-        <Text style={styles.bookAuthor}>{book.author}</Text>
+        <Text numberOfLines={2} style={styles.bookTitle}>{book.title}</Text>
+        <Text numberOfLines={1} style={styles.bookAuthor}>{book.author}</Text>
         {rating ? (
           <View style={styles.bookStars}>
             <Stars value={rating} size={11} gap={2} />
@@ -237,10 +232,10 @@ function FeaturedCard({ book }: { book: BookSummary }) {
   );
 }
 
-function RowCard({ book, style }: { book: BookSummary; style?: object }) {
+function RowCard({ book }: { book: BookSummary }) {
   const genre = book.genres[0];
   return (
-    <Pressable accessibilityRole="button" onPress={() => openBook(book.id, 'inicio')} style={[styles.rowCard, style]}>
+    <Pressable accessibilityRole="button" onPress={() => openBook(book.id, 'inicio')} style={styles.rowCard}>
       <Cover
         colors={coverColors(book.id)}
         uri={book.coverUrl}
@@ -266,7 +261,7 @@ function RowCard({ book, style }: { book: BookSummary; style?: object }) {
 }
 
 const styles = StyleSheet.create({
-  addWrap: { paddingHorizontal: 16, paddingBottom: 6 },
+  addWrap: { paddingHorizontal: 16, paddingBottom: 20 },
   add: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -291,7 +286,7 @@ const styles = StyleSheet.create({
   addTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.text },
   addText: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.textMuted, marginTop: 2 },
   header: { height: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { flex: 1, fontFamily: Fonts.serifSemiBold, fontSize: 20, color: Colors.primary },
+  title: { flex: 1, fontFamily: Fonts.title, fontSize: 20, color: Colors.primary },
   searchWrap: { paddingHorizontal: 16, paddingBottom: 14 },
   search: {
     height: 50,
@@ -307,16 +302,37 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, fontFamily: Fonts.sans, fontSize: 15, color: Colors.text, paddingVertical: 0 },
   searchDivider: { width: 1, height: 24, backgroundColor: Colors.divider },
-  hRow: { paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
-  genreGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
-  cards: { gap: 12, paddingBottom: 16 },
-  moreLoading: { width: 60, alignItems: 'center', justifyContent: 'center' },
+  genreRow: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16, gap: 8 },
+  genreGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 16,
+    gap: 8,
+  },
+  // Three columns: each cell's padding makes the 10 px gaps, and 11 + 5 the 16 px side margins.
+  bookGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 11, paddingBottom: 8 },
+  bookCell: { width: '33.33%', padding: 5 },
+  more: {
+    height: 40,
+    alignSelf: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+    paddingHorizontal: 28,
+    borderRadius: Radius.pill,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.card,
+  },
+  moreText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.primary },
+  moreLoading: { height: 40, marginBottom: 16, alignItems: 'center', justifyContent: 'center' },
   results: { paddingHorizontal: 16, paddingBottom: 16, gap: 10 },
   state: { minHeight: 48, paddingHorizontal: 16, paddingBottom: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
   stateText: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted, paddingHorizontal: 16, paddingBottom: 14 },
   retry: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.primary },
   bookCard: {
-    width: 130,
+    flex: 1,
     backgroundColor: Colors.card,
     borderRadius: Radius.lg,
     borderWidth: 1,
@@ -324,7 +340,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     boxShadow: Shadows.card,
   },
-  bookBody: { padding: 10 },
+  bookBody: { padding: 8 },
   bookTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 11.5, lineHeight: 15, color: Colors.text, marginBottom: 3 },
   bookAuthor: { fontFamily: Fonts.sans, fontSize: 10.5, color: Colors.textMuted },
   bookStars: { marginTop: 6 },
@@ -337,7 +353,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     boxShadow: Shadows.card,
   },
-  mangaCard: { width: 160 },
   rowBody: { flex: 1, padding: 10 },
   rowTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.text },
   rowAuthor: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted, marginTop: 2 },

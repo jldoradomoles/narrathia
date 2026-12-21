@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { Colors } from '@/theme';
 
 jest.setTimeout(15000);
 
@@ -8,24 +9,43 @@ async function open(path: string) {
 }
 
 describe('Screens', () => {
-  it('Inicio shows the six areas and Descubrir', async () => {
+  it('Inicio shows the six areas and Buscar y registrar', async () => {
     await open('/inicio');
     for (const label of [
       'Retos de lectura',
-      'Mis logros',
-      'Club de lectura',
+      'Clubes de lectura',
       'Comunidad lectora',
-      'Diario lector',
-      'Descubrir',
+      'Mi diario lector',
+      'Glosario de Narrathia',
+      'Buscar y registrar',
     ]) {
       expect(screen.getByText(label)).toBeTruthy();
+    }
+    expect(screen.queryByText('Mis logros')).toBeNull();
+  });
+
+  it('Inicio draws the profile and bell icons in blue, with a blue border', async () => {
+    expect(Colors.blue).toBe('#3F6390');
+    await open('/inicio');
+    for (const name of ['Perfil', 'Notificaciones']) {
+      const button = screen.getByRole('button', { name });
+      expect(JSON.stringify(button.toJSON())).toContain(`"stroke":"${Colors.blue}"`);
+      expect(button).toHaveStyle({ borderWidth: 1.5, borderColor: Colors.blue });
+    }
+  });
+
+  it('Inicio labels its areas in a large text', async () => {
+    await open('/inicio');
+    for (const label of ['Retos de lectura', 'Buscar y registrar']) {
+      expect(screen.getByText(label)).toHaveStyle({ fontSize: 15 });
     }
   });
 
   it('Inicio draws each area with its picture', async () => {
     await open('/inicio');
-    for (const key of ['biblioteca', 'retos', 'logros', 'club', 'comunidad', 'diario', 'descubrir']) {
-      expect(screen.getByTestId(`home-icon-${key}`, { includeHiddenElements: true })).toBeTruthy();
+    for (const key of ['biblioteca', 'retos', 'club', 'comunidad', 'diario', 'glosario', 'descubrir']) {
+      const icon = screen.getByTestId(`home-icon-${key}`, { includeHiddenElements: true });
+      expect(JSON.stringify(icon.toJSON())).toContain('ExpoImage');
     }
   });
 

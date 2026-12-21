@@ -8,10 +8,10 @@ import { Colors, Fonts, Radius, Shadows } from '@/theme';
 const HOME_IMAGES = {
   biblioteca: require('../../../assets/images/home/mi_biblioteca.webp'),
   retos: require('../../../assets/images/home/retos_de_lectura.webp'),
-  logros: require('../../../assets/images/home/mis_logros.webp'),
   club: require('../../../assets/images/home/club_de_lectura.webp'),
   comunidad: require('../../../assets/images/home/comunidad_lectora.webp'),
   diario: require('../../../assets/images/home/diario_lector.webp'),
+  glosario: require('../../../assets/images/home/glosario.webp'),
   descubrir: require('../../../assets/images/home/descubrir.webp'),
 } satisfies Record<string, ImageSource>;
 
@@ -20,10 +20,10 @@ type HomeIcon = keyof typeof HOME_IMAGES;
 const AREAS: { label: string; icon: HomeIcon; href: Href }[] = [
   { label: 'Mi biblioteca', icon: 'biblioteca', href: '/biblioteca' },
   { label: 'Retos de lectura', icon: 'retos', href: '/retos' },
-  { label: 'Mis logros', icon: 'logros', href: '/perfil' },
-  { label: 'Club de lectura', icon: 'club', href: { pathname: '/comunidad', params: { seccion: 'clubs' } } },
+  { label: 'Clubes de lectura', icon: 'club', href: { pathname: '/comunidad', params: { seccion: 'clubs' } } },
   { label: 'Comunidad lectora', icon: 'comunidad', href: '/comunidad' },
-  { label: 'Diario lector', icon: 'diario', href: '/inicio/diario' },
+  { label: 'Mi diario lector', icon: 'diario', href: '/inicio/diario' },
+  { label: 'Glosario de Narrathia', icon: 'glosario', href: '/inicio/glosario' },
 ];
 
 export default function InicioScreen() {
@@ -31,8 +31,15 @@ export default function InicioScreen() {
   return (
     <Screen>
       <View style={styles.topBar}>
-        <CircleButton icon="user" label="Perfil" size={40} onPress={() => router.navigate('/perfil')} />
-        <CircleButton icon="bell" label="Notificaciones" size={40} />
+        <CircleButton
+          icon="user"
+          label="Perfil"
+          size={40}
+          iconColor={Colors.blue}
+          borderColor={Colors.blue}
+          onPress={() => router.navigate('/perfil')}
+        />
+        <CircleButton icon="bell" label="Notificaciones" size={40} iconColor={Colors.blue} borderColor={Colors.blue} />
       </View>
 
       <View style={styles.logoBox}>
@@ -58,7 +65,7 @@ export default function InicioScreen() {
           style={({ pressed }) => [styles.tileBase, styles.tileWide, pressed && styles.pressed]}
         >
           <HomeImage icon="descubrir" size={40} />
-          <Text style={styles.tileText}>Descubrir</Text>
+          <Text style={styles.tileText}>Buscar y registrar</Text>
         </Pressable>
       </View>
     </Screen>
@@ -103,7 +110,7 @@ const styles = StyleSheet.create({
   logo: { width: 220, height: 184 },
   grid: { paddingHorizontal: 16, gap: 10 },
   row: { flexDirection: 'row', gap: 10 },
-  tile: { flex: 1, height: 92 },
+  tile: { flex: 1, minHeight: 112, paddingHorizontal: 6, paddingVertical: 8 },
   tileBase: {
     borderRadius: Radius.lg,
     backgroundColor: Colors.card,
@@ -114,7 +121,7 @@ const styles = StyleSheet.create({
     gap: 4,
     boxShadow: Shadows.card,
   },
-  tileWide: { height: 60, flexDirection: 'row', gap: 8 },
-  tileText: { fontFamily: Fonts.sansMedium, fontSize: 12, color: Colors.text, textAlign: 'center' },
+  tileWide: { minHeight: 64, flexDirection: 'row', gap: 8 },
+  tileText: { fontFamily: Fonts.sansMedium, fontSize: 15, color: Colors.text, textAlign: 'center' },
   pressed: { opacity: 0.85 },
 });

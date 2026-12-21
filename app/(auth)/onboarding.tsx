@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
   },
   header: { alignItems: 'center', marginBottom: Spacing.xxxl },
   title: {
-    fontFamily: Fonts.serifBold,
+    fontFamily: Fonts.title,
     fontSize: 32,
     color: Colors.text,
   },

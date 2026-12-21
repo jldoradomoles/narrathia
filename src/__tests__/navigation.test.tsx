@@ -54,7 +54,7 @@ describe('Navigation', () => {
     const tabs = find((screen as unknown as { getRouterState(): Nav }).getRouterState());
     expect(tabs?.routeNames).toEqual(TABS);
     const inicio = tabs?.routes?.find((r) => r.name === 'inicio');
-    expect(inicio?.state?.routeNames).toEqual(['index', 'diario', 'descubrir', 'nuevo-libro']);
+    expect(inicio?.state?.routeNames).toEqual(['index', 'diario', 'glosario', 'descubrir', 'nuevo-libro']);
     expect(inicio?.state?.routes?.map((r) => r.name)).toEqual(['index', 'diario']);
   });
 
@@ -74,14 +74,22 @@ describe('Navigation', () => {
 
   it('opens the reading diary from the Inicio grid', async () => {
     await renderRouter('./app', { initialUrl: '/inicio' });
-    await fireEvent.press(screen.getByText('Diario lector'));
+    await fireEvent.press(screen.getByText('Mi diario lector'));
     expect(screen).toHavePathname('/inicio/diario');
     expect(screen.getByText('Mi diario lector')).toBeTruthy();
   });
 
-  it('opens Descubrir from the Inicio grid', async () => {
+  it('opens the glossary from the Inicio grid', async () => {
     await renderRouter('./app', { initialUrl: '/inicio' });
-    await fireEvent.press(screen.getByText('Descubrir'));
+    await fireEvent.press(screen.getByText('Glosario de Narrathia'));
+    expect(screen).toHavePathname('/inicio/glosario');
+    expect(screen.getByText('Muy pronto')).toBeTruthy();
+  });
+
+  it('opens Buscar y registrar from the Inicio grid', async () => {
+    await renderRouter('./app', { initialUrl: '/inicio' });
+    await fireEvent.press(screen.getByText('Buscar y registrar'));
     expect(screen).toHavePathname('/inicio/descubrir');
+    expect(screen.getByRole('header', { name: 'Buscar y registrar' })).toBeTruthy();
   });
 });

@@ -58,7 +58,7 @@ export default function AnnualChallengeScreen() {
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: 20, paddingBottom: 28 },
   hero: { alignItems: 'center', gap: 4, marginTop: 8, marginBottom: 20 },
-  title: { fontFamily: Fonts.serifBold, fontSize: 24, color: Colors.primary, textAlign: 'center', marginTop: 6 },
+  title: { fontFamily: Fonts.title, fontSize: 24, color: Colors.primary, textAlign: 'center', marginTop: 6 },
   subtitle: { fontFamily: Fonts.sansMedium, fontSize: 13, color: Colors.textMuted, textAlign: 'center' },
   line: { fontFamily: Fonts.sans, fontSize: 15, lineHeight: 21, color: Colors.textBody, textAlign: 'center' },
   status: { paddingVertical: 16, alignItems: 'center', gap: 6 },

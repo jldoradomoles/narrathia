@@ -1,5 +1,6 @@
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, StyleSheet, type AlertButton } from 'react-native';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { Colors } from '@/theme';
 
 jest.setTimeout(20000);
 
@@ -126,14 +127,32 @@ describe('Comunidad', () => {
     expect(screen.queryByText('El Foro de Narrathia')).toBeNull();
   });
 
-  it('opens on the clubs from Inicio’s Club de lectura', async () => {
+  it('fills only the button of the section showing and outlines the other in its colour', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/comunidad' });
+    const look = (name: string) => {
+      const { backgroundColor, borderColor } = StyleSheet.flatten(screen.getByRole('button', { name }).props.style);
+      const { color } = StyleSheet.flatten(screen.getByText(name).props.style);
+      return { backgroundColor, borderColor, color };
+    };
+    const filled = (shade: string) => ({ backgroundColor: shade, borderColor: shade, color: Colors.white });
+    const outlined = (shade: string) => ({ backgroundColor: Colors.card, borderColor: shade, color: shade });
+    await screen.findByText('El Foro de Narrathia');
+    expect([look('Foro'), look('Clubs')]).toEqual([filled(Colors.blueDark), outlined(Colors.primary)]);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Clubs' }));
+    await screen.findByText('Mis clubs');
+    expect([look('Foro'), look('Clubs')]).toEqual([outlined(Colors.blue), filled(Colors.primaryDark)]);
+  });
+
+  it('opens on the clubs from Inicio’s Clubes de lectura', async () => {
     mockApi();
     await renderRouter('./app', { initialUrl: '/inicio' });
     await fireEvent.press(screen.getByRole('tab', { name: 'Comunidad' }));
     expect(screen.getByText('El Foro de Narrathia')).toBeTruthy();
     await fireEvent.press(screen.getByRole('tab', { name: 'Inicio' }));
 
-    await fireEvent.press(screen.getByText('Club de lectura'));
+    await fireEvent.press(screen.getByText('Clubes de lectura'));
 
     expect(await screen.findByText('Mis clubs')).toBeTruthy();
   });

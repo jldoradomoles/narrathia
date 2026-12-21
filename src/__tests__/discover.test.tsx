@@ -4,6 +4,7 @@ import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-librar
 jest.setTimeout(15000);
 
 const GENRES = [
+  { id: 3, slug: 'aventuras', name: 'Aventuras' },
   { id: 1, slug: 'misterio', name: 'Misterio' },
   { id: 2, slug: 'romantica', name: 'Romántica' },
 ];
@@ -28,16 +29,6 @@ const SOMBRA = {
   ratingCount: 0,
   genres: [{ slug: 'misterio', name: 'Misterio' }],
 };
-const NARUTO = {
-  id: '6f1c0f7e-0000-4000-8000-000000000003',
-  title: 'Naruto 1',
-  author: 'Masashi Kishimoto',
-  type: 'manga',
-  coverUrl: null,
-  avgRating: null,
-  ratingCount: 0,
-  genres: [{ slug: 'manga', name: 'Manga' }],
-};
 
 const page = (items: unknown[]) => ({ items, total: items.length, limit: 10, offset: 0 });
 const ok = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
@@ -54,7 +45,6 @@ function mockApi(override?: (url: string) => Promise<unknown> | undefined) {
     const custom = override?.(url);
     if (custom) return custom;
     if (url.includes('/api/genres')) return ok(GENRES);
-    if (url.includes('/api/books?') && url.includes('genre=manga')) return ok(page([NARUTO]));
     if (url.includes('/api/books?') && url.includes('genre=misterio')) return ok(page([SOMBRA]));
     if (url.includes('/api/books?') && url.includes('q=')) return ok(page([SOMBRA]));
     if (url.includes('/api/books?')) return ok(page([ALQUIMISTA]));
@@ -75,30 +65,39 @@ async function open(path: string) {
 }
 
 describe('Descubrir', () => {
-  it('shows genres, the most reviewed books and the newest manga from the API', async () => {
+  it('explores by genre, with the first genre already chosen', async () => {
     const fetchMock = mockApi();
     await open('/inicio/descubrir');
 
     expect(await screen.findByText('El alquimista')).toBeTruthy();
-    expect(screen.getByText('Novedades en manga')).toBeTruthy();
-    expect(await screen.findByText('Naruto 1')).toBeTruthy();
-    expect(await screen.findByText('Misterio')).toBeTruthy();
-    expect(screen.getByText('Romántica')).toBeTruthy();
+    expect(screen.getByText('Explora por género')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Aventuras', selected: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Misterio', selected: false })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Romántica', selected: false })).toBeTruthy();
     expect(screen.getByLabelText('4.5 de 5 estrellas')).toBeTruthy();
-    expect(screen.getAllByText('Manga').length).toBeGreaterThan(0);
 
-    const urls = requested(fetchMock);
-    expect(urls).toContainEqual(expect.stringContaining('/api/books?sort=popular'));
-    expect(urls).toContainEqual(expect.stringMatching(/\/api\/books\?.*genre=manga.*sort=recent|sort=recent.*genre=manga/));
+    // Every request for books is for the chosen genre.
+    const books = requested(fetchMock).filter((u) => u.includes('/api/books?'));
+    expect(books.length).toBeGreaterThan(0);
+    for (const url of books) expect(url).toContain('genre=aventuras');
   });
 
-  it('says so when there is no manga yet', async () => {
-    mockApi((url) => (url.includes('genre=manga') ? ok(page([])) : undefined));
+  it('no longer has the popular genres, featured and new manga sections', async () => {
+    mockApi();
     await open('/inicio/descubrir');
-    expect(await screen.findByText('Aún no hay libros en esta sección')).toBeTruthy();
+    await screen.findByText('El alquimista');
+    expect(screen.queryByText('Géneros populares')).toBeNull();
+    expect(screen.queryByText(/Destacados/)).toBeNull();
+    expect(screen.queryByText(/Novedades/)).toBeNull();
   });
 
-  it('filters the featured books by the chosen genre', async () => {
+  it('says so when the genre has no books', async () => {
+    mockApi((url) => (url.includes('genre=aventuras') ? ok(page([])) : undefined));
+    await open('/inicio/descubrir');
+    expect(await screen.findByText('Todavía no hay libros de este género')).toBeTruthy();
+  });
+
+  it('shows the books of another genre when it is chosen, and keeps it chosen if pressed again', async () => {
     const fetchMock = mockApi();
     await open('/inicio/descubrir');
 
@@ -106,10 +105,14 @@ describe('Descubrir', () => {
     expect(await screen.findByText('La sombra del viento')).toBeTruthy();
     expect(screen.queryByText('El alquimista')).toBeNull();
     expect(requested(fetchMock)).toContainEqual(expect.stringContaining('genre=misterio'));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Misterio' }));
+    expect(screen.getByRole('button', { name: 'Misterio', selected: true })).toBeTruthy();
+    expect(screen.getByText('La sombra del viento')).toBeTruthy();
   });
 
-  it('adds more featured books each time «Más» is pressed', async () => {
-    const books = Array.from({ length: 25 }, (_, i) => ({
+  it('shows six books and adds six more each time «Ver más» is pressed', async () => {
+    const books = Array.from({ length: 15 }, (_, i) => ({
       ...SOMBRA,
       id: `6f1c0f7e-0000-4000-8000-1000000000${String(i).padStart(2, '0')}`,
       title: `Libro ${i + 1}`,
@@ -117,69 +120,44 @@ describe('Descubrir', () => {
     const fetchMock = mockApi((url) => {
       if (!url.includes('sort=popular')) return undefined;
       const offset = Number(/offset=(\d+)/.exec(url)?.[1] ?? 0);
-      return ok({ items: books.slice(offset, offset + 10), total: books.length, limit: 10, offset });
+      return ok({ items: books.slice(offset, offset + 6), total: books.length, limit: 6, offset });
     });
     await open('/inicio/descubrir');
-    expect(await screen.findByText('Libro 10')).toBeTruthy();
-    expect(screen.queryByText('Libro 11')).toBeNull();
+    expect(await screen.findByText('Libro 6')).toBeTruthy();
+    expect(screen.queryByText('Libro 7')).toBeNull();
 
-    await fireEvent.press(screen.getAllByRole('button', { name: 'Más' })[0]);
-    expect(await screen.findByText('Libro 20')).toBeTruthy();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Ver más' })[0]);
+    expect(await screen.findByText('Libro 12')).toBeTruthy();
     expect(screen.getByText('Libro 1')).toBeTruthy();
 
-    await fireEvent.press(screen.getAllByRole('button', { name: 'Más' })[0]);
-    expect(await screen.findByText('Libro 25')).toBeTruthy();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Ver más' })[0]);
+    expect(await screen.findByText('Libro 15')).toBeTruthy();
     expect(screen.getByText('Libro 1')).toBeTruthy();
     // Nothing left to load: the button goes away.
-    expect(screen.queryAllByRole('button', { name: 'Más' })).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: 'Ver más' })).toHaveLength(0);
 
     const popular = requested(fetchMock).filter((u) => u.includes('sort=popular'));
     const seeds = new Set(popular.map((u) => /seed=(\d+)/.exec(u)?.[1]));
     expect(seeds.size).toBe(1);
     expect([...seeds][0]).toBeDefined();
-    expect(popular.map((u) => /offset=(\d+)/.exec(u)?.[1] ?? '0')).toEqual(['0', '10', '20']);
+    expect(popular.map((u) => /offset=(\d+)/.exec(u)?.[1] ?? '0')).toEqual(['0', '6', '12']);
+    for (const url of popular) expect(url).toContain('limit=6');
   });
 
-  it('adds more manga each time its «Más» is pressed', async () => {
-    const books = Array.from({ length: 15 }, (_, i) => ({
-      ...NARUTO,
-      id: `6f1c0f7e-0000-4000-8000-2000000000${String(i).padStart(2, '0')}`,
-      title: `Manga ${i + 1}`,
-    }));
-    const fetchMock = mockApi((url) => {
-      if (!url.includes('genre=manga')) return undefined;
-      const offset = Number(/offset=(\d+)/.exec(url)?.[1] ?? 0);
-      return ok({ items: books.slice(offset, offset + 10), total: books.length, limit: 10, offset });
-    });
-    await open('/inicio/descubrir');
-    expect(await screen.findByText('Manga 10')).toBeTruthy();
-    expect(screen.queryByText('Manga 11')).toBeNull();
-
-    // The featured books fit in one page, so the only «Más» left is the manga one.
-    expect(screen.getAllByRole('button', { name: 'Más' })).toHaveLength(1);
-    await fireEvent.press(screen.getByRole('button', { name: 'Más' }));
-    expect(await screen.findByText('Manga 15')).toBeTruthy();
-    expect(screen.getByText('Manga 1')).toBeTruthy();
-    expect(screen.queryAllByRole('button', { name: 'Más' })).toHaveLength(0);
-
-    const manga = requested(fetchMock).filter((u) => u.includes('genre=manga'));
-    expect(manga.map((u) => /offset=(\d+)/.exec(u)?.[1] ?? '0')).toEqual(['0', '10']);
-  });
-
-  it('keeps the featured books when more cannot be loaded', async () => {
+  it('keeps the books when more cannot be loaded', async () => {
     mockApi((url) => {
       if (!url.includes('sort=popular')) return undefined;
       if (url.includes('offset=')) return status(500);
-      return ok({ items: [ALQUIMISTA], total: 30, limit: 10, offset: 0 });
+      return ok({ items: [ALQUIMISTA], total: 30, limit: 6, offset: 0 });
     });
     await open('/inicio/descubrir');
     expect(await screen.findByText('El alquimista')).toBeTruthy();
 
-    await fireEvent.press(screen.getAllByRole('button', { name: 'Más' })[0]);
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Ver más' })[0]);
     expect(await screen.findByText('No se pudieron cargar más libros')).toBeTruthy();
     expect(screen.getByText('El alquimista')).toBeTruthy();
-    // The manga fit in one page, so the only «Más» is the featured one, still there to try again.
-    expect(screen.getAllByRole('button', { name: 'Más' })).toHaveLength(1);
+    // «Ver más» is still there to try again.
+    expect(screen.getAllByRole('button', { name: 'Ver más' })).toHaveLength(1);
   });
 
   it('shows every genre at once with «Ver todos» and goes back with «Ver menos»', async () => {
@@ -205,13 +183,13 @@ describe('Descubrir', () => {
     await open('/inicio/descubrir');
     await screen.findByText('El alquimista');
 
-    const input = screen.getByPlaceholderText('¿Qué quieres leer hoy?');
+    const input = screen.getByPlaceholderText('¿Qué te apetece leer?');
     await fireEvent.changeText(input, 'zafón');
     await fireEvent(input, 'submitEditing');
 
     expect(await screen.findByText('Resultados')).toBeTruthy();
     expect(await screen.findByText('La sombra del viento')).toBeTruthy();
-    expect(screen.queryByText('Destacados esta semana')).toBeNull();
+    expect(screen.queryByText('Explora por género')).toBeNull();
     expect(requested(fetchMock)).toContainEqual(expect.stringContaining(`q=${encodeURIComponent('zafón')}`));
   });
 
@@ -220,7 +198,7 @@ describe('Descubrir', () => {
     await open('/inicio/descubrir');
     await screen.findByText('El alquimista');
 
-    const input = screen.getByPlaceholderText('¿Qué quieres leer hoy?');
+    const input = screen.getByPlaceholderText('¿Qué te apetece leer?');
     await fireEvent.changeText(input, 'xyz');
     await fireEvent(input, 'submitEditing');
 
@@ -229,13 +207,13 @@ describe('Descubrir', () => {
 
   it('offers a retry when a section cannot be loaded', async () => {
     let fail = true;
-    mockApi((url) => (url.includes('genre=manga') && fail ? Promise.reject(new Error('offline')) : undefined));
+    mockApi((url) => (url.includes('genre=aventuras') && fail ? Promise.reject(new Error('offline')) : undefined));
     await open('/inicio/descubrir');
 
     expect(await screen.findByText('No se pudieron cargar los libros')).toBeTruthy();
     fail = false;
     await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('Naruto 1')).toBeTruthy();
+    expect(await screen.findByText('El alquimista')).toBeTruthy();
   });
 
   it('opens the book loaded from the API', async () => {
@@ -252,7 +230,7 @@ describe('Descubrir', () => {
 
   it('goes straight back to Descubrir from a second book, without passing through the first', async () => {
     mockApi((url) =>
-      url.endsWith(`/api/books/${NARUTO.id}`) ? ok({ ...NARUTO, synopsis: 'Un ninja.', pageCount: 190 }) : undefined,
+      url.endsWith(`/api/books/${SOMBRA.id}`) ? ok({ ...SOMBRA, synopsis: 'Un libro olvidado.', pageCount: 576 }) : undefined,
     );
     await open('/inicio/descubrir');
 
@@ -261,8 +239,9 @@ describe('Descubrir', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Volver' }));
     expect(screen).toHavePathname('/inicio/descubrir');
 
-    await fireEvent.press(await screen.findByText('Naruto 1'));
-    expect(screen).toHavePathname(`/biblioteca/${NARUTO.id}`);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Misterio' }));
+    await fireEvent.press(await screen.findByText('La sombra del viento'));
+    expect(screen).toHavePathname(`/biblioteca/${SOMBRA.id}`);
     await fireEvent.press(await screen.findByRole('button', { name: 'Volver' }));
     expect(screen).toHavePathname('/inicio/descubrir');
 
