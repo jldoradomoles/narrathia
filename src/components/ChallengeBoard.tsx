@@ -64,14 +64,14 @@ function ChallengeCards({ items, annual }: { items: BoardChallenge[]; annual?: A
 }
 
 /** The bar and «progress/target» of a challenge. */
-export function ChallengeProgress({ challenge }: { challenge: BoardChallenge }) {
+export function ChallengeProgress({ challenge, fontSize = 13 }: { challenge: BoardChallenge; fontSize?: number }) {
   const ratio = challenge.target > 0 ? Math.min(challenge.progress / challenge.target, 1) : 0;
   return (
     <View style={styles.progressRow}>
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${Math.max(ratio, 0.04) * 100}%` }]} />
       </View>
-      <Text style={styles.progressText}>{`${challenge.progress}/${challenge.target}`}</Text>
+      <Text style={[styles.progressText, { fontSize }]}>{`${challenge.progress}/${challenge.target}`}</Text>
     </View>
   );
 }
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   track: { flex: 1, height: 8, borderRadius: Radius.pill, backgroundColor: Colors.track, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: Radius.pill, backgroundColor: Colors.primary },
-  progressText: { fontFamily: Fonts.sansMedium, fontSize: 13, color: Colors.textSecondary },
+  progressText: { fontFamily: Fonts.sansMedium, color: Colors.textSecondary },
   done: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
   doneText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.primary },
   reward: { alignItems: 'center', gap: 2 },

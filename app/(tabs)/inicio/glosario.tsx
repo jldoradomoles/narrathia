@@ -45,7 +45,7 @@ export default function GlosarioScreen() {
             Glosario de Narrathia
           </Text>
           <View style={styles.underline} />
-          <Text style={styles.motto}>Aquí viven tus palabras. Guárdalas, explícalas y hazlas tuyas</Text>
+          <Text style={styles.motto}>«Aquí viven tus palabras. Guárdalas, explícalas y hazlas tuyas.»</Text>
         </View>
       </View>
       <View style={styles.search}>
@@ -103,13 +103,6 @@ export default function GlosarioScreen() {
   const header = (
     <View style={styles.header}>
       <BackButton />
-      <Image
-        source={require('../../../assets/images/logo-wordmark.webp')}
-        style={styles.logo}
-        contentFit="contain"
-        accessibilityLabel="Narrathia"
-      />
-      <View style={styles.headerSpacer} />
     </View>
   );
 
@@ -213,10 +206,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
   },
-  headerSpacer: { width: 36 },
-  logo: { width: 150, height: 48 },
   content: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
   intro: { gap: 14, paddingTop: 4 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 14 },

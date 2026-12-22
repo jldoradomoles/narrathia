@@ -112,7 +112,7 @@ describe('Screens', () => {
     function mockApi(routes: { me?: () => Promise<unknown>; challenges?: () => Promise<unknown>; badges?: () => Promise<unknown> }) {
       const fetchMock = jest.fn((url: string) => {
         if (url.includes('/api/users/me')) return (routes.me ?? (() => ok(ME)))();
-        if (url.includes('/api/challenge-board/c-1')) return ok({ item: challenge({}), books: [] });
+        if (/challenge-board\/c-[12]/.test(url)) return ok({ item: challenge({}), books: [] });
         if (url.includes('/api/challenge-board')) return (routes.challenges ?? (() => ok(BOARD)))();
         if (url.includes('/api/badges')) return (routes.badges ?? (() => ok({ items: [] })))();
         return Promise.reject(new Error(`Unexpected request: ${url}`));
@@ -141,6 +141,50 @@ describe('Screens', () => {
         expect.stringContaining('/api/users/me'),
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer test-token' }) }),
       );
+    });
+
+    it('shows the read and pending books in two tinted tiles', async () => {
+      mockApi({});
+      await open('/perfil');
+
+      expect(await screen.findByLabelText('25 leídos')).toHaveStyle({ backgroundColor: Colors.primaryTint });
+      expect(screen.getByLabelText('7 pendientes')).toHaveStyle({ backgroundColor: Colors.blueTint });
+      expect(screen.getByText('Leídos')).toBeTruthy();
+      expect(screen.getByText('Pendientes')).toBeTruthy();
+      expect(screen.queryByText('por leer')).toBeNull();
+    });
+
+    it('has no Narrathia logo at the top', async () => {
+      mockApi({});
+      await open('/perfil');
+      await screen.findByText('Mis insignias');
+      expect(screen.getByText('Editar perfil')).toBeTruthy();
+      expect(screen.queryByLabelText('Narrathia')).toBeNull();
+    });
+
+    it('writes its small texts at the size of «Leídos» and «Pendientes»', async () => {
+      mockApi({});
+      await open('/perfil');
+      await screen.findByText('Mundo manga');
+      await screen.findByText('Gana el reto anual');
+
+      for (const text of [
+        'Leídos', 'Editar perfil', '@martalee', 'Leo de noche y en el tren', 'Mi nivel de lectura', 'Mente curiosa',
+        'Mis insignias', 'Gran lector', 'Gana el reto anual', 'Mis gustos literarios', 'Fantasía',
+        'Mis retos', '2.º puesto · 9 libros', '1/3', 'Completado',
+      ]) {
+        expect(screen.getByText(text)).toHaveStyle({ fontSize: 14 });
+      }
+    });
+
+    it('draws the icons of badges, tastes and challenges on an ivory disc', async () => {
+      mockApi({});
+      await open('/perfil');
+      await screen.findByText('Mis insignias');
+
+      for (const icon of ['medal', 'heart', 'star']) {
+        expect(screen.getByTestId(`panel-icon-${icon}`)).toHaveStyle({ backgroundColor: Colors.background, width: 22, height: 22 });
+      }
     });
 
     it('invites the user to add a favourite quote when the bio is empty', async () => {
@@ -193,6 +237,41 @@ describe('Screens', () => {
       expect(screen.getByLabelText('Explorador, conseguida')).toBeTruthy();
       expect(screen.getByLabelText('Gran lector, por conseguir')).toBeTruthy();
       expect(screen.queryByText('×1')).toBeNull();
+    });
+
+    it.each([
+      ['Explorador, conseguida', '/retos/c-1'],
+      ['Crítico, por conseguir', '/retos/c-2'],
+      ['Gran lector, por conseguir', '/retos/anual'],
+    ])('the badge "%s" opens its challenge and goes back to the profile', async (name, path) => {
+      const fetchMock = mockApi({
+        badges: () => ok({ items: [{ key: 'explorador', count: 1 }] }),
+        challenges: () => ok({
+          ...BOARD,
+          items: [
+            challenge({ title: 'Explorador de géneros', type: 'new_genre' }),
+            challenge({ id: 'c-2', title: 'Crítico literario', type: 'reviews_count' }),
+          ],
+        }),
+      });
+      await open('/perfil');
+      await screen.findByText('Explorador de géneros');
+      // The badges and «Mis retos» share one request.
+      expect(fetchMock.mock.calls.filter(([url]) => url.includes('/api/challenge-board?'))).toHaveLength(1);
+      await fireEvent.press(await screen.findByRole('button', { name }));
+      expect(screen).toHavePathname(path);
+      await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
+      expect(screen).toHavePathname('/perfil');
+    });
+
+    it('a badge opens the Retos tab when the challenges could not be loaded', async () => {
+      mockApi({
+        badges: () => ok({ items: [{ key: 'critico', count: 1 }] }),
+        challenges: () => Promise.reject(new Error('offline')),
+      });
+      await open('/perfil');
+      await fireEvent.press(await screen.findByRole('button', { name: 'Crítico, conseguida' }));
+      expect(screen).toHavePathname('/retos');
     });
 
     it('offers to load the badges again without hiding the profile', async () => {

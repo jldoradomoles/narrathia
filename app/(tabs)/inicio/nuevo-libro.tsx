@@ -274,8 +274,20 @@ export default function NewBookScreen() {
     <Screen header={<ScreenHeader title="Dar de alta un libro" icon="plus" />}>
       <View style={styles.pad}>
         <View accessibilityRole="tablist" style={styles.tabs}>
-          <ModeTab icon="barcode" label="Escanear código" active={mode === 'scan'} onPress={() => setMode('scan')} />
-          <ModeTab icon="edit" label="Introducir a mano" active={mode === 'manual'} onPress={() => setMode('manual')} />
+          <ModeTab
+            icon="barcode"
+            label="Escanear código"
+            tone={MODE_TONES.scan}
+            active={mode === 'scan'}
+            onPress={() => setMode('scan')}
+          />
+          <ModeTab
+            icon="edit"
+            label="Introducir a mano"
+            tone={MODE_TONES.manual}
+            active={mode === 'manual'}
+            onPress={() => setMode('manual')}
+          />
         </View>
 
         {existing ? (
@@ -333,17 +345,44 @@ export default function NewBookScreen() {
   );
 }
 
-function ModeTab({ icon, label, active, onPress }: { icon: IconName; label: string; active: boolean; onPress: () => void }) {
+/** The same colours as the sections of Comunidad (`SectionSwitch`): scanning blue, typing by hand wine. */
+const MODE_TONES = {
+  scan: { normal: Colors.blue, selected: Colors.blueDark },
+  manual: { normal: Colors.primary, selected: Colors.primaryDark },
+} as const;
+
+type ModeTone = (typeof MODE_TONES)[keyof typeof MODE_TONES];
+
+/** The open mode is filled with the darker shade; the other only has the border and text of its colour. */
+function ModeTab({
+  icon,
+  label,
+  tone,
+  active,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  tone: ModeTone;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const color = active ? Colors.white : tone.normal;
   return (
     <Pressable
       accessibilityRole="tab"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
       onPress={onPress}
-      style={[styles.tab, active && styles.tabActive]}
+      style={[
+        styles.tab,
+        active
+          ? { backgroundColor: tone.selected, borderColor: tone.selected, boxShadow: Shadows.raised }
+          : { backgroundColor: Colors.card, borderColor: tone.normal },
+      ]}
     >
-      <Icon name={icon} size={16} color={active ? Colors.white : Colors.primary} />
-      <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
+      <Icon name={icon} size={16} color={color} />
+      <Text style={[styles.tabText, { color }, active && styles.tabTextActive]}>{label}</Text>
     </Pressable>
   );
 }
@@ -740,27 +779,19 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   pad: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
   block: { marginTop: 14 },
-  tabs: {
-    flexDirection: 'row',
-    gap: 6,
-    padding: 4,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.chip,
-    borderWidth: 1,
-    borderColor: Colors.cardBorder,
-  },
+  tabs: { flexDirection: 'row', gap: 10 },
   tab: {
     flex: 1,
     height: 40,
     borderRadius: Radius.pill,
+    borderWidth: 1.5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
   },
-  tabActive: { backgroundColor: Colors.primary, boxShadow: Shadows.raised },
-  tabText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.primary },
-  tabTextActive: { color: Colors.white },
+  tabText: { fontFamily: Fonts.sansMedium, fontSize: 13 },
+  tabTextActive: { fontFamily: Fonts.sansSemiBold },
   cameraFrame: {
     height: 280,
     borderRadius: Radius.lg,

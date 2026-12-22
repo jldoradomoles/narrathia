@@ -1,5 +1,5 @@
-import { Image } from 'expo-image';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
+import { Colors } from '@/theme';
 
 const GOLD = '#C6A66B';
 const GOLD_LIGHT = '#D4B87A';
@@ -115,23 +115,22 @@ export function FeatherHeart() {
   );
 }
 
+/** The open book of the «Leídos» tile. */
 export function OpenBookStat() {
   return (
-    <Image
-      source={require('../../../assets/images/stats/books-read.png')}
-      style={{ width: 31, height: 24 }}
-      contentFit="contain"
-    />
+    <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke={Colors.primary} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M12 7v14" />
+      <Path d="M3 18a1 1 0 01-1-1V4a1 1 0 011-1h5a4 4 0 014 4 4 4 0 014-4h5a1 1 0 011 1v13a1 1 0 01-1 1h-6a3 3 0 00-3 3 3 3 0 00-3-3z" />
+    </Svg>
   );
 }
 
+/** The bookmark of the «Pendientes» tile. */
 export function BookmarkStat() {
   return (
-    <Image
-      source={require('../../../assets/images/stats/to-read.png')}
-      style={{ width: 22, height: 28 }}
-      contentFit="contain"
-    />
+    <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke={Colors.blueDark} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M20 21l-8-5-8 5V5a2 2 0 012-2h12a2 2 0 012 2z" />
+    </Svg>
   );
 }
 

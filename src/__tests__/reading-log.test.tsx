@@ -140,12 +140,24 @@ describe('Registro de lectura', () => {
     expect(screen.getByText('Clásico')).toBeTruthy();
     expect(screen.getByText('96')).toBeTruthy();
     expect(screen.getByText('Reseña personal')).toBeTruthy();
-    expect(screen.getByText('¿Qué te ha parecido esta historia?')).toBeTruthy();
-    for (const level of ['No me gustó', 'Regular', 'Me gustó', 'Me encantó', 'Inolvidable']) {
+    expect(screen.getByText('¿Qué te ha parecido esta lectura?')).toBeTruthy();
+    for (const level of ['No me ha gustado', 'No es para mí', 'Me ha gustado', 'Me ha encantado', 'Inolvidable']) {
       expect(screen.getByRole('radio', { name: new RegExp(`^${level}`) })).toBeTruthy();
     }
     expect(screen.queryByText(/Premio/)).toBeNull();
     expect(screen.queryByText(/Personajes/)).toBeNull();
+  });
+
+  it('draws each rating level with its own illustration, which already carries its label and stars', async () => {
+    mockApi();
+    await openLog();
+    for (const rating of [1, 2, 3, 4, 5]) {
+      // Hidden from screen readers: the radio already says the level.
+      expect(screen.getByTestId(`rating-art-${rating}`, { includeHiddenElements: true })).toBeTruthy();
+    }
+    // The label is inside the picture, not drawn again as text.
+    expect(screen.queryByText('Inolvidable')).toBeNull();
+    expect(screen.queryByText('No me ha gustado')).toBeNull();
   });
 
   it('saves a finished reading with its review and goes back to the book', async () => {
@@ -194,7 +206,7 @@ describe('Registro de lectura', () => {
 
     expect(await screen.findByText('02/11/2026')).toBeTruthy();
     expect(screen.getByDisplayValue('Me hizo pensar mucho.')).toBeTruthy();
-    expect(screen.getByRole('radio', { name: /^Me encantó/ })).toBeSelected();
+    expect(screen.getByRole('radio', { name: /^Me ha encantado/ })).toBeSelected();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar registro' }));
 
@@ -224,9 +236,9 @@ describe('Registro de lectura', () => {
     await openLog();
 
     expect(screen.getByLabelText('Reseña personal').props.value).toBe('');
-    expect(screen.getByRole('radio', { name: /^Me encantó/ })).not.toBeSelected();
+    expect(screen.getByRole('radio', { name: /^Me ha encantado/ })).not.toBeSelected();
 
-    await fireEvent.press(screen.getByRole('radio', { name: /^Me gustó/ }));
+    await fireEvent.press(screen.getByRole('radio', { name: /^Me ha gustado/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar registro' }));
     await screen.findByRole('button', { name: 'Leyendo' });
     // One request: the API saves the review of whoever is signed in, never someone else's.
@@ -272,7 +284,7 @@ describe('Registro de lectura', () => {
     mockApi({ failWrites: true });
     await openLog();
 
-    await fireEvent.press(screen.getByRole('radio', { name: /^Me gustó/ }));
+    await fireEvent.press(screen.getByRole('radio', { name: /^Me ha gustado/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar registro' }));
 
     expect(await screen.findByText('No se pudo guardar el registro. Inténtalo de nuevo.')).toBeTruthy();

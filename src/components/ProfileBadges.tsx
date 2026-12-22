@@ -1,6 +1,8 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useBadges, type BadgeKey } from '@/api/badges';
+import type { BoardChallenge } from '@/api/challenges';
 import { CHALLENGE_IMAGES, Crown } from '@/components/art/ChallengeArt';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius } from '@/theme';
@@ -14,8 +16,19 @@ const BADGES: { key: BadgeKey; name: string; hint: string }[] = [
 const timesLabel = (count: number) =>
   count === 0 ? 'por conseguir' : count === 1 ? 'conseguida' : `conseguida ${count} veces`;
 
-/** The badges of the profile: the earned ones in colour, with how many times; the missing ones faded, with how to get them. */
-export function ProfileBadges() {
+/** The type of the challenge that gives each badge; only one challenge of the board has it. */
+const CHALLENGE_TYPE: Partial<Record<BadgeKey, string>> = { explorador: 'new_genre', critico: 'reviews_count' };
+
+/** Opens the challenge that gives a badge, or the Retos tab while the board is not loaded. */
+function openChallenge(key: BadgeKey, challenges: BoardChallenge[]) {
+  const challengeId = challenges.find((c) => c.type === CHALLENGE_TYPE[key])?.id;
+  if (key === 'gran-lector') router.push({ pathname: '/retos/anual', params: { fromTab: 'perfil' } });
+  else if (challengeId) router.push({ pathname: '/retos/[id]', params: { id: challengeId, fromTab: 'perfil' } });
+  else router.navigate('/retos');
+}
+
+/** The badges of the profile: the earned ones in colour, with how many times; the missing ones faded, with how to get them. Each one opens its challenge. */
+export function ProfileBadges({ challenges }: { challenges: BoardChallenge[] }) {
   const badges = useBadges();
   useRefreshOnFocus(badges.refresh);
 
@@ -37,11 +50,12 @@ export function ProfileBadges() {
       {BADGES.map(({ key, name, hint }) => {
         const count = badges.data.items.find((b) => b.key === key)?.count ?? 0;
         return (
-          <View
+          <Pressable
             key={key}
-            accessible
+            accessibilityRole="button"
             accessibilityLabel={`${name}, ${timesLabel(count)}`}
-            style={[styles.badge, count === 0 && styles.badgeMissing]}
+            onPress={() => openChallenge(key, challenges)}
+            style={({ pressed }) => [styles.badge, count === 0 && styles.badgeMissing, pressed && { opacity: 0.7 }]}
           >
             <View style={[styles.art, count === 0 && styles.artMissing]}>
               <BadgeArt badge={key} />
@@ -49,7 +63,7 @@ export function ProfileBadges() {
             <Text style={[styles.name, count === 0 && styles.nameMissing]}>{name}</Text>
             {count === 0 ? <Text style={styles.hint}>{hint}</Text> : null}
             {count > 1 ? <Text style={styles.times}>{`×${count}`}</Text> : null}
-          </View>
+          </Pressable>
         );
       })}
     </View>
@@ -85,11 +99,11 @@ const styles = StyleSheet.create({
   // expo-image has no greyscale: a faint drawing on a plain tile reads as not earned yet.
   artMissing: { opacity: 0.25 },
   image: { width: 46, height: 46 },
-  name: { fontFamily: Fonts.serifBold, fontSize: 13, color: Colors.primary, textAlign: 'center' },
+  name: { fontFamily: Fonts.serifBold, fontSize: 14, color: Colors.primary, textAlign: 'center' },
   nameMissing: { color: Colors.textMuted },
-  hint: { fontFamily: Fonts.sans, fontSize: 10, lineHeight: 13, color: Colors.textMuted, textAlign: 'center' },
-  times: { fontFamily: Fonts.sansSemiBold, fontSize: 12, color: Colors.textSecondary },
+  hint: { fontFamily: Fonts.sans, fontSize: 14, lineHeight: 18, color: Colors.textMuted, textAlign: 'center' },
+  times: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.textSecondary },
   status: { paddingVertical: 14, alignItems: 'center', gap: 6 },
-  message: { fontFamily: Fonts.sansItalic, fontSize: 11, color: Colors.textMuted, textAlign: 'center' },
-  retry: { fontFamily: Fonts.sansSemiBold, fontSize: 12, color: Colors.primary },
+  message: { fontFamily: Fonts.sansItalic, fontSize: 14, color: Colors.textMuted, textAlign: 'center' },
+  retry: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
 });

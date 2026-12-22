@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
+import { useChallengeBoard } from '@/api/challenges';
 import { levelStars, useMe, type Me } from '@/api/me';
 import {
   BookmarkStat,
@@ -15,6 +16,7 @@ import { Icon } from '@/components/Icon';
 import { ProfileBadges } from '@/components/ProfileBadges';
 import { ProfileChallenges } from '@/components/ProfileChallenges';
 import { avatarSource, isRemoteAvatar } from '@/lib/avatars';
+import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Screen } from '@/components/Screen';
 import { BackButton, QuoteMark } from '@/components/ui';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
@@ -31,12 +33,6 @@ export default function PerfilScreen() {
           <Text style={styles.editPillText}>Editar perfil</Text>
         </Pressable>
       </View>
-      <Image
-        source={require('../../../assets/images/logo-wordmark.webp')}
-        style={styles.wordmark}
-        contentFit="contain"
-        accessibilityLabel="Narrathia"
-      />
 
       <ProfileBody />
     </Screen>
@@ -45,6 +41,9 @@ export default function PerfilScreen() {
 
 function ProfileBody() {
   const me = useMe();
+  // Shared by «Mis insignias», which opens the challenge of each badge, and «Mis retos».
+  const board = useChallengeBoard();
+  useRefreshOnFocus(board.refresh);
 
   // Coming back to the profile (e.g. after editing it) reloads it without hiding what is shown.
   const { refresh } = me;
@@ -146,29 +145,28 @@ function ProfileBody() {
       ) : null}
 
       <View style={[styles.whiteCard, styles.stats]}>
-        <Stat art={<OpenBookStat />} value={stats.booksRead} label="libros leídos" />
-        <View style={styles.statDivider} />
-        <Stat art={<BookmarkStat />} value={stats.toRead} label="por leer" />
+        <Stat art={<OpenBookStat />} value={stats.booksRead} label="Leídos" color={Colors.primary} tint={Colors.primaryTint} />
+        <Stat art={<BookmarkStat />} value={stats.toRead} label="Pendientes" color={Colors.blueDark} tint={Colors.blueTint} />
       </View>
 
       <View testID="profile-badges" style={[styles.whiteCard, styles.panel]}>
-        <PanelHeader icon="star" title="Mis insignias" />
+        <PanelHeader icon="medal" title="Mis insignias" color={Colors.gold} />
         <View style={styles.panelBody}>
-          <ProfileBadges />
+          <ProfileBadges challenges={board.state === 'ready' ? board.data.items : []} />
         </View>
       </View>
 
       <View testID="profile-tastes" style={[styles.whiteCard, styles.panel]}>
-        <PanelHeader icon="heart" title="Mis gustos literarios" />
+        <PanelHeader icon="heart" title="Mis gustos literarios" color={Colors.primary} />
         <View style={[styles.panelBody, styles.tastes]}>
           <FavoriteGenres genres={favoriteGenres} />
         </View>
       </View>
 
       <View testID="profile-challenges" style={[styles.whiteCard, styles.panel]}>
-        <PanelHeader icon="star" title="Mis retos" />
+        <PanelHeader icon="star" title="Mis retos" color={Colors.gold} />
         <View style={styles.panelBody}>
-          <ProfileChallenges />
+          <ProfileChallenges board={board} />
         </View>
       </View>
 
@@ -188,14 +186,13 @@ function ProfileBody() {
   );
 }
 
-function Stat({ art, value, label }: { art: React.ReactNode; value: number; label: string }) {
+/** A tinted tile with an icon, a number and what it counts. */
+function Stat({ art, value, label, color, tint }: { art: React.ReactNode; value: number; label: string; color: string; tint: string }) {
   return (
-    <View style={styles.stat}>
+    <View accessible accessibilityLabel={`${value} ${label.toLowerCase()}`} style={[styles.stat, { backgroundColor: tint }]}>
       {art}
-      <View>
-        <Text style={styles.statValue}>{value}</Text>
-        <Text style={styles.statLabel}>{label}</Text>
-      </View>
+      <Text style={[styles.statValue, { color }]}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
@@ -220,8 +217,10 @@ function FavoriteGenres({ genres }: { genres: Me['favoriteGenres'] }) {
         <View key={g.slug} style={styles.taste}>
           <GenreArt genre={g.slug} />
           <View style={styles.tasteFooter}>
-            <Icon name="book" size={11} color={Colors.primary} />
-            <Text style={styles.tasteLabel}>{g.name}</Text>
+            {/* A long single word («Contemporánea») shrinks to fit instead of breaking in the middle. */}
+            <Text numberOfLines={g.name.includes(' ') ? 2 : 1} adjustsFontSizeToFit style={styles.tasteLabel}>
+              {g.name}
+            </Text>
           </View>
         </View>
       ))}
@@ -229,10 +228,13 @@ function FavoriteGenres({ genres }: { genres: Me['favoriteGenres'] }) {
   );
 }
 
-function PanelHeader({ icon, title }: { icon: 'heart' | 'star'; title: string }) {
+/** The wine header of a panel. Its icon is drawn in `color` on an ivory disc, to stand out on the wine. */
+function PanelHeader({ icon, title, color }: { icon: 'heart' | 'star' | 'medal'; title: string; color: string }) {
   return (
     <LinearGradient colors={[Colors.primary, Colors.primaryLight]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.panelHeader}>
-      <Icon name={icon} size={13} color={Colors.white} filled strokeWidth={2} />
+      <View testID={`panel-icon-${icon}`} style={styles.panelIcon}>
+        <Icon name={icon} size={14} color={color} filled strokeWidth={2} />
+      </View>
       <View style={styles.flex}>
         <Text style={styles.panelTitle}>{title}</Text>
       </View>
@@ -249,7 +251,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  wordmark: { width: 156, height: 52, alignSelf: 'center' },
   editPill: {
     height: 34,
     paddingHorizontal: 11,
@@ -260,7 +261,7 @@ const styles = StyleSheet.create({
     gap: 5,
     boxShadow: Shadows.raised,
   },
-  editPillText: { fontFamily: Fonts.sansSemiBold, fontSize: 11, color: Colors.white },
+  editPillText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.white },
   hero: { paddingHorizontal: 14, paddingTop: 8, alignItems: 'center' },
   avatar: { width: 112, height: 112 },
   avatarClip: { width: 112, height: 112, borderRadius: 56, overflow: 'hidden' },
@@ -282,7 +283,7 @@ const styles = StyleSheet.create({
     boxShadow: Shadows.raised,
   },
   name: { fontFamily: Fonts.serifBold, fontSize: 21, color: Colors.text, marginTop: 8, textAlign: 'center' },
-  handle: { fontFamily: Fonts.sans, fontSize: 11.5, color: Colors.textMuted, marginTop: 1 },
+  handle: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.textMuted, marginTop: 1 },
   whiteCard: {
     backgroundColor: Colors.card,
     borderRadius: Radius.md,
@@ -292,38 +293,36 @@ const styles = StyleSheet.create({
   },
   bio: { alignSelf: 'stretch', marginTop: 10, paddingVertical: 10, paddingLeft: 10, paddingRight: 30 },
   quote: { position: 'absolute', top: 7, left: 7 },
-  bioText: { fontFamily: Fonts.sansItalic, fontSize: 13, lineHeight: 19, color: Colors.textBody, paddingLeft: 16 },
+  bioText: { fontFamily: Fonts.sansItalic, fontSize: 14, lineHeight: 20, color: Colors.textBody, paddingLeft: 16 },
   bioPlaceholder: { color: Colors.textMuted },
   bioDeco: { position: 'absolute', right: 7, bottom: 6, flexDirection: 'row', alignItems: 'center', gap: 3 },
   level: { alignSelf: 'stretch', marginTop: 10, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  levelLabel: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
-  levelName: { fontFamily: Fonts.serifBold, fontSize: 13, color: Colors.primary },
+  levelLabel: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.textMuted },
+  levelName: { fontFamily: Fonts.serifBold, fontSize: 14, color: Colors.primary },
   levelStars: { flexDirection: 'row', gap: 2, marginTop: 2 },
   stats: {
     marginHorizontal: 14,
     marginTop: 10,
     borderRadius: Radius.lg,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
+    padding: 10,
     flexDirection: 'row',
-    alignItems: 'center',
+    gap: 10,
   },
-  // Both halves share the width equally so the divider sits exactly in the middle.
-  stat: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
-  statValue: { fontFamily: Fonts.serifBold, fontSize: 24, lineHeight: 28, color: Colors.text },
-  statLabel: { fontFamily: Fonts.sans, fontSize: 10, color: Colors.textMuted },
-  statDivider: { width: 1, height: 40, backgroundColor: Colors.divider },
+  stat: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 14, paddingHorizontal: 8, borderRadius: Radius.md },
+  statValue: { fontFamily: Fonts.sansBold, fontSize: 28, lineHeight: 34 },
+  statLabel: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.textSecondary },
   panel: { marginHorizontal: 14, marginTop: 10, borderRadius: Radius.lg, overflow: 'hidden' },
   notice: { marginHorizontal: 14, marginTop: 10, padding: 12, gap: 4, borderColor: Colors.primary },
   noticeTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
-  noticeText: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.text },
+  noticeText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.text },
   adminRow: { marginHorizontal: 14, marginTop: 10, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   adminText: { flex: 1, fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.text },
   // The wine header runs under the body, whose rounded top corners overlap it like a tab.
   panelHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 7,
+    minHeight: 40 + Radius.md,
     paddingHorizontal: 10,
     paddingTop: 9,
     paddingBottom: 9 + Radius.md,
@@ -335,7 +334,15 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: Radius.md,
     borderTopRightRadius: Radius.md,
   },
-  panelTitle: { fontFamily: Fonts.sansBold, fontSize: 13, lineHeight: 17, color: Colors.white },
+  panelIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.background, // ivory
+  },
+  panelTitle: { fontFamily: Fonts.sansBold, fontSize: 14, lineHeight: 18, color: Colors.white },
   tastes: { padding: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   // The genre cards of Mi biblioteca, at the size of the panel.
   taste: {
@@ -347,7 +354,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.cardBorder,
     boxShadow: Shadows.card,
   },
-  tasteFooter: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 6 },
+  tasteFooter: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 2, paddingVertical: 6 },
   chooseTastes: {
     flex: 1,
     minHeight: 120,
@@ -359,10 +366,10 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: Colors.chipBorderStrong,
   },
-  chooseTastesText: { fontFamily: Fonts.sansSemiBold, fontSize: 12, color: Colors.primary, textAlign: 'center' },
-  tasteLabel: { flexShrink: 1, fontFamily: Fonts.sansMedium, fontSize: 10, lineHeight: 12, color: Colors.text },
+  chooseTastesText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary, textAlign: 'center' },
+  tasteLabel: { fontFamily: Fonts.sansMedium, fontSize: 14, lineHeight: 17, color: Colors.text, textAlign: 'center' },
   profileStatus: { marginTop: 40, alignItems: 'center', gap: 12 },
-  profileError: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.textMuted },
+  profileError: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.textMuted },
   retryButton: {
     height: 36,
     paddingHorizontal: 18,
@@ -371,5 +378,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     boxShadow: Shadows.raised,
   },
-  retryText: { fontFamily: Fonts.sansSemiBold, fontSize: 12, color: Colors.white },
+  retryText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.white },
 });

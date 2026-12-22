@@ -53,8 +53,14 @@ describe('Glosario', () => {
   it('presents itself and invites to add the first word', async () => {
     await open();
     expect(screen.getByRole('header', { name: 'Glosario de Narrathia' })).toBeTruthy();
-    expect(screen.getByText('Aquí viven tus palabras. Guárdalas, explícalas y hazlas tuyas')).toBeTruthy();
+    expect(screen.getByText('«Aquí viven tus palabras. Guárdalas, explícalas y hazlas tuyas.»')).toBeTruthy();
     expect(await screen.findByText('Aún no has guardado ninguna palabra.')).toBeTruthy();
+  });
+
+  it('has no Narrathia logo above its own title', async () => {
+    await open();
+    expect(screen.getByRole('button', { name: 'Volver' })).toBeTruthy();
+    expect(screen.queryByLabelText('Narrathia')).toBeNull();
   });
 
   it('shows the saved words in alphabetical order with their details', async () => {

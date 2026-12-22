@@ -24,16 +24,26 @@ it.each([
   ['/inicio/descubrir', 'Buscar y registrar'],
   ['/inicio/diario', 'Mi diario lector'],
   ['/inicio/glosario', 'Glosario de Narrathia'],
-])('%s writes its title in the font that matches the logo', async (path, title) => {
+])('%s writes its title in the title font', async (path, title) => {
   await renderRouter('./app', { initialUrl: path });
-  expect(Fonts.title).toBe('BerkshireSwash_400Regular');
+  expect(Fonts.title).toBe('Almendra_700Bold');
   const header = screen.getByRole('header', { name: title });
   expect(StyleSheet.flatten(header.props.style).fontFamily).toBe(Fonts.title);
 });
 
-it('presents the clubs with a subtitle in italics', async () => {
-  await renderRouter('./app', { initialUrl: '/comunidad?seccion=clubs' });
-  expect(
-    fontOf('Únete a lectores con tus mismos gustos literarios, comparte tus lecturas e intercambia opiniones.'),
-  ).toBe(Fonts.sansItalic);
+it.each([
+  ['/comunidad', '«Comparte, comenta, pregunta y recomienda lo que quieras sobre tus lecturas.»'],
+  [
+    '/comunidad?seccion=clubs',
+    '«Únete a lectores con tus mismos gustos literarios, comparte tus lecturas e intercambia opiniones.»',
+  ],
+  ['/retos', '«Elige un reto y disfruta leyendo.»'],
+  ['/retos?seccion=ranking', '«Cada lectura tiene su recompensa. ¡Consigue Narras y conquista el ranking!»'],
+  [
+    '/inicio/descubrir',
+    '«Incorpóralo a Narrathia escaneando su código de barras o introduciendo sus datos manualmente. Después, crea su ficha y regístralo como una nueva lectura.»',
+  ],
+])('%s presents its subtitle between angle quotes, in italics', async (path, subtitle) => {
+  await renderRouter('./app', { initialUrl: path });
+  expect(fontOf(subtitle)).toBe(Fonts.sansItalic);
 });

@@ -73,7 +73,8 @@ describe('El Foro', () => {
     await openForum();
     expect(screen.getByText('El Foro de Narrathia')).toBeTruthy();
     expect(screen.getByPlaceholderText('Escribe un mensaje...')).toBeTruthy();
-    for (const label of ['Todos', 'Recomendaciones', 'Preguntas', 'Varios']) expect(screen.getByText(label)).toBeTruthy();
+    for (const label of ['Todos', 'Recomendaciones', 'Preguntas']) expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.queryByText('Varios')).toBeNull();
     expect(await screen.findByText('Clotilde R.')).toBeTruthy();
     expect(screen.getByText('¿Alguien me recomienda una novela histórica?')).toBeTruthy();
     expect(screen.getByText('12')).toBeTruthy();

@@ -84,8 +84,8 @@ export default function DescubrirScreen() {
           <View style={styles.addBody}>
             <Text style={styles.addTitle}>¿Quieres añadir un libro?</Text>
             <Text style={styles.addText}>
-              Incorpóralo a Narrathia escaneando su código de barras o introduciendo sus datos manualmente. Después,
-              crea su ficha y regístralo como una nueva lectura
+              «Incorpóralo a Narrathia escaneando su código de barras o introduciendo sus datos manualmente. Después,
+              crea su ficha y regístralo como una nueva lectura.»
             </Text>
           </View>
           <Icon name="plus" size={18} color={Colors.primary} />
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
   },
   addBody: { flex: 1 },
   addTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.text },
-  addText: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.textMuted, marginTop: 2 },
+  addText: { fontFamily: Fonts.sansItalic, fontSize: 13, lineHeight: 18, color: Colors.text, marginTop: 2 },
   header: { height: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { flex: 1, fontFamily: Fonts.title, fontSize: 20, color: Colors.primary },
   searchWrap: { paddingHorizontal: 16, paddingBottom: 14 },

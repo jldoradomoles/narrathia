@@ -1,19 +1,15 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { useChallengeBoard, type AnnualSummary, type BoardChallenge } from '@/api/challenges';
+import type { AnnualSummary, useChallengeBoard, BoardChallenge } from '@/api/challenges';
 import { annualTitle } from '@/components/AnnualChallenge';
 import { ChallengeProgress } from '@/components/ChallengeBoard';
 import { ChallengeArt, Crown } from '@/components/art/ChallengeArt';
 import { Icon } from '@/components/Icon';
-import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts } from '@/theme';
 
 /** The challenges of the Retos tab in the profile, with the reader's progress. Each one opens its page. */
-export function ProfileChallenges() {
-  const board = useChallengeBoard();
-  useRefreshOnFocus(board.refresh);
-
+export function ProfileChallenges({ board }: { board: ReturnType<typeof useChallengeBoard> }) {
   if (board.state === 'loading') {
     return <ActivityIndicator color={Colors.primary} style={styles.status} accessibilityLabel="Cargando tus retos" />;
   }
@@ -71,7 +67,7 @@ function ChallengeRow({ challenge, divided }: { challenge: BoardChallenge; divid
           <Text style={styles.doneText}>Completado</Text>
         </View>
       ) : (
-        <ChallengeProgress challenge={challenge} />
+        <ChallengeProgress challenge={challenge} fontSize={14} />
       )}
     </Row>
   );
@@ -109,10 +105,10 @@ const styles = StyleSheet.create({
   art: { width: 44, alignItems: 'center' },
   body: { flex: 1, gap: 2 },
   title: { fontFamily: Fonts.serifSemiBold, fontSize: 14, color: Colors.text },
-  detail: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.textSecondary },
+  detail: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.textSecondary },
   done: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  doneText: { fontFamily: Fonts.sansSemiBold, fontSize: 12, color: Colors.primary },
+  doneText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
   status: { paddingVertical: 14, alignItems: 'center', gap: 6 },
-  message: { fontFamily: Fonts.sansItalic, fontSize: 11, color: Colors.textMuted, textAlign: 'center' },
-  retry: { fontFamily: Fonts.sansSemiBold, fontSize: 12, color: Colors.primary },
+  message: { fontFamily: Fonts.sansItalic, fontSize: 14, color: Colors.textMuted, textAlign: 'center' },
+  retry: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.primary },
 });

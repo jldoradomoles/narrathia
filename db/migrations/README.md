@@ -37,7 +37,7 @@ Aplícalas **en orden**.
 | `007-annual-reading.sql` | Reto anual «Más libros leídos del año»: tablas `annual_reading_winners` (ganador de cada año cerrado y si ya vio el confeti) y `annual_reading_results` (clasificación final) | Aplicada (2026-12-17) | Aplicada (2026-12-17) |
 | `008-admin.sql` | Panel de administración: columnas `users.banned_at` y `users.ban_reason` (baneo en modo solo lectura) y tabla `admin_actions` (registro de lo que hacen los administradores) | Aplicada (2026-12-17) | Aplicada (2026-12-17) |
 | `009-neutral-reader-levels.sql` | Nombres de nivel de lector neutros (Aprendiz, Ratón de biblioteca, Mente curiosa, Alma aventurera, Trotamundos, Cuentacuentos, Guía, Prodigio, Leyenda) en `reader_levels`; conserva los `id` | Aplicada (2026-12-18) | Aplicada (2026-12-18) |
-| `010-six-challenges.sql` | Los cinco retos mensuales de la pestaña Retos y el tipo `forum_posts`; retira (sin borrarlos) los retos anteriores y los creados por los lectores | Aplicada (2026-12-21) | **Pendiente** |
+| `010-six-challenges.sql` | Los cinco retos mensuales de la pestaña Retos y el tipo `forum_posts`; retira (sin borrarlos) los retos anteriores y los creados por los lectores | Aplicada (2026-12-21) | Aplicada (2026-12-21) |
 
 ## Antes de desplegar la API en producción
 

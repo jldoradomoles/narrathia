@@ -123,6 +123,12 @@ describe('Mi biblioteca', () => {
     expect(screen.queryByText('Dune')).toBeNull();
   });
 
+  it('says the search box looks in the library', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/biblioteca' });
+    expect(screen.getByPlaceholderText('Buscar libro, autor o título en tu biblioteca...')).toBeTruthy();
+  });
+
   it('searches by title or author', async () => {
     mockApi();
     await openList('Deseos lectores');
@@ -159,6 +165,9 @@ describe('Mis registros de lectura', () => {
   it('opens from Mi biblioteca', async () => {
     mockApi();
     await renderRouter('./app', { initialUrl: '/biblioteca' });
+    expect(
+      screen.getByText('«Consulta tus fechas, reseñas y valoraciones de lectura.»'),
+    ).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Mis registros de lectura' }));
     expect(screen).toHavePathname('/biblioteca/registros');
   });
@@ -169,7 +178,7 @@ describe('Mis registros de lectura', () => {
 
     expect(await screen.findByText('El principito')).toBeTruthy();
     expect(screen.getByText('Del 01/11/2026 al 20/11/2026')).toBeTruthy();
-    expect(screen.getByText('Me encantó')).toBeTruthy();
+    expect(screen.getByText('Me ha encantado')).toBeTruthy();
     expect(screen.getByText('Me hizo pensar mucho.')).toBeTruthy();
     expect(screen.getByText('Dune')).toBeTruthy();
     expect(screen.getByText('Desde el 01/12/2026')).toBeTruthy();

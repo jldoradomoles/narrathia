@@ -74,7 +74,7 @@ describe('Retos', () => {
     const sent = mockApi();
     await renderRouter('./app', { initialUrl: '/retos' });
     expect(screen.getByText('Retos Narrathia')).toBeTruthy();
-    expect(screen.getByText('Elige un reto y disfruta leyendo')).toHaveStyle({ fontFamily: Fonts.sansItalic });
+    expect(screen.getByText('«Elige un reto y disfruta leyendo.»')).toHaveStyle({ fontFamily: Fonts.sansItalic });
     expect(screen.getByTestId('trophy-image')).toBeTruthy();
     expect(await screen.findByText('Descubre un género')).toBeTruthy();
     expect(screen.getAllByText('Reto mensual')).toHaveLength(2);
@@ -142,7 +142,7 @@ describe('Ranking', () => {
     await renderRouter('./app', { initialUrl: '/retos?seccion=ranking' });
     expect(screen.getByText('Ranking Narrathia')).toBeTruthy();
     expect(
-      screen.getByText('Cada lectura tiene su recompensa. ¡Consigue Narras y conquista el ranking!'),
+      screen.getByText('«Cada lectura tiene su recompensa. ¡Consigue Narras y conquista el ranking!»'),
     ).toHaveStyle({ fontFamily: Fonts.sansItalic });
     expect(await screen.findByText('Álvaro T.')).toBeTruthy();
     expect(screen.getByText('1.540')).toBeTruthy();

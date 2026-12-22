@@ -19,7 +19,7 @@ const SCOPES: { value: RankingScope; label: string }[] = [
 const HOW_TO_EARN = [
   'Cada reto que completas: las Narras que indica',
   'Cada libro que terminas: +1',
-  'Cada día que escribes en el foro o en tus clubs: +1',
+  'Cada día que escribes en el foro o en tus clubes: +1',
 ];
 
 const MEDALS = {

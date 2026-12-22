@@ -82,6 +82,7 @@ export function BackButton({ variant, onBack }: { variant?: 'light' | 'transluce
 export function ScreenHeader({
   title,
   icon,
+  iconColor = Colors.primary,
   back = true,
   right,
   centered = false,
@@ -89,6 +90,7 @@ export function ScreenHeader({
 }: {
   title: string;
   icon?: IconName;
+  iconColor?: string;
   back?: boolean;
   right?: ReactNode;
   centered?: boolean;
@@ -98,7 +100,7 @@ export function ScreenHeader({
   return (
     <View style={[styles.header, centered && styles.headerCentered]}>
       {back ? <BackButton onBack={onBack} /> : null}
-      {icon ? <Icon name={icon} size={22} color={Colors.primary} strokeWidth={1.7} /> : null}
+      {icon ? <Icon name={icon} size={22} color={iconColor} strokeWidth={1.7} /> : null}
       <Text
         accessibilityRole="header"
         numberOfLines={1}

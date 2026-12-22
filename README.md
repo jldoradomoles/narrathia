@@ -32,7 +32,7 @@ La barra inferior tiene cinco pestañas: **Inicio**, **Mi biblioteca**, **Retos*
 - Neon PostgreSQL como base de datos, con Drizzle + `@neondatabase/serverless` (HTTP) como ORM.
 - Clerk para autenticación de usuarios.
 - `react-native-svg`, `expo-linear-gradient` y `expo-image` para ilustraciones, degradados e imágenes.
-- Fuentes Berkshire Swash (títulos de pantalla, a juego con el logo), Playfair Display (otros títulos) e Inter (texto), desde `@expo-google-fonts`.
+- Fuentes Almendra Bold (títulos de pantalla, a juego con el logo), Playfair Display (otros títulos) e Inter (texto), desde `@expo-google-fonts`.
 - Jest con `jest-expo` y Testing Library para las pruebas.
 
 ## Requisitos

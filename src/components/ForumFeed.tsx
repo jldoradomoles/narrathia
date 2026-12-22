@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { POST_CATEGORIES, useForum, type ForumPost, type PostCategory } from '@/api/forum';
+import { FORUM_FILTERS, useForum, type ForumPost, type PostCategory } from '@/api/forum';
 import { useMe } from '@/api/me';
 import { BANNED_MESSAGE, isBanned } from '@/api/client';
 import { useUploadImage } from '@/api/uploads';
@@ -75,7 +75,7 @@ export function ForumFeed({ header, clubId, canPost = true }: { header: ReactNod
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Chip label="Todos" active={category === null} onPress={() => setCategory(null)} />
-          {POST_CATEGORIES.map((c) => (
+          {FORUM_FILTERS.map((c) => (
             <Chip key={c.value} label={c.label} active={category === c.value} onPress={() => setCategory(c.value)} />
           ))}
         </ScrollView>

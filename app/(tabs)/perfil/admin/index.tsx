@@ -13,7 +13,7 @@ export default function AdminPanelScreen() {
           <AdminMenuRow
             icon="chat"
             title="Mensajes y comentarios"
-            subtitle="Borra lo publicado en el foro y en los clubs"
+            subtitle="Borra lo publicado en el foro y en los clubes"
             onPress={() => router.push('/perfil/admin/contenido')}
           />
           <AdminMenuRow

@@ -9,7 +9,7 @@ import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
 export const memberCountText = (n: number) => (n === 1 ? '1 miembro' : `${n} miembros`);
 
-/** «Mis clubs» and «Descubrir clubs», with a button to create one. `header` goes on top. */
+/** «Mis clubes» and «Descubrir clubes», with a button to create one. `header` goes on top. */
 export function ClubList({ header }: { header: ReactNode }) {
   const mine = useClubs(true);
   const others = useClubs(false);
@@ -21,13 +21,13 @@ export function ClubList({ header }: { header: ReactNode }) {
       {header}
       <View style={styles.pad}>
         <Text accessibilityRole="header" style={styles.sectionTitle}>
-          Mis clubs
+          Mis clubes
         </Text>
         <ClubSection result={mine} empty="Aún no estás en ningún club" />
         <Text accessibilityRole="header" style={[styles.sectionTitle, styles.sectionGap]}>
-          Descubrir clubs
+          Descubrir clubes
         </Text>
-        <ClubSection result={others} empty="No hay más clubs por ahora" />
+        <ClubSection result={others} empty="No hay más clubes por ahora" />
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/comunidad/nuevo-club')}
@@ -46,7 +46,7 @@ function ClubSection({ result, empty }: { result: ReturnType<typeof useClubs>; e
   if (result.state === 'error') {
     return (
       <View style={styles.status}>
-        <Text style={styles.statusText}>No se pudieron cargar los clubs</Text>
+        <Text style={styles.statusText}>No se pudieron cargar los clubes</Text>
         <Pressable accessibilityRole="button" onPress={result.reload} hitSlop={8}>
           <Text style={styles.retryText}>Reintentar</Text>
         </Pressable>

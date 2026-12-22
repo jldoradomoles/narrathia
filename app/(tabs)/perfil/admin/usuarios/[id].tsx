@@ -67,7 +67,7 @@ function UserDetail({ id }: { id: string }) {
     ['mensajes', user.counts.posts],
     ['comentarios', user.counts.comments],
     ['libros leídos', user.counts.booksRead],
-    ['clubs', user.counts.clubs],
+    ['clubes', user.counts.clubs],
     ['retos creados', user.counts.challenges],
   ];
 
@@ -104,7 +104,7 @@ function UserDetail({ id }: { id: string }) {
         ) : (
           <>
             <Text style={adminStyles.body}>
-              Podrá seguir leyendo y registrando sus lecturas, pero no publicar mensajes, comentarios, clubs, retos ni libros.
+              Podrá seguir leyendo y registrando sus lecturas, pero no publicar mensajes, comentarios, clubes, retos ni libros.
             </Text>
             <TextInput
               value={reason}

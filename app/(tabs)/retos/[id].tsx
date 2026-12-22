@@ -20,8 +20,8 @@ const HOW_IT_COUNTS: Record<string, string> = {
   pages_count: 'Suma las páginas de los libros que has leído.',
   genre_variety: 'Cuenta los géneros distintos de los libros que has leído.',
   reviews_count: 'Cuenta cada reseña con al menos 20 caracteres de texto; la nota sola no basta. Los textos repetidos cuentan una vez.',
-  club_books: 'Cuenta cada libro que terminas y que se ha leído en alguno de tus clubs.',
-  club_posts: 'Cuenta cada mensaje que escribes en el muro de tus clubs.',
+  club_books: 'Cuenta cada libro que terminas y que se ha leído en alguno de tus clubes.',
+  club_posts: 'Cuenta cada mensaje que escribes en el muro de tus clubes.',
   forum_posts: 'Cuenta cada mensaje y comentario que publicas en el foro. Los textos repetidos cuentan una vez.',
   manual: 'Elige entre tus libros leídos los que cumplen el reto.',
 };

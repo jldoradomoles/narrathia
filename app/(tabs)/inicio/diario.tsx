@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { coverColors } from '@/api/books';
-import { useDiaryMonth, type DiaryFigure, type DiaryReview } from '@/api/diary';
-import { Icon } from '@/components/Icon';
+import { useDiaryMonth, type DiaryReview } from '@/api/diary';
+import { Icon, type IconName } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { Card, Cover, ScreenHeader, SectionTitle, Stars } from '@/components/ui';
 import { toIsoDay } from '@/lib/dates';
@@ -11,7 +11,7 @@ import { openBook } from '@/lib/navigation';
 import { useRefreshOnFocus } from '@/lib/useRefreshOnFocus';
 import { Colors, Fonts, Radius, Shadows } from '@/theme';
 
-/** The user's reading month by month: books, pages and reading days (with running totals) and their reviews. */
+/** The user's reading month by month: books, pages and reading days, and their reviews. */
 export default function DiarioScreen() {
   const now = new Date();
   const thisMonth = currentMonthKey(now);
@@ -21,7 +21,7 @@ export default function DiarioScreen() {
   const isCurrent = month >= thisMonth;
 
   return (
-    <Screen header={<ScreenHeader title="Mi diario lector" icon="calendar" />}>
+    <Screen header={<ScreenHeader title="Mi diario lector" icon="calendarPencil" />}>
       <View style={styles.pad}>
         <Card style={styles.month}>
           <View style={styles.monthHead}>
@@ -38,9 +38,9 @@ export default function DiarioScreen() {
           </View>
           {diary.state === 'ready' ? (
             <View style={styles.stats}>
-              <Stat figure={diary.data.books} label={'libros\nleídos'} />
-              <Stat figure={diary.data.pages} label={'páginas\nleídas'} />
-              <Stat figure={diary.data.days} label={'días\nleyendo'} />
+              <Stat icon="bookOpen" value={diary.data.books.month} label="Libros terminados" color={Colors.primary} tint={Colors.primaryTint} />
+              <Stat icon="book" value={diary.data.pages.month} label="Páginas leídas" color={Colors.blue} tint={Colors.blueTint} />
+              <Stat icon="calendarDays" value={diary.data.days.month} label="Días de lectura" color={Colors.goldDark} tint={Colors.goldTint} />
             </View>
           ) : diary.state === 'loading' ? (
             <ActivityIndicator color={Colors.primary} style={styles.loading} />
@@ -58,13 +58,13 @@ export default function DiarioScreen() {
       {diary.state === 'ready' ? (
         <>
           <View style={styles.sectionGap}>
-            <SectionTitle title="Opiniones del mes" />
+            <SectionTitle title="Mis reseñas mensuales" />
           </View>
           <View style={[styles.pad, styles.entries]}>
             {diary.data.reviews.length ? (
               diary.data.reviews.map((review) => <ReviewEntry key={review.id} review={review} />)
             ) : (
-              <Text style={styles.empty}>Este mes no hay opiniones.</Text>
+              <Text style={styles.empty}>Este mes no hay reseñas.</Text>
             )}
           </View>
         </>
@@ -73,12 +73,15 @@ export default function DiarioScreen() {
   );
 }
 
-function Stat({ figure, label }: { figure: DiaryFigure; label: string }) {
+/** A tinted tile with an icon, a number and what it counts, all in the colour of the figure. */
+function Stat({ icon, value, label, color, tint }: { icon: IconName; value: number; label: string; color: string; tint: string }) {
   return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>{figure.month}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statTotal}>{`${figure.total} en total`}</Text>
+    <View accessible accessibilityLabel={`${value} ${label.toLowerCase()}`} style={[styles.stat, { backgroundColor: tint }]}>
+      <Icon name={icon} size={20} color={color} />
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.statValue, { color }]}>
+        {value}
+      </Text>
+      <Text style={[styles.statLabel, { color }]}>{label}</Text>
     </View>
   );
 }
@@ -152,24 +155,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   smallRoundDisabled: { opacity: 0.4 },
-  stats: { flexDirection: 'row', gap: 10 },
-  stat: { flex: 1, backgroundColor: Colors.chip, borderRadius: Radius.md, padding: 12, alignItems: 'center' },
-  statValue: { fontFamily: Fonts.serifBold, fontSize: 24, color: Colors.primary },
-  statLabel: {
-    fontFamily: Fonts.sans,
-    fontSize: 11,
-    lineHeight: 14,
-    color: Colors.textSecondary,
-    marginTop: 2,
-    textAlign: 'center',
-  },
-  statTotal: {
-    fontFamily: Fonts.sansMedium,
-    fontSize: 10.5,
-    color: Colors.textSecondary,
-    marginTop: 6,
-    textAlign: 'center',
-  },
+  stats: { flexDirection: 'row', gap: 8 },
+  stat: { flex: 1, alignItems: 'center', borderRadius: Radius.md, paddingVertical: 12, paddingHorizontal: 4 },
+  statValue: { fontFamily: Fonts.sansBold, fontSize: 28, lineHeight: 34, marginTop: 4, textAlign: 'center' },
+  statLabel: { fontFamily: Fonts.sans, fontSize: 14, lineHeight: 18, marginTop: 4, textAlign: 'center' },
   loading: { paddingVertical: 28 },
   failed: { alignItems: 'center', gap: 8, paddingVertical: 16 },
   failedText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.text, textAlign: 'center' },

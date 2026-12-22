@@ -1,5 +1,5 @@
 export const Fonts = {
-  title: 'BerkshireSwash_400Regular', // screen titles; matches the lettering of the logo
+  title: 'Almendra_700Bold', // screen titles; storybook lettering that goes with the logo
   serifSemiBold: 'PlayfairDisplay_600SemiBold',
   serifBold: 'PlayfairDisplay_700Bold',
   sans: 'Inter_400Regular',

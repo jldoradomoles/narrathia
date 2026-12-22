@@ -25,7 +25,7 @@ export default function ReadingLogsScreen() {
   const library = useLibrary();
   useRefreshOnFocus(library.refresh);
 
-  const header = <ScreenHeader title="Mis registros de lectura" icon="edit" />;
+  const header = <ScreenHeader title="Mis registros de lectura" icon="notebookQuill" />;
 
   if (library.state !== 'ready') {
     return (

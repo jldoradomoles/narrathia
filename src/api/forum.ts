@@ -11,6 +11,9 @@ export const POST_CATEGORIES: { value: PostCategory; label: string }[] = [
   { value: 'varios', label: 'Varios' },
 ];
 
+/** The forum's filters, after «Todos». «Varios» is not one: a message sent with no filter chosen goes there. */
+export const FORUM_FILTERS = POST_CATEGORIES.filter((c) => c.value !== 'varios');
+
 export type ForumUser = { id: string; username: string; displayName: string; avatarUrl: string | null };
 
 export type ForumPost = {

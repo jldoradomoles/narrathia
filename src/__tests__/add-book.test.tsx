@@ -1,4 +1,5 @@
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { Colors } from '@/theme';
 
 jest.setTimeout(20000);
 
@@ -97,6 +98,20 @@ describe('Dar de alta un libro', () => {
     await renderRouter('./app', { initialUrl: '/inicio/descubrir' });
     await fireEvent.press(screen.getByRole('button', { name: 'Dar de alta un libro' }));
     expect(screen).toHavePathname('/inicio/nuevo-libro');
+  });
+
+  it('colours «Escanear código» blue and «Introducir a mano» wine, filling the open one, as in Comunidad', async () => {
+    mockApi();
+    await openAddBook();
+    const scanTab = () => screen.getByRole('tab', { name: 'Escanear código' });
+    const manualTab = () => screen.getByRole('tab', { name: 'Introducir a mano' });
+
+    expect(scanTab()).toHaveStyle({ backgroundColor: Colors.blueDark, borderColor: Colors.blueDark });
+    expect(manualTab()).toHaveStyle({ backgroundColor: Colors.card, borderColor: Colors.primary });
+
+    await fireEvent.press(manualTab());
+    expect(scanTab()).toHaveStyle({ backgroundColor: Colors.card, borderColor: Colors.blue });
+    expect(manualTab()).toHaveStyle({ backgroundColor: Colors.primaryDark, borderColor: Colors.primaryDark });
   });
 
   it('creates a book typed by hand and opens its page', async () => {

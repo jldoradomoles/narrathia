@@ -52,12 +52,12 @@ export default function RetosScreen() {
           header={hero(
             <Trophy size={44} />,
             'Retos Narrathia',
-            'Elige un reto y disfruta leyendo',
+            '«Elige un reto y disfruta leyendo.»',
           )}
         />
       ) : (
         <Ranking
-          header={hero(<Crown size={34} />, 'Ranking Narrathia', 'Cada lectura tiene su recompensa. ¡Consigue Narras y conquista el ranking!')}
+          header={hero(<Crown size={34} />, 'Ranking Narrathia', '«Cada lectura tiene su recompensa. ¡Consigue Narras y conquista el ranking!»')}
         />
       )}
     </Screen>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useBook, type BookDetail, type Review } from '@/api/books';
 import { useMyReview, useSaveReading } from '@/api/reading';
@@ -22,7 +23,7 @@ export default function ReadingLogScreen() {
   const library = useBookEntry(id);
   const mine = useMyReview(id);
 
-  const header = <ScreenHeader title="Registro de lectura" icon="edit" />;
+  const header = <ScreenHeader title="Registro de lectura" icon="notebookQuill" />;
 
   if (book.state === 'error' || library.loadFailed || mine.failed) {
     return (
@@ -150,7 +151,7 @@ function ReadingForm({ book, entry, review }: { book: BookDetail; entry: UserBoo
 
       <Card style={styles.block}>
         <SectionBanner icon="star" title="Mi valoración" />
-        <Text style={styles.question}>¿Qué te ha parecido esta historia?</Text>
+        <Text style={styles.question}>¿Qué te ha parecido esta lectura?</Text>
         <View accessibilityRole="radiogroup" style={styles.levels}>
           {RATING_LEVELS.map((level) => {
             const selected = rating === level.rating;
@@ -161,28 +162,22 @@ function ReadingForm({ book, entry, review }: { book: BookDetail; entry: UserBoo
                 accessibilityLabel={`${level.label}, ${level.rating} de 5`}
                 accessibilityState={{ selected }}
                 onPress={() => setRating(selected ? null : level.rating)}
-                style={({ pressed }) => [styles.level, pressed && { opacity: 0.85 }]}
+                style={({ pressed }) => [
+                  styles.level,
+                  // Once one is chosen, the others fade so the choice stands out.
+                  rating !== null && !selected && styles.levelFaded,
+                  selected && styles.levelSelected,
+                  pressed && { opacity: 0.85 },
+                ]}
               >
-                <View
-                  style={[
-                    styles.medal,
-                    { backgroundColor: level.color },
-                    selected && styles.medalSelected,
-                  ]}
-                >
-                  <Icon name="star" size={22} color={Colors.white} filled />
-                  <Text style={styles.medalNumber}>{level.rating}</Text>
-                </View>
-                <View style={[styles.ribbon, { backgroundColor: level.color }]}>
-                  <Text style={styles.ribbonText} numberOfLines={2}>
-                    {level.label}
-                  </Text>
-                </View>
-                <View style={styles.levelStars}>
-                  {Array.from({ length: level.rating }, (_, i) => (
-                    <Icon key={i} name="star" size={9} color={level.color} filled />
-                  ))}
-                </View>
+                <Image
+                  testID={`rating-art-${level.rating}`}
+                  source={level.art}
+                  style={styles.levelArt}
+                  contentFit="contain"
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                />
               </Pressable>
             );
           })}
@@ -295,27 +290,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   levels: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
-  level: { flex: 1, alignItems: 'center', gap: 4 },
-  medal: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: Colors.card,
-    boxShadow: Shadows.card,
-  },
-  medalSelected: { borderColor: Colors.primary, transform: [{ scale: 1.1 }] },
-  medalNumber: {
-    position: 'absolute',
-    fontFamily: Fonts.sansBold,
-    fontSize: 10,
-    color: Colors.primary,
-  },
-  ribbon: { alignSelf: 'stretch', minHeight: 30, borderRadius: Radius.sm, paddingHorizontal: 2, justifyContent: 'center' },
-  ribbonText: { fontFamily: Fonts.sansSemiBold, fontSize: 10, lineHeight: 12, color: Colors.white, textAlign: 'center' },
-  levelStars: { flexDirection: 'row', gap: 1, minHeight: 10 },
+  level: { flex: 1, alignItems: 'center' },
+  levelFaded: { opacity: 0.4 },
+  levelSelected: { transform: [{ scale: 1.12 }] },
+  levelArt: { width: '100%', aspectRatio: 1024 / 1088 }, // the size of the illustrations
   error: { marginTop: 12, fontFamily: Fonts.sansMedium, fontSize: 13, color: Colors.primary, textAlign: 'center' },
   actions: { marginTop: 16, flexDirection: 'row', gap: 12 },
   cancel: {

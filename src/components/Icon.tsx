@@ -1,9 +1,14 @@
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
+import { Colors } from '@/theme';
 
 export type IconName =
   | 'home'
   | 'book'
+  | 'bookOpen'
+  | 'bookshelf'
+  | 'notebookQuill'
   | 'star'
+  | 'medal'
   | 'users'
   | 'user'
   | 'bell'
@@ -11,6 +16,8 @@ export type IconName =
   | 'trophy'
   | 'calendar'
   | 'calendarDots'
+  | 'calendarDays'
+  | 'calendarPencil'
   | 'clock'
   | 'fileText'
   | 'chevronLeft'
@@ -74,8 +81,50 @@ function renderShape(name: IconName, color: string, fill: string) {
           <Path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
         </>
       );
+    case 'bookOpen':
+      return (
+        <>
+          <Path d="M2 4h6a4 4 0 014 4v13a3 3 0 00-3-3H2z" />
+          <Path d="M22 4h-6a4 4 0 00-4 4v13a3 3 0 013-3h7z" />
+        </>
+      );
+    case 'bookshelf': // references/iconos/estanteria_burdeos.svg
+      return (
+        <>
+          <Rect x="3" y="2" width="18" height="20" rx="2" />
+          <Path d="M3 12h18" />
+          <Path d="M7 5.5V12" />
+          <Path d="M10.5 6.5V12" />
+          <Path d="M13.5 7l3 5" />
+          <Path d="M7.5 15.5V22" />
+          <Path d="M13 19h4.5" />
+          <Path d="M13.5 15.5h3.5" />
+        </>
+      );
+    case 'notebookQuill': // references/iconos/cuaderno_pluma_burdeos.svg
+      return (
+        <>
+          <Path d="M15 9.5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h5" />
+          <Path d="M7 6.5h4" />
+          <Path d="M7 10h4" />
+          <Path d="M7 13.5h2" />
+          <Path d="M6.5 17.5c.7-1.2 1.4-1.2 1.8 0s1.1 1.2 1.8 0" />
+          <Path d="M12.5 21.5l3.8-6.6" />
+          <Path d="M21.5 2.5c-4.5.6-7.4 4.2-7.6 10.4l2.4 2c4.4-2.4 5.9-6.6 5.2-12.4z" />
+          <Path d="M16.3 14.9l3.2-7.4" />
+        </>
+      );
     case 'star':
       return <Polygon points={STAR} fill={fill} />;
+    case 'medal': // ribbon and disc; filled, the disc is solid with a light inner ring
+      return (
+        <>
+          <Path d="M7.5 2l3.2 7.2" />
+          <Path d="M16.5 2l-3.2 7.2" />
+          <Circle cx="12" cy="15" r="6.5" fill={fill} />
+          {fill !== 'none' && <Circle cx="12" cy="15" r="3.4" stroke={Colors.white} strokeOpacity={0.6} strokeWidth={1.4} />}
+        </>
+      );
     case 'users':
       return (
         <>
@@ -123,6 +172,7 @@ function renderShape(name: IconName, color: string, fill: string) {
       );
     case 'calendar':
     case 'calendarDots':
+    case 'calendarDays':
       return (
         <>
           <Rect x="3" y="4" width="18" height="18" rx="2" />
@@ -136,6 +186,21 @@ function renderShape(name: IconName, color: string, fill: string) {
               <Circle cx="16" cy="15.5" r="1.3" fill={color} stroke="none" />
             </>
           )}
+          {name === 'calendarDays' &&
+            [14, 18].map((y) =>
+              [8, 12, 16].map((x) => <Circle key={`${x}-${y}`} cx={x} cy={y} r="1.2" fill={color} stroke="none" />),
+            )}
+        </>
+      );
+    case 'calendarPencil': // references/iconos/calendario_lapiz_burdeos.svg
+      return (
+        <>
+          <Path d="M8 2v4" />
+          <Path d="M16 2v4" />
+          <Path d="M21 11.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6" />
+          <Path d="M3 10h18" />
+          <Path d="M14 22l.43-2.69 5.16-5.16a1.6 1.6 0 0 1 2.26 2.26l-5.16 5.16Z" />
+          <Path d="M17.9 15.85l2.26 2.26" />
         </>
       );
     case 'clock':

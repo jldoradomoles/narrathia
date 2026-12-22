@@ -114,10 +114,10 @@ describe('Comunidad', () => {
     await renderRouter('./app', { initialUrl: '/comunidad' });
     expect(screen.getByText('El Foro de Narrathia')).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Clubs' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Clubes' }));
 
-    expect(screen.getByText('Mis clubs')).toBeTruthy();
-    expect(screen.getByText('Descubrir clubs')).toBeTruthy();
+    expect(screen.getByText('Mis clubes')).toBeTruthy();
+    expect(screen.getByText('Descubrir clubes')).toBeTruthy();
     expect(await screen.findByText('Club de Realismo Mágico')).toBeTruthy();
     expect(screen.getByText('3 miembros')).toBeTruthy();
     expect(screen.getByText('Leyendo: Cien años de soledad')).toBeTruthy();
@@ -138,11 +138,11 @@ describe('Comunidad', () => {
     const filled = (shade: string) => ({ backgroundColor: shade, borderColor: shade, color: Colors.white });
     const outlined = (shade: string) => ({ backgroundColor: Colors.card, borderColor: shade, color: shade });
     await screen.findByText('El Foro de Narrathia');
-    expect([look('Foro'), look('Clubs')]).toEqual([filled(Colors.blueDark), outlined(Colors.primary)]);
+    expect([look('Foro'), look('Clubes')]).toEqual([filled(Colors.blueDark), outlined(Colors.primary)]);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Clubs' }));
-    await screen.findByText('Mis clubs');
-    expect([look('Foro'), look('Clubs')]).toEqual([outlined(Colors.blue), filled(Colors.primaryDark)]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Clubes' }));
+    await screen.findByText('Mis clubes');
+    expect([look('Foro'), look('Clubes')]).toEqual([outlined(Colors.blue), filled(Colors.primaryDark)]);
   });
 
   it('opens on the clubs from Inicio’s Clubes de lectura', async () => {
@@ -154,7 +154,29 @@ describe('Comunidad', () => {
 
     await fireEvent.press(screen.getByText('Clubes de lectura'));
 
-    expect(await screen.findByText('Mis clubs')).toBeTruthy();
+    expect(await screen.findByText('Mis clubes')).toBeTruthy();
+  });
+
+  it('heads the clubs with the same icon as Inicio’s Clubes de lectura', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/inicio' });
+    const homeIcon = screen.getByTestId('home-icon-club', { includeHiddenElements: true }).props.source;
+    expect(homeIcon).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Clubes de lectura'));
+
+    expect((await screen.findByTestId('clubs-icon', { includeHiddenElements: true })).props.source).toEqual(homeIcon);
+  });
+
+  it('heads the forum with the same icon as Inicio’s Comunidad lectora', async () => {
+    mockApi();
+    await renderRouter('./app', { initialUrl: '/inicio' });
+    const homeIcon = screen.getByTestId('home-icon-comunidad', { includeHiddenElements: true }).props.source;
+    expect(homeIcon).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Comunidad lectora'));
+
+    expect((await screen.findByTestId('forum-icon', { includeHiddenElements: true })).props.source).toEqual(homeIcon);
   });
 
   it('says so when the user is in no club', async () => {
@@ -202,7 +224,7 @@ describe('Nuevo club', () => {
     await renderRouter('./app', { initialUrl: '/comunidad/nuevo-club' });
     await fireEvent.changeText(screen.getByLabelText('Nombre del club'), 'Otro club');
     await fireEvent.press(screen.getByRole('button', { name: 'Crear club' }));
-    expect(await screen.findByText('Has creado demasiados clubs hoy. Vuelve a intentarlo mañana.')).toBeTruthy();
+    expect(await screen.findByText('Has creado demasiados clubes hoy. Vuelve a intentarlo mañana.')).toBeTruthy();
   });
 });
 
@@ -264,7 +286,7 @@ describe('Comunidad from Inicio', () => {
   it('goes back to the forum with Comunidad lectora while the clubs are showing', async () => {
     mockApi();
     await renderRouter('./app', { initialUrl: '/comunidad?seccion=clubs' });
-    expect(await screen.findByText('Mis clubs')).toBeTruthy();
+    expect(await screen.findByText('Mis clubes')).toBeTruthy();
     await fireEvent.press(screen.getByRole('tab', { name: 'Inicio' }));
     await fireEvent.press(screen.getByText('Comunidad lectora'));
     expect(await screen.findByText('El Foro de Narrathia')).toBeTruthy();

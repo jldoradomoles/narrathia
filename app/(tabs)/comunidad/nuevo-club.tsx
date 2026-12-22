@@ -22,7 +22,7 @@ export default function NuevoClubScreen() {
         isBanned(e)
           ? BANNED_MESSAGE
           : e instanceof ApiError && e.status === 429
-          ? 'Has creado demasiados clubs hoy. Vuelve a intentarlo mañana.'
+          ? 'Has creado demasiados clubes hoy. Vuelve a intentarlo mañana.'
           : 'No se pudo crear el club. Inténtalo de nuevo.',
       );
     }

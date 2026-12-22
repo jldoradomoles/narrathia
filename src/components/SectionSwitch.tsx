@@ -9,7 +9,7 @@ const TONES = [
 
 type Option<T extends string> = { value: T; label: string };
 
-/** The switch between the two sections of a tab (Foro | Clubs, Retos | Ranking). */
+/** The switch between the two sections of a tab (Foro | Clubes, Retos | Ranking). */
 export function SectionSwitch<T extends string>({
   options,
   value,

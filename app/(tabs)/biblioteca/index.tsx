@@ -94,7 +94,7 @@ export default function BibliotecaScreen() {
     <Screen
       header={
         // With a genre open, «Volver» goes back to the genres, as «Todos los géneros» does.
-        <ScreenHeader title="Mi biblioteca" icon="book" onBack={genre ? () => setGenre(null) : undefined} />
+        <ScreenHeader title="Mi biblioteca" icon="bookshelf" onBack={genre ? () => setGenre(null) : undefined} />
       }
     >
       <View style={styles.searchWrap}>
@@ -103,7 +103,7 @@ export default function BibliotecaScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Buscar libro, autor o título..."
+            placeholder="Buscar libro, autor o título en tu biblioteca..."
             placeholderTextColor={Colors.placeholder}
             style={styles.searchInput}
             returnKeyType="search"
@@ -120,11 +120,13 @@ export default function BibliotecaScreen() {
           style={({ pressed }) => [styles.logLink, pressed && { opacity: 0.85 }]}
         >
           <View style={styles.logIcon}>
-            <Icon name="edit" size={16} color={Colors.primary} />
+            <Icon name="notebookQuill" size={16} color={Colors.primary} />
           </View>
           <View style={styles.flex}>
             <Text style={styles.bookTitle}>Mis registros de lectura</Text>
-            <Text style={styles.bookAuthor}>Tus fechas, reseñas y valoraciones</Text>
+            <Text style={styles.bookAuthor}>
+              «Consulta tus fechas, reseñas y valoraciones de lectura.»
+            </Text>
           </View>
           <Icon name="chevronRight" size={16} color={Colors.textMuted} />
         </Pressable>

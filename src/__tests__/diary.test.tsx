@@ -52,24 +52,35 @@ async function open() {
 }
 
 describe('Mi diario lector', () => {
-  it('shows the current month with figures, totals and reviews', async () => {
+  it('shows the current month with figures and reviews', async () => {
     mockApi();
     await open();
     expect(screen.getByText(formatDiaryMonth(THIS_MONTH))).toBeTruthy();
     expect(await screen.findByText('512')).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();
     expect(screen.getByText('9')).toBeTruthy();
-    expect(screen.getByText('4120 en total')).toBeTruthy();
-    expect(screen.getByText('14 en total')).toBeTruthy();
-    expect(screen.getByText('133 en total')).toBeTruthy();
-    expect(screen.getByText('días\nleyendo')).toBeTruthy();
-    expect(screen.getByText('Opiniones del mes')).toBeTruthy();
+    expect(screen.getByLabelText('2 libros terminados')).toBeTruthy();
+    expect(screen.getByLabelText('512 páginas leídas')).toBeTruthy();
+    expect(screen.getByLabelText('9 días de lectura')).toBeTruthy();
+    expect(screen.getByText('Libros terminados')).toBeTruthy();
+    expect(screen.getByText('Páginas leídas')).toBeTruthy();
+    expect(screen.getByText('Días de lectura')).toBeTruthy();
+    expect(screen.queryByText(/en total/)).toBeNull();
+    expect(screen.getByText('Mis reseñas mensuales')).toBeTruthy();
+    expect(screen.queryByText('Opiniones del mes')).toBeNull();
     expect(screen.getByText('Ficciones')).toBeTruthy();
     expect(screen.getByText('Jorge Luis Borges')).toBeTruthy();
     expect(screen.getByText('Laberintos mentales extraordinarios')).toBeTruthy();
     expect(screen.getByText(`3 ${formatDiaryMonth(THIS_MONTH).slice(0, 3).toLowerCase()}`)).toBeTruthy();
     expect(screen.queryByLabelText('Nueva entrada')).toBeNull();
     expect(screen.queryByText('Ver todas')).toBeNull();
+  });
+
+  it('shows the calendar with a pencil in the header', async () => {
+    mockApi();
+    await open();
+    await screen.findByText('512');
+    expect(JSON.stringify(screen.toJSON())).toContain('M14 22l.43-2.69');
   });
 
   it("sends the app's day so the server counts up to it", async () => {
@@ -109,7 +120,7 @@ describe('Mi diario lector', () => {
       json(200, m === THIS_MONTH ? summary(m, { reviews: [] }) : summary(m, { reviews: [{ ...REVIEW, body: null }] })),
     );
     await open();
-    expect(await screen.findByText('Este mes no hay opiniones.')).toBeTruthy();
+    expect(await screen.findByText('Este mes no hay reseñas.')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Mes anterior'));
     expect(await screen.findByText('Ficciones')).toBeTruthy();
     expect(screen.queryByText('Laberintos mentales extraordinarios')).toBeNull();
